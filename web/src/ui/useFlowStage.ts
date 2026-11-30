@@ -24,6 +24,15 @@ export interface FlowStageDeps {
   illustration?: IllustrationId | 'auto';
 }
 
+/** Painted world transform, including a camera glide that has not committed yet. */
+function paintedTransform(world: Element, fallback: Transform): Transform {
+  if (typeof getComputedStyle !== 'function' || typeof DOMMatrixReadOnly !== 'function') return fallback;
+  const css = getComputedStyle(world).transform;
+  if (css === 'none') return fallback;
+  const matrix = new DOMMatrixReadOnly(css);
+  return { x: matrix.e, y: matrix.f, k: matrix.a };
+}
+
 /** DOM rect of a scene element in SCREEN coordinates (null when invisible). */
 function screenRectOf(svg: SVGSVGElement, id: string): Rect | null {
   const el = svg.querySelector(`[data-id="${CSS.escape(id)}"]`);
@@ -68,6 +77,7 @@ export function useFlowStage(deps: FlowStageDeps): FlowPlayerApi {
     const camera = new CameraController({
       el: world,
       apply: (t) => canvas.ctrlRef.current?.applyCamera(t),
+      read: () => paintedTransform(world, canvas.ctrlRef.current?.viewport ?? { x: 0, y: 0, k: 1 }),
       view: (): Size => ({ w: svg.clientWidth, h: svg.clientHeight }),
       player: waapiPlayer,
       clock: systemClock,

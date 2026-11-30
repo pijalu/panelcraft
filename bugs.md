@@ -47,6 +47,43 @@ Fix plan and test approach:
 
 # To fix
 
+### SVG and PNG exports are wrong and unreadable
+
+Observed:
+
+- Exported SVG and PNG files are wrong and unreadable. The report does not yet
+  identify the export command, source diagram, output files or exact rendering
+  differences, so those details must be captured before changing the exporters.
+
+Expected:
+
+- SVG and PNG exports faithfully reproduce the selected diagram at a readable
+  size, with intact geometry, labels, colors, icons and connector markers.
+- Both formats have valid dimensions and viewports, remain legible when opened
+  outside PanelCraft, and agree with the reviewed canvas or presentation capture.
+
+Fix plan and test approach:
+
+1. Reproduce the defect through every affected SVG and PNG export path; retain
+   the source document, exported files, terminal output and comparison captures.
+2. Identify whether geometry, scaling, clipping, fonts, colors or asset embedding
+   causes the unreadable output. Add failing exporter and browser regressions
+   that inspect the actual SVG and decoded PNG rather than only checking download
+   success.
+3. Make the smallest coordinated fix in the shared export/render pipeline and
+   any affected CLI path without introducing runtime dependencies or remote
+   assets.
+4. Validate both formats with representative light/dark diagrams, labels, curved
+   connectors, icons and presentation states. Open the exported SVG in a browser,
+   capture its rendered screenshot, and inspect the decoded PNG at natural and
+   enlarged sizes. Use image/vision review of those actual drawing results to
+   compare composition, geometry, labels, colors and readability with the source
+   canvas; file and fix every visual defect found. Structural SVG assertions,
+   PNG metadata and download-success checks are supporting evidence, never a
+   substitute for screenshot/vision review. Run the unit, browser, Go
+   race/coverage, lint and complexity gates and record the evidence before
+   archiving this item.
+
 ### Extensible drawing styles with built-in and uploaded choices
 
 Observed:

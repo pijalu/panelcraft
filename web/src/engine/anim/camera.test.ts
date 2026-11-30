@@ -14,7 +14,11 @@ interface CamCall {
   durationMs: number;
 }
 
-const mkDeps = (view: { w: number; h: number } = { w: 800, h: 600 }, reducedMotion = false) => {
+const mkDeps = (
+  view: { w: number; h: number } = { w: 800, h: 600 },
+  reducedMotion = false,
+  read?: () => Transform,
+) => {
   const calls: CamCall[] = [];
   let cancelled = 0;
   const player: AnimPlayer = {
@@ -48,7 +52,7 @@ const mkDeps = (view: { w: number; h: number } = { w: 800, h: 600 }, reducedMoti
   };
   const current = (): Transform => applied.at(-1) ?? { x: 0, y: 0, k: 1 };
   const el = {} as Element;
-  const cam = new CameraController({ el, apply, view: () => view, player, clock, reducedMotion });
+  const cam = new CameraController({ el, apply, view: () => view, player, clock, reducedMotion, read });
   return { cam, calls, applied, tick, cancelled: () => cancelled, current };
 };
 
@@ -149,6 +153,25 @@ describe('CameraController (M5-WP3)', () => {
     fx.tick(MOTION.cameraMs);
     // exactly one commit: the LAST target (first timer cancelled)
     expect(fx.applied.length).toBe(1);
+  });
+
+  it('retargets an interrupted glide from its painted frame, not the stale committed viewport', () => {
+    let painted = { x: 0, y: 0, k: 1 };
+    const fx = mkDeps({ w: 800, h: 600 }, false, () => painted);
+    fx.cam.focus([R_A], { x: 0, y: 0, k: 1 });
+    painted = { x: 45, y: 30, k: 1.1 };
+    fx.cam.focus([R_B], { x: 0, y: 0, k: 1 });
+    expect(fx.calls[1]?.kf[0]?.transform).toBe('translate(45px, 30px) scale(1.1)');
+  });
+
+  it('does not restart an active glide when a layout echo requests the same target', () => {
+    const fx = mkDeps();
+    fx.cam.focus([R_A], { x: 0, y: 0, k: 1 });
+    fx.cam.focus([R_A], { x: 0, y: 0, k: 1 });
+    expect(fx.calls).toHaveLength(1);
+    expect(fx.cancelled()).toBe(0);
+    fx.tick(MOTION.cameraMs);
+    expect(fx.applied).toHaveLength(1);
   });
 
   it('snapTo applies the target immediately (reduced-motion path)', () => {

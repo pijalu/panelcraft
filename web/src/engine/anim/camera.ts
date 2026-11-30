@@ -44,12 +44,15 @@ const AUTO: CameraIntent = { mode: 'auto' };
 export const PRESENT_ZOOM_MAX = 1.25;
 
 const toCss = (t: Transform): string => `translate(${t.x}px, ${t.y}px) scale(${t.k})`;
+const sameTransform = (a: Transform, b: Transform): boolean => a.x === b.x && a.y === b.y && a.k === b.k;
 
 export interface CameraDeps {
   /** world group (animation target) */
   el: Element;
   /** commit the authoritative viewport transform */
   apply(t: Transform): void;
+  /** Read the painted transform, including an in-flight WAAPI glide. */
+  read?(): Transform;
   view(): Size;
   player: AnimPlayer;
   clock: Clock;
@@ -66,6 +69,7 @@ export class CameraController {
   private readonly maxZoom: number;
   private saved: Transform | null = null;
   private glide: AnimHandle | null = null;
+  private destination: Transform | null = null;
   private timer: number | null = null;
 
   constructor(deps: CameraDeps) {
@@ -113,19 +117,23 @@ export class CameraController {
     const to = this.intentTarget(intent, rects, current);
     if (to === null) return;
     const durationMs = intent.durationMs ?? this.motion.cameraMs;
+    if (this.isDuplicateGlide(to, durationMs)) return;
+    const from = this.painted(current);
     if (this.reduced || durationMs <= 0) {
       this.cancelGlide();
       this.deps.apply(to);
       return;
     }
     this.cancelGlide();
+    this.destination = to;
     this.glide = this.deps.player.animate(
       this.deps.el,
-      [{ transform: toCss(current) }, { transform: toCss(to) }],
+      [{ transform: toCss(from) }, { transform: toCss(to) }],
       { durationMs, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
     );
     this.timer = this.deps.clock.delay(() => {
       this.glide = null;
+      this.destination = null;
       this.timer = null;
       this.deps.apply(to);
     }, durationMs);
@@ -153,23 +161,36 @@ export class CameraController {
       this.deps.apply(saved);
       return;
     }
+    const from = this.painted(current);
     this.cancelGlide();
+    this.destination = saved;
     this.glide = this.deps.player.animate(
       this.deps.el,
-      [{ transform: toCss(current) }, { transform: toCss(saved) }],
+      [{ transform: toCss(from) }, { transform: toCss(saved) }],
       { durationMs: this.motion.cameraMs, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
     );
     this.timer = this.deps.clock.delay(() => {
       this.glide = null;
+      this.destination = null;
       this.timer = null;
       this.deps.apply(saved);
     }, this.motion.cameraMs);
+  }
+
+  private painted(current: Transform): Transform {
+    return this.glide === null ? current : (this.deps.read?.() ?? current);
+  }
+
+  private isDuplicateGlide(to: Transform, durationMs: number): boolean {
+    return !this.reduced && durationMs > 0 && this.glide !== null && this.destination !== null &&
+      sameTransform(to, this.destination);
   }
 
   private cancelGlide(): void {
     if (this.glide !== null) this.glide.cancel();
     if (this.timer !== null) this.deps.clock.cancel(this.timer);
     this.glide = null;
+    this.destination = null;
     this.timer = null;
   }
 }
