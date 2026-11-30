@@ -47,46 +47,6 @@ Fix plan and test approach:
 
 # To fix
 
-### Flow-animation line runs ahead of the spark
-
-Observed:
-
-- During flow animation, a blue line is drawn ahead of the moving spark instead
-  of behind it. The trail animation in `web/src/engine/anim/engine.ts` uses the
-  same connector path and travel timing as the spark, so their relative position
-  must be checked in the browser rather than inferred from their keyframes alone.
-
-Expected:
-
-- The spark leads throughout connector travel. The visible blue segment remains
-  behind it as a tail, with no blue line visible on the untravelled path ahead of
-  the spark.
-- Every spark gets its own synchronized tail on every one-way and bidirectional
-  leg. Each tail uses its spark's stagger, route direction and leg timing, reverses
-  with that spark between legs, and never appears on the path ahead. The separate
-  no-token `trail-fade` illustration remains unchanged.
-- Moving sparks and their tails disappear cleanly at arrival; the existing settled
-  arrival token remains. Reduced-motion playback stays static.
-
-Fix plan and test approach:
-
-1. Present flow steps with staggered sparks and bidirectional travel. Capture the
-   failing forward, reversed and inter-leg frames in the interactive
-   shell/filmstrip.
-2. Add regression tests that pair every spark with its own trail and sample the
-   visible trail endpoints at several instants on every leg. Prove that each trail
-   occupies only the path its spark already travelled, including after reversal,
-   and that staggered trails never share another spark's timing. Cover arrival,
-   the settled end state and cleanup.
-3. Create trails per spark and drive their dash keyframes from the same pass
-   geometry and timing as that spark, so each leading endpoint follows its spark
-   while its trailing endpoint remains behind it. Do not change the shared beat
-   timing, arrival-token behavior or reduced-motion behavior.
-4. Run the focused animation unit tests and the relevant Playwright flow spec.
-   Run `npm run build` before browser validation, capture light and dark travel
-   and settled frames, review them against `docs/STYLE-GUIDE.md`, then run
-   `npm run check` and record the actual results.
-
 ### Blinking text cursor in presentation view
 
 Observed:

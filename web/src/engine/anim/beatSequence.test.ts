@@ -187,7 +187,9 @@ describe('one-beat spark sequence - endpoints and lifecycle', () => {
     // turning point, not the final frame.
     expect(xOf(spark.kf.at(-1)!)).toBeCloseTo(0);
     expect(spark.kf.some((kf) => xOf(kf) === 100)).toBe(true);
-    expect(fx.calls.filter((c) => c.el.classList.contains('pc-trail'))).toHaveLength(0);
+    const trails = fx.calls.filter((c) => c.el.classList.contains('pc-trail'));
+    expect(trails).toHaveLength(passes.length);
+    expect(trails.map((c) => c.el.getAttribute('data-pass'))).toEqual(passes.map((p) => String(p.index)));
   });
 
   it('runs parallel lanes through the same timeline under one beat', () => {

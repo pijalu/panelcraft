@@ -114,6 +114,35 @@ describe('FLOW-02 connector sparks on one beat timeline', () => {
     expect(t.finalRestMs + t.settleMs).toBeLessThanOrEqual(MOTION.stepDelayMs);
   });
 
+  it('places the single trail behind forward and reversed one-way sparks', () => {
+    const trailLen = 400 * 0.18;
+    play(linkOf());
+    const forward = roleCalls(fx.calls, 'trail')[0]!;
+    expect(Number(forward.kf[0]?.strokeDashoffset)).toBeCloseTo(trailLen);
+    expect(Number(forward.kf.at(-1)?.strokeDashoffset)).toBeCloseTo(trailLen - 400);
+
+    svg = mkSvg();
+    fx = mkPlayer();
+    play(linkOf({ flipped: true, from: 'b', to: 'a' }));
+    const reversed = roleCalls(fx.calls, 'trail')[0]!;
+    expect(Number(reversed.kf[0]?.strokeDashoffset)).toBeCloseTo(-400);
+    expect(Number(reversed.kf.at(-1)?.strokeDashoffset)).toBeCloseTo(0);
+  });
+
+  it('gives every staggered spark its own trail', () => {
+    play(linkOf({ sparks: 3, speed: 2 }));
+    const t = beatTimeline({ dwellMs: MOTION.stepDelayMs, count: 3, speed: 2, distance: 400 });
+    const trails = roleCalls(fx.calls, 'trail');
+    expect(trails).toHaveLength(3);
+    for (const [index, spark] of t.sparks.entries()) {
+      const pass = spark.passes[0]!;
+      const trail = trails.find((call) => call.el.getAttribute('data-spark') === String(index));
+      expect(trail).toBeDefined();
+      expect(trail?.opts.delayMs).toBe(pass.travel.start);
+      expect(trail?.opts.durationMs).toBe(pass.travel.arrival - pass.travel.start);
+    }
+  });
+
   it('clamps out-of-range counts and speeds instead of failing', () => {
     expect(clampCount(99)).toBe(8);
     expect(clampSpeed(0.01)).toBe(0.25);
@@ -157,6 +186,33 @@ describe('FLOW-02 connector sparks on one beat timeline', () => {
     anim.stop();
     expect(moving(svg)).toHaveLength(0);
     expect(svg.querySelector('.pc-anim-layer')).toBeNull();
+  });
+});
+
+describe('bidirectional spark trails', () => {
+  it('keeps every staggered trail behind its spark on both legs', () => {
+    const svg = mkSvg();
+    const fx = mkPlayer();
+    const anim = new FlowAnimator(svg, { player: fx.player, geometry });
+    anim.play(beatOf(linkOf({ sparks: 2, bidir: true })), ctx);
+    const t = beatTimeline({ dwellMs: MOTION.stepDelayMs, count: 2, speed: 1, bidir: true, distance: 400 });
+    const trails = roleCalls(fx.calls, 'trail');
+    const cases = t.sparks.flatMap((spark) => spark.passes.map((pass) => ({ spark: spark.index, pass })));
+    expect(trails).toHaveLength(4);
+    const trailLen = 400 * 0.18;
+    for (const [index, item] of cases.entries()) {
+      const trail = trails[index]!;
+      expect(trail.el.getAttribute('data-spark')).toBe(String(item.spark));
+      expect(trail.el.getAttribute('data-pass')).toBe(String(item.pass.index));
+      expect(trail.opts.delayMs).toBe(item.pass.travel.start);
+      expect(trail.opts.durationMs).toBe(item.pass.travel.arrival - item.pass.travel.start);
+      const forward = item.pass.travel.from === 'from';
+      // Forward: dash ends at the spark. Reverse: dash starts at the spark.
+      const expectedStart = forward ? trailLen : -400;
+      const expectedEnd = forward ? trailLen - 400 : 0;
+      expect(Number(trail.kf[0]?.strokeDashoffset)).toBeCloseTo(expectedStart);
+      expect(Number(trail.kf.at(-1)?.strokeDashoffset)).toBeCloseTo(expectedEnd);
+    }
   });
 });
 
