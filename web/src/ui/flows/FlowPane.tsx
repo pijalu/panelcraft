@@ -19,6 +19,7 @@ import {
   duplicateStep,
   flatSteps,
   hiddenLinks,
+  ensureLinkIds,
   moveStep,
   newStep,
   showFlowLink,
@@ -28,6 +29,7 @@ import { derivedFlow, flowsForDisplay } from './derivedFlow';
 import { parseForEditor, type FlowSession } from './flowSession';
 import { editFlow, flowKey, highlightFor, nameOf, stepProblems, stepSummary, stepTitle } from './flowEdit';
 import { objectNames, type FlowCanvasContext, type FlowSelection, type Names } from './flowTypes';
+import { canvasLinkId } from '../../engine/model/linkOps';
 
 /** Re-exported so the shell imports flow types from one place. */
 export type { FlowCanvasContext, FlowSelection, ViewPoint } from './flowTypes';
@@ -65,14 +67,11 @@ function canvasReady(canvas: FlowCanvasContext | undefined): { msg: boolean; pro
 }
 
 /** Step template seeded from canvas state; null when the action is impossible. */
-function seedFor(kind: FlowStep['type'], canvas: FlowCanvasContext | undefined): FlowStep | null {
+function seedFor(kind: FlowStep['type'], canvas: FlowCanvasContext | undefined, linkRef?: string): FlowStep | null {
   const step = newStep(kind);
   if (step.type === 'msg') {
-    const link = canvas?.link ?? null;
-    if (link === null) return null;
-    step.from = link.from;
-    step.to = link.to;
-    if (link.label !== undefined) step.label = link.label;
+    if (canvas?.link == null || linkRef === undefined) return null;
+    step.linkRef = linkRef;
     return step;
   }
   if (step.type === 'process') {
@@ -109,7 +108,7 @@ function StepRow(props: {
 }) {
   const { row, index, ops, names } = props;
   const parent = row.path.slice(0, -1).join('.');
-  const problems = stepProblems(row.step, names);
+  const problems = stepProblems(row.step, names, props.doc);
   const title = stepTitle(row.step, names, props.doc);
   const sibling = row.path.at(-1) ?? 0;
   const drop = (e: DragEvent): void => {
@@ -154,7 +153,7 @@ function StepRow(props: {
         <span class="flow-step-num" data-testid={`step-number-${index}`}>{index + 1}</span>
         <span class={`flow-step-kind kind-${row.step.type}`}>{s(row.step.type)}</span>
         {title !== '' && <span class="flow-step-title" data-testid={`step-title-${index}`}>{title}</span>}
-        <span class="flow-step-summary" data-testid={`step-summary-${index}`}>{stepSummary(row.step, names)}</span>
+        <span class="flow-step-summary" data-testid={`step-summary-${index}`}>{stepSummary(row.step, names, props.doc)}</span>
       </button>
       <button
         type="button"
@@ -358,10 +357,10 @@ function FlowEditor(props: {
   const selStep = sel?.flow === selKey ? sel.step : [];
   const ready = canvasReady(pane.canvas);
   const pick = (key: string): void => setSel({ flow: key, step: [] });
-  const withFlow = (fn: (f: Flow) => void): void => {
+  const withFlow = (fn: (f: Flow, d: Doc) => void): void => {
     let nextKey = selKey;
     pane.session.apply((d) => {
-      const edited = editFlow(d, selKey, fn);
+      const edited = editFlow(d, selKey, (flow) => fn(flow, d));
       if (edited !== null) nextKey = flowKey(edited);
     });
     if (nextKey !== selKey) setSel({ flow: nextKey, step: selStep });
@@ -369,7 +368,7 @@ function FlowEditor(props: {
   const ops: RowOps = {
     select: (path) => {
       setSel({ flow: selKey, step: path });
-      pane.onHighlight?.(highlightFor(flow, path));
+      pane.onHighlight?.(highlightFor(flow, path, doc));
     },
     move: (path, to) => withFlow((f) => moveStep(f, path, to)),
     duplicate: (path) => withFlow((f) => duplicateStep(f, path)),
@@ -391,9 +390,16 @@ function FlowEditor(props: {
     pick(`flow${seq}`);
   };
   const addStep = (kind: FlowStep['type']): void => {
-    const step = seedFor(kind, pane.canvas);
-    if (step === null) return;
-    withFlow((f) => appendStep(f, step));
+    const linkIndex = kind === 'msg'
+      ? doc.links.findIndex((link, index) => canvasLinkId(link, index) === pane.canvas?.link?.id)
+      : -1;
+    if (kind === 'msg' && linkIndex < 0) return;
+    withFlow((flow, next) => {
+      if (kind === 'msg') ensureLinkIds(next);
+      const linkRef = kind === 'msg' ? next.links[linkIndex]?.id : undefined;
+      const step = seedFor(kind, pane.canvas, linkRef);
+      if (step !== null) appendStep(flow, step);
+    });
   };
 
   return (

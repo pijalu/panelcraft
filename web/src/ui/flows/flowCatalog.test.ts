@@ -16,7 +16,7 @@ a -> b as ab
 flow "Order walkthrough" as order {
   description "How an order reaches the shop"
   intro "start"
-  a -> b : "order"
+  ab : "order"
   conclusion "done"
 }
 

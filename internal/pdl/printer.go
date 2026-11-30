@@ -103,9 +103,6 @@ func styleLines(sb *ir.StyleBlock, depth int, p *printer) {
 	if sb.Shape != "" {
 		p.add(pad(depth) + "shape " + sb.Shape)
 	}
-	if sb.Dashed {
-		p.add(pad(depth) + "dashed")
-	}
 	if sb.Head != "" {
 		p.add(pad(depth) + "head " + sb.Head)
 	}
@@ -126,7 +123,7 @@ func styleLines(sb *ir.StyleBlock, depth int, p *printer) {
 
 func hasStyle(sb *ir.StyleBlock) bool {
 	return sb != nil && (sb.Fill != "" || sb.Stroke != "" || sb.Text != "" ||
-		sb.Icon != "" || sb.Shape != "" || sb.Dashed || sb.Head != "" ||
+		sb.Icon != "" || sb.Shape != "" || sb.Head != "" ||
 		sb.Tail != "" || sb.Line != "" || sb.Route != "" || sb.Width != nil ||
 		sb.Sparks != nil || sb.Speed != nil || len(sb.Raw) > 0)
 }
@@ -206,12 +203,9 @@ func stepBody(s ir.Step, depth int, p *printer) {
 			printProse(p, depth, head, *s.Text, stepTail(s))
 		}
 	case "msg":
-		line := s.From + " -> " + s.To
+		line := s.LinkRef
 		if s.Label != nil {
 			line += " : " + Quote(*s.Label)
-		}
-		if s.LinkRef != "" {
-			line += " as " + s.LinkRef
 		}
 		if s.Flip {
 			line += " flip"
@@ -422,14 +416,7 @@ func printFlow(f ir.Flow, p *printer) {
 	}
 	p.add(head + " {")
 	if f.Description != nil {
-		p.add(indent + "description " + Quote(*f.Description))
-	}
-	if len(f.DescriptionLines) > 0 {
-		p.add(indent + "description {")
-		for _, line := range f.DescriptionLines {
-			p.add(indent + indent + "text " + Quote(line))
-		}
-		p.add(indent + "}")
+		printProse(p, 1, "description", *f.Description, "")
 	}
 	if f.Presentation {
 		p.add(indent + "presentation")
@@ -512,13 +499,6 @@ func printLayout(l *ir.LayoutState, p *printer) {
 	}
 }
 
-func printStyleStmt(st ir.StyleStmt, p *printer) {
-	p.comment(st.Comments, 0)
-	p.add("style " + st.Target + " {")
-	styleLines(st.Style, 1, p)
-	p.add("}")
-}
-
 func printImport(imp ir.ImportStmt, p *printer) {
 	p.comment(imp.Comments, 0)
 	p.add("import " + imp.Alias + " as " + Quote(imp.Path))
@@ -559,9 +539,6 @@ func PrintDoc(doc *ir.Doc) string {
 	if doc.Level != "" {
 		p.add("level " + doc.Level)
 	}
-	if doc.Direction != "" {
-		p.add("direction " + doc.Direction)
-	}
 	if doc.Theme != "" {
 		p.add("theme " + doc.Theme)
 	}
@@ -574,6 +551,5 @@ func PrintDoc(doc *ir.Doc) string {
 		p.blank()
 		printLayout(doc.Layout, p)
 	}
-	printSection(p, doc.Styles, printStyleStmt)
 	return p.text()
 }

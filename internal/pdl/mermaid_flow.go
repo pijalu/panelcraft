@@ -250,7 +250,7 @@ func parseMermaidStyle(raw string) *ir.StyleBlock {
 		case key == "color" && found:
 			style.Text = value
 		case key == "stroke-dasharray":
-			style.Dashed = true
+			style.Line = "dashed"
 		}
 	}
 	return style

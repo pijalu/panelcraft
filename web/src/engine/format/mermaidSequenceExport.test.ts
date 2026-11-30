@@ -11,18 +11,18 @@ system shop "Shop"
 system api "API"
 system psp "PSP"
 system events "Events"
-user -> shop : "adds"
+user -> shop : "adds" as L1
 api -requests-> psp : "charge" as L4 {
-  style { dashed }
+  style { line dashed }
 }
-api -> events
+api -> events as L3
 flow "Happy path" as happy {
   intro "Customer buys a cart"
-  user -> shop : "adds to cart"
+  L1 : "adds to cart"
   process api "Validates cart"
   alt "payment method" {
     "card" {
-      api -> psp : "charge" as L4
+      L4 : "charge"
     }
     "invoice" {
       info "invoicing not in this story"
@@ -30,7 +30,7 @@ flow "Happy path" as happy {
   }
   par "fan-out" {
     {
-      api -> events : "order created"
+      L3 : "order created"
     }
     {
       process api "send receipt"
@@ -77,7 +77,7 @@ system b "B"
 a -> b as L1
 flow "Other" as other {
   goto "other.pcd#target" return here
-  a -> b : "say: hello" as L1 flip
+  L1 : "say: hello" flip
 }`).doc!;
     const { text, dropped } = flowToMermaid(doc, doc.flows[0]!);
     expect(text).toContain('b->>a: say: hello');
@@ -88,10 +88,10 @@ flow "Other" as other {
     const doc = parsePDL(`pcd 1.0
 system a "A"
 system b "B"
-a -> b
+a -> b as L1
 flow "Timed" as timed {
   info "standalone; note" delay 100
-  a -> b : "one; two" delay 200
+  L1 : "one; two" delay 200
 }`).doc!;
     const { text, dropped } = flowToMermaid(doc, doc.flows[0]!);
     expect(text).toContain('a->>b: one#59; two');
@@ -105,7 +105,7 @@ flow "Timed" as timed {
   system a "A"
   system b "B"
   a -> b : "first" {
-    style { dashed }
+    style { line dashed }
   }
   a -> b : "second"`).doc!;
     const flow = derivedFlow(doc)!;
@@ -124,13 +124,13 @@ flow "Timed" as timed {
     expect(out.text).toBe(readFileSync(path, 'utf8'));
   });
 
-  it('uses deterministic fallback participant names for implicit objects', () => {
+  it('keeps an unresolved reference visible without inventing participants', () => {
     const doc = parsePDL(`pcd 1.0
 flow "F" as f {
-  unknown -> other : "hello"
+  unknown : "hello"
 }`).doc!;
     const { text } = flowToMermaid(doc, doc.flows[0]!);
-    expect(text).toContain('participant unknown as unknown');
-    expect(text).toContain('participant other as other');
+    expect(text).toContain('%% missing connector unknown');
+    expect(text).not.toContain('participant unknown');
   });
 });

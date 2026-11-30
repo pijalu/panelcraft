@@ -52,7 +52,7 @@ const deepNest = (levels: number): string => {
 const CASES: Case[] = [
   { name: 'magic-only', src: 'pcd 1.0\n' },
   { name: 'lead-comments', src: '# hello\n// SPDX-License-Identifier: GPL-3.0-only\npcd 1.0\n' },
-  { name: 'metas', src: 'pcd 1.0\ntitle "Demo"\nlevel container\ndirection LR\ntheme dark\n' },
+  { name: 'metas', src: 'pcd 1.0\ntitle "Demo"\nlevel container\ntheme dark\n' },
   { name: 'duplicate-meta-warns', src: 'pcd 1.0\nlevel container\nlevel context\n' },
   {
     name: 'object-full',
@@ -71,7 +71,7 @@ person alice "Alice" {
     text #000
     icon bolt
     shape rounded
-    dashed
+    line dashed
   }
   blur "2px"
 }
@@ -99,7 +99,7 @@ container cart "Cart"
   },
   {
     name: 'flow-advance',
-    src: 'pcd 1.0\nsystem a "A"\nsystem b "B"\na -> b as L1\nflow "Wait" as wait {\n  intro "start" advance click\n  a -> b : "go" delay 1200 advance end\n}\n',
+    src: 'pcd 1.0\nsystem a "A"\nsystem b "B"\na -> b as L1\nflow "Wait" as wait {\n  intro "start" advance click\n  L1 : "go" delay 1200 advance end\n}\n',
   },
   {
     name: 'flow-advance-invalid',
@@ -170,7 +170,7 @@ a -> b : "label" as l1 {
   tag sync
   style {
     stroke #333
-    dashed
+    line dashed
   }
   waypoint (10, 20)
   waypoint (30.5, 40)
@@ -186,9 +186,9 @@ person b "B"
 a -> b as l1
 flow "Checkout" as checkout {
   intro "Welcome"
-  a -> b : "click"
-  b -> a flip
-  a -> b : "m1" as l1 flip
+  l1 : "click"
+  l1 flip
+  l1 : "m1" flip
   process a
   process b "processing"
   info "note"
@@ -198,7 +198,7 @@ flow "Checkout" as checkout {
   goto pay return end
   alt "path?" {
     "yes" {
-      a -> b
+    l1
     }
     "no" {
       # nothing
@@ -206,7 +206,7 @@ flow "Checkout" as checkout {
     }
   }
   par {
-    { a -> b }
+    { l1 }
     { info "lane2" }
   }
 }
@@ -214,7 +214,7 @@ flow "Checkout" as checkout {
   },
   {
     name: 'step-delay',
-    src: 'pcd 1.0\nperson a "A"\nperson b "B"\na -> b as L\nflow "F" as f {\n  intro "start" delay 400\n  a -> b : "hi" as L delay 1200\n  process a "work" delay 250\n  info "note"\n  goto "f" return here delay 800\n}\n',
+    src: 'pcd 1.0\nperson a "A"\nperson b "B"\na -> b as L\nflow "F" as f {\n  intro "start" delay 400\n  L : "hi" delay 1200\n  process a "work" delay 250\n  info "note"\n  goto "f" return here delay 800\n}\n',
   },
   {
     name: 'step-delay-negative',
@@ -243,7 +243,7 @@ flow "F" as f {
   process a "work" presentation {
     description "Process text"
   }
-  a -> b : "call" as L presentation {
+  L : "call" presentation {
     description "Message text"
   }
   goto f return here presentation {
@@ -283,9 +283,9 @@ flow "F" as f {
   { name: 'presentation-unclosed', src: 'pcd 1.0\nflow "F" {\n  intro "A" presentation {\n    camera auto\n' },
   {
     name: 'import-qualified-refs',
-    src: 'pcd 1.0\n\nimport shared as "../shared/actors.pcd"\n\nsystem api "API"\nperson a2 "A2"\n\napi -> shared.psp : "call" as L1\n\na2 <- shared.auth as L2\n\nflow "F" {\n  intro "x"\n  api -> shared.psp\n  process shared.psp\n}\n\nnote n1 "memo" {\n  attach shared.psp\n}\n',
+    src: 'pcd 1.0\n\nimport shared as "../shared/actors.pcd"\n\nsystem api "API"\nperson a2 "A2"\n\napi -> shared.psp : "call" as L1\n\na2 <- shared.auth as L2\n\nflow "F" {\n  intro "x"\n  L1\n  process shared.psp\n}\n\nnote n1 "memo" {\n  attach shared.psp\n}\n',
   },
-  { name: 'flow-minimal-msg', src: 'pcd 1.0\nperson a "A"\nperson b "B"\nflow {\n a -> b\n}\n' },
+  { name: 'flow-minimal-msg', src: 'pcd 1.0\nperson a "A"\nperson b "B"\na -> b as L1\nflow {\n L1\n}\n' },
   {
     name: 'layout-full',
     src: `pcd 1.0
@@ -302,13 +302,14 @@ pin b
 `,
   },
   {
-    name: 'style-stmt',
+    name: 'style-inline',
     src: `pcd 1.0
-person a "A"
-style a {
-  fill #abcdef
-  shape rounded
-  glow "x"
+person a "A" {
+  style {
+    fill #abcdef
+    shape rounded
+    glow "x"
+  }
 }
 `,
   },
@@ -325,7 +326,7 @@ person a "A" {
 # not a color
 `,
   },
-  { name: 'empty-strings', src: `pcd 1.0\ntitle ""\nimport i0 as ""\nperson a "" {\n  description ""\n  property k ""\n}\nperson b "B"\na -> b\nflow "" {\n  intro ""\n  a -> b : ""\n  alt "" {\n    "" {\n      process a ""\n    }\n  }\n}\n` },
+  { name: 'empty-strings', src: `pcd 1.0\ntitle ""\nimport i0 as ""\nperson a "" {\n  description ""\n  property k ""\n}\nperson b "B"\na -> b as L\nflow "" {\n  intro ""\n  L : ""\n  alt "" {\n    "" {\n      process a ""\n    }\n  }\n}\n` },
   { name: 'goto-empty-parts', src: 'pcd 1.0\nflow {\n goto "#f"\n goto "f#"\n}\n' },
   // --- document icons (IR v9, FILE-FORMAT §3.1) ---
   {
@@ -453,7 +454,7 @@ flow "g" as f1 {
   },
   {
     name: 'unknown-endpoints',
-    src: 'pcd 1.0\nperson a "A"\na -> ghost\nflow {\n a -> b\n process ghost2\n}\n',
+    src: 'pcd 1.0\nperson a "A"\na -> ghost as L\nflow {\n L\n process ghost2\n}\n',
   },
   {
     name: 'contains-rules',
@@ -471,31 +472,28 @@ group g2 "G2" {
   },
   { name: 'attach-unknown', src: 'pcd 1.0\nnote n "N" {\n attach ghost\n}\n' },
   { name: 'p205-raw-attrs', src: 'pcd 1.0\nperson a "A" {\n blur "2px"\n}\nperson b "B"\na -> b {\n glow "on"\n}\n' },
-  { name: 'msg-link-ref-missing', src: 'pcd 1.0\nperson a "A"\nperson b "B"\nflow {\n a -> b as nolink\n}\n' },
+  { name: 'msg-link-ref-missing', src: 'pcd 1.0\nperson a "A"\nperson b "B"\nflow {\n nolink\n}\n' },
   { name: 'alias-orphan-skip', src: 'pcd 1.0\nimport auth as "auth.pcd"\nperson auth "Auth"\n' },
   {
     name: 'clean-doc',
     src: `pcd 1.0
 title "Clean"
 level container
-person u "User"
+person u "User" { style { shape person } }
 system web "Web"
 system db "DB" {
   technology "Postgres"
 }
-u -> web : "browse"
+u -> web : "browse" as b
 web -> db : "query" as q
 flow "Main" as main {
   intro "start"
-  u -> web
-  web -> db as q
+  b
+  q
 }
 position u (0, 0)
 position web (100, 0)
 position db (200, 0)
-style u {
-  shape person
-}
 `,
   },
   // IR v10: C4 decomposition and embedded source (FILE-FORMAT §3.2, §3.3).
@@ -636,7 +634,7 @@ flow "Step prose" as sp {
     text ""
     text "**Go** left to right."
   }
-  a -> b : "order" presentation {
+  ab : "order" presentation {
     description {
       text "Two systems."
       text ""

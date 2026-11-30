@@ -1,9 +1,8 @@
 {
-  "irVersion": 13,
+  "irVersion": 14,
   "formatVersion": "1.0",
   "title": "PanelCraft deployment topology",
   "level": "deployment",
-  "direction": "LR",
   "theme": "dark",
   "comments": [
     "SPDX-License-Identifier: GPL-3.0-only"
@@ -14,7 +13,7 @@
       "id": "author",
       "name": "Architect",
       "pos": {
-        "line": 8,
+        "line": 7,
         "col": 1
       }
     },
@@ -28,7 +27,7 @@
         "product"
       ],
       "pos": {
-        "line": 9,
+        "line": 8,
         "col": 1
       }
     },
@@ -43,7 +42,7 @@
         "storage"
       ],
       "pos": {
-        "line": 14,
+        "line": 13,
         "col": 1
       }
     },
@@ -58,7 +57,7 @@
         "hosting"
       ],
       "pos": {
-        "line": 19,
+        "line": 18,
         "col": 1
       }
     },
@@ -73,7 +72,7 @@
         "cli"
       ],
       "pos": {
-        "line": 24,
+        "line": 23,
         "col": 1
       }
     },
@@ -87,7 +86,7 @@
         "cli"
       ],
       "pos": {
-        "line": 29,
+        "line": 28,
         "col": 1
       }
     },
@@ -100,7 +99,7 @@
         "cli"
       ],
       "pos": {
-        "line": 34,
+        "line": 33,
         "col": 1
       }
     },
@@ -114,7 +113,7 @@
         "docs"
       ],
       "pos": {
-        "line": 38,
+        "line": 37,
         "col": 1
       }
     },
@@ -124,7 +123,7 @@
       "name": "No write endpoints exist server-side; storage stays in the browser",
       "attach": "idb",
       "pos": {
-        "line": 43,
+        "line": 42,
         "col": 1
       }
     },
@@ -134,7 +133,7 @@
       "name": "Render CLI reuses the same SPA for pixel-identical output",
       "attach": "chrome",
       "pos": {
-        "line": 46,
+        "line": 45,
         "col": 1
       }
     }
@@ -145,7 +144,7 @@
       "to": "spa",
       "label": "edits diagrams (browser-local only)",
       "pos": {
-        "line": 50,
+        "line": 49,
         "col": 1
       }
     },
@@ -154,7 +153,7 @@
       "to": "idb",
       "label": "autosave workspace",
       "pos": {
-        "line": 51,
+        "line": 50,
         "col": 1
       }
     },
@@ -163,7 +162,7 @@
       "to": "pages",
       "label": "uses hosted app",
       "pos": {
-        "line": 52,
+        "line": 51,
         "col": 1
       }
     },
@@ -173,7 +172,7 @@
       "type": "serves",
       "label": "static assets",
       "pos": {
-        "line": 53,
+        "line": 52,
         "col": 1
       }
     },
@@ -182,7 +181,7 @@
       "to": "bin",
       "label": "serve locally / run CLI",
       "pos": {
-        "line": 54,
+        "line": 53,
         "col": 1
       }
     },
@@ -192,7 +191,7 @@
       "type": "embeds",
       "label": "go:embed assets",
       "pos": {
-        "line": 55,
+        "line": 54,
         "col": 1
       }
     },
@@ -202,17 +201,18 @@
       "type": "validates",
       "label": "panelcraft validate/convert",
       "pos": {
-        "line": 56,
+        "line": 55,
         "col": 1
       }
     },
     {
+      "id": "L1",
       "from": "bin",
       "to": "docsarch",
       "type": "validates",
       "label": "CI validates doc diagrams",
       "pos": {
-        "line": 57,
+        "line": 56,
         "col": 1
       }
     },
@@ -222,7 +222,7 @@
       "type": "drives",
       "label": "panelcraft render",
       "pos": {
-        "line": 58,
+        "line": 57,
         "col": 1
       }
     },
@@ -232,7 +232,7 @@
       "type": "loads",
       "label": "renders file to PNG/SVG",
       "pos": {
-        "line": 59,
+        "line": 58,
         "col": 1
       }
     }
@@ -246,7 +246,7 @@
           "type": "intro",
           "text": "PanelCraft documents its own architecture in PDL",
           "pos": {
-            "line": 62,
+            "line": 61,
             "col": 3
           }
         },
@@ -255,17 +255,15 @@
           "text": "docs/architecture/*.pcd corpus seeds",
           "target": "docsarch",
           "pos": {
-            "line": 63,
+            "line": 62,
             "col": 3
           }
         },
         {
           "type": "msg",
-          "from": "bin",
-          "to": "docsarch",
-          "label": "CI validates doc diagrams",
+          "linkRef": "L1",
           "pos": {
-            "line": 64,
+            "line": 63,
             "col": 3
           }
         },
@@ -273,13 +271,13 @@
           "type": "conclusion",
           "text": "Doc drift caught before release",
           "pos": {
-            "line": 65,
+            "line": 64,
             "col": 3
           }
         }
       ],
       "pos": {
-        "line": 61,
+        "line": 60,
         "col": 1
       }
     }
@@ -293,7 +291,7 @@
       "internal"
     ],
     "pos": {
-      "line": 68,
+      "line": 67,
       "col": 1
     }
   }

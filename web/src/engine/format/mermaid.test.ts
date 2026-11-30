@@ -37,8 +37,8 @@ describe('flowchart — shape→kind table (§8)', () => {
     expect(doc.objects.every((o) => o.kind === 'container')).toBe(true);
   });
   it('TD header maps to TB direction; graph LR passes through', () => {
-    expect(fromMermaid('flowchart TD\na-->b\n').doc.direction).toBe('TB');
-    expect(fromMermaid('graph LR\na-->b\n').doc.direction).toBe('LR');
+    expect(fromMermaid('flowchart TD\na-->b\n').doc.layout?.directive).toEqual({ mode: 'auto', dir: 'TB' });
+    expect(fromMermaid('graph LR\na-->b\n').doc.layout?.directive).toEqual({ mode: 'auto', dir: 'LR' });
   });
   it('cleans node text: quotes stripped, <br/> becomes space', () => {
     const { doc } = fromMermaid('flowchart TD\na["My<br/>Label"]\nb("quoted")\n');
@@ -151,7 +151,7 @@ describe('flowchart — unsupported constructs (FR-M5: never silent)', () => {
       'linkStyle 0 stroke:#f00,stroke-dasharray: 4',
     ].join('\n'));
     expect(codesOf(diagnostics)).toEqual([]);
-    expect(doc.links[0]?.style).toMatchObject({ stroke: '#f00', dashed: true });
+    expect(doc.links[0]?.style).toMatchObject({ stroke: '#f00', line: 'dashed' });
   });
   it('%% comments are ignored silently (they are comments)', () => {
     const r = fromMermaid('flowchart TD\n%% a comment\na --> b\n');

@@ -1,5 +1,5 @@
 {
-  "irVersion": 13,
+  "irVersion": 14,
   "formatVersion": "1.0",
   "title": "Flow notes",
   "objects": [
@@ -37,14 +37,7 @@
     {
       "id": "checkout",
       "title": "Checkout",
-      "descriptionLines": [
-        "# Checkout notes",
-        "",
-        "**Pay** by card or [invoice](https://example.test/invoice)",
-        "",
-        "- card",
-        "- invoice"
-      ],
+      "description": "# Checkout notes\n\n**Pay** by card or [invoice](https://example.test/invoice)\n\n- card\n- invoice",
       "presentation": true,
       "steps": [
         {
@@ -57,9 +50,8 @@
         },
         {
           "type": "msg",
-          "from": "a",
-          "to": "b",
           "label": "send",
+          "linkRef": "ab",
           "description": "The current step, not the flow notes.",
           "pos": {
             "line": 20,

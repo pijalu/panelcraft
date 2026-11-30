@@ -12,7 +12,7 @@ function doc(): Doc {
     formatVersion: '1.0',
     icons: [], imports: [],
     objects: [obj('api'), obj('db'), obj('web')],
-    links: [], flows: [], styles: [],
+    links: [], flows: [],
   };
 }
 

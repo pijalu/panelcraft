@@ -37,6 +37,10 @@ describe('P100 duplicate ids', () => {
     const ds = v(`${HEAD}flow "F" as f1 { intro "x" }\nflow "G" as f1 { intro "y" }\n`);
     expect(ds.filter((d) => d.code === 'P100')).toHaveLength(1);
   });
+  it('flags duplicate link ids so references stay unambiguous', () => {
+    const ds = v(`${HEAD}person a "A"\nsystem b "B"\na -> b as L1\nb -> a as L1\n`);
+    expect(ds.filter((d) => d.code === 'P100')).toHaveLength(1);
+  });
   it('distinct ids are clean', () => {
     expect(codes(`${HEAD}person a "A"\nsystem b "B"\nflow "F" as f1 { intro "x" }\n`)).not.toContain('P100');
   });
@@ -49,8 +53,8 @@ describe('P101 unresolvable endpoints', () => {
   it('link endpoint may be an import alias', () => {
     expect(codes(`${HEAD}import common as "../common/actors.pcd"\nperson a "A"\na -> common\n`)).not.toContain('P101');
   });
-  it('msg-step endpoints unknown', () => {
-    expect(codes(`${HEAD}person a "A"\nflow "F" { zz -> a : "go" }\n`)).toContain('P101');
+  it('endpoints of a link referenced by a message are checked', () => {
+    expect(codes(`${HEAD}person a "A"\na -> zz as L\nflow "F" { L : "go" }\n`)).toContain('P101');
   });
   it('process target unknown (the §14 checkout case)', () => {
     const ds = v(`${HEAD}person a "A"\nflow "F" { process mailx "send receipt" }\n`);
@@ -108,20 +112,20 @@ describe('P102/P103/P200 import-graph rules', () => {
 
 describe('P104 msg-step ↔ link correspondence', () => {
   const pre = `${HEAD}person a "A"\ndatastore db "DB"\n`;
-  it('no matching link pair (either direction) → P104', () => {
-    expect(codes(`${pre}flow "F" { a -> db : "go" }\n`)).toContain('P104');
+  it('missing link id → P104', () => {
+    expect(codes(`${pre}flow "F" { L9 : "go" }\n`)).toContain('P104');
   });
-  it('matching pair same direction → clean', () => {
-    expect(codes(`${pre}a -> db\nflow "F" { a -> db : "go" }\n`)).not.toContain('P104');
+  it('existing link id → clean', () => {
+    expect(codes(`${pre}a -> db as L1\nflow "F" { L1 : "go" }\n`)).not.toContain('P104');
   });
-  it('matching pair reversed direction → clean', () => {
-    expect(codes(`${pre}db -> a\nflow "F" { a -> db : "go" }\n`)).not.toContain('P104');
+  it('flip uses the same referenced link → clean', () => {
+    expect(codes(`${pre}db -> a as L1\nflow "F" { L1 : "go" flip }\n`)).not.toContain('P104');
   });
-  it('as-ref to unknown link id → P104', () => {
-    expect(codes(`${pre}a -> db\nflow "F" { a -> db : "go" as L9 }\n`)).toContain('P104');
+  it('an unknown id never falls back to a matching endpoint pair', () => {
+    expect(codes(`${pre}a -> db as L1\nflow "F" { L9 : "go" }\n`)).toContain('P104');
   });
-  it('as-ref to existing link id → clean', () => {
-    expect(codes(`${pre}a -> db as L1\nflow "F" { a -> db : "go" as L1 }\n`)).not.toContain('P104');
+  it('parallel links remain independently referenceable', () => {
+    expect(codes(`${pre}a -> db as L1\ndb -> a as L2\nflow "F" { L2 : "go" }\n`)).not.toContain('P104');
   });
 });
 
@@ -171,13 +175,12 @@ describe('P202 empty/visual-less flows', () => {
   });
 });
 
-describe('P203 style targets', () => {
-  it('unknown target → warning', () => {
-    const ds = v(`${HEAD}person a "A"\nstyle zz { fill #111 }\n`);
-    expect(ds.find((d) => d.code === 'P203')?.severity).toBe('warning');
+describe('inline styles', () => {
+  it('needs no separate target validation', () => {
+    expect(codes(`${HEAD}person a "A" { style { fill #111 } }\n`)).not.toContain('P203');
   });
-  it('known target → clean', () => {
-    expect(codes(`${HEAD}person a "A"\nstyle a { fill #111 }\n`)).not.toContain('P203');
+  it('rejects the removed top-level style statement', () => {
+    expect(parsePDL(`${HEAD}person a "A"\nstyle a { fill #111 }\n`).doc).toBeNull();
   });
 });
 

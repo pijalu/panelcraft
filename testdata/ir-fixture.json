@@ -1,9 +1,8 @@
 {
-  "irVersion": 13,
+  "irVersion": 14,
   "formatVersion": "1.0",
   "title": "Checkout",
   "level": "container",
-  "direction": "LR",
   "theme": "dark",
   "comments": [
     "header note"
@@ -46,7 +45,8 @@
       "z": -2,
       "style": {
         "fill": "#2d6cdf",
-        "dashed": true,
+        "shape": "cyl",
+        "line": "dashed",
         "raw": [
           {
             "raw": "custom line",
@@ -91,7 +91,7 @@
       "type": "requests",
       "label": "POST /checkout",
       "style": {
-        "dashed": true
+        "line": "dashed"
       },
       "waypoints": [
         [
@@ -136,8 +136,6 @@
         },
         {
           "type": "msg",
-          "from": "user",
-          "to": "shop",
           "label": "adds to cart",
           "linkRef": "L1",
           "flip": true,
@@ -259,18 +257,5 @@
       "line": 28,
       "col": 1
     }
-  },
-  "styles": [
-    {
-      "target": "api",
-      "style": {
-        "fill": "#2d6cdf",
-        "shape": "cyl"
-      },
-      "pos": {
-        "line": 38,
-        "col": 1
-      }
-    }
-  ]
+  }
 }

@@ -1,5 +1,5 @@
 {
-  "irVersion": 13,
+  "irVersion": 14,
   "formatVersion": "1.0",
   "objects": [
     {
@@ -48,17 +48,5 @@
       "line": 8,
       "col": 1
     }
-  },
-  "styles": [
-    {
-      "target": "ghost",
-      "style": {
-        "shape": "rounded"
-      },
-      "pos": {
-        "line": 11,
-        "col": 1
-      }
-    }
-  ]
+  }
 }

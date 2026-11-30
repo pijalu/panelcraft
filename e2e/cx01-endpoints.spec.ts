@@ -17,8 +17,7 @@ datastore target "Orders" {
   size 180 120
 }
 
-source -> target as L1 {
-  label "place order"
+source -> target : "place order" as L1 {
   waypoint (360, 180)
 }
 

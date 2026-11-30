@@ -18,7 +18,7 @@ ada -> shop as L1
 
 flow "Checkout" as checkout {
   intro "Start"
-  ada -> shop : "order"
+  L1 : "order"
   conclusion "Done"
 }
 `;

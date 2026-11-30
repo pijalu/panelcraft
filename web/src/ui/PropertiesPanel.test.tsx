@@ -173,6 +173,8 @@ describe('link controls (F-11/F-12)', () => {
         }) as CanvasController['updateLink']}
       />,
     );
+    expect(screen.queryByTestId('link-dashed')).toBeNull();
+    expect(screen.getByTestId('link-line-dashed')).toBeTruthy();
     fireEvent.click(screen.getByTestId('link-bidir'));
     fireEvent.click(screen.getByTestId('link-allow-overlap'));
     fireEvent.click(screen.getByTestId('link-head-diamond'));

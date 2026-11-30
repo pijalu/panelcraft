@@ -23,7 +23,7 @@ position shop (320, 140)
 
 flow "Checkout" as checkout {
   intro "Start"
-  ada -> shop : "order"
+  L1 : "order"
   conclusion "Done"
 }
 `;

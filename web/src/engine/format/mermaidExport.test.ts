@@ -69,8 +69,8 @@ describe('kind→shape inverse map (FILE-FORMAT §8 table inverted)', () => {
     expect(text).toContain('p((P))\n'); // person also inside group block
   });
 
-  it('always emits flowchart TD', () => {
-    expect(text.startsWith('flowchart TD\n')).toBe(true);
+  it('uses the implicit LR direction when no layout directive is authored', () => {
+    expect(text.startsWith('flowchart LR\n')).toBe(true);
   });
 
   it('sanitizes ids not matching [A-Za-z0-9_] (PDL allows dashes, mermaid-safe ids do not)', () => {
@@ -115,7 +115,6 @@ describe('declared feature drop (FR-M4)', () => {
       'title "T"',
       'theme dark',
       'level container',
-      'direction LR',
       'person u "U" {',
       '  icon user',
       '  property owner "team"',
@@ -123,12 +122,14 @@ describe('declared feature drop (FR-M4)', () => {
       '  technology "Go"',
       '  blur "2px"',
       '}',
-      'system s "S"',
+      'system s "S" {',
+      '  style { fill #123456 stroke #000 }',
+      '}',
       'note n "N" {',
       '  attach u',
       '}',
       'u -> s {',
-      '  style { dashed }',
+      '  style { line dashed }',
       '  anchor from 0.25',
       '  waypoint (1,2)',
       '}',
@@ -136,14 +137,10 @@ describe('declared feature drop (FR-M4)', () => {
       '  info "x"',
       '}',
       'layout auto LR',
-      'style s {',
-      '  fill #123456',
-      '  stroke #000',
-      '}',
     ].join('\n');
     const { text, dropped } = docToMermaid(docOf(src));
     expect(dropped).toEqual([
-      'title', 'theme', 'level', 'direction (auto-layout)',
+      'title', 'theme', 'level',
       'flows', 'layout (positions/pins/hides)', 'descriptions/technology',
       'properties', 'unknown attributes', 'icons', 'note anchors (detach)',
       'style beyond fill (stroke/text/shape)', 'endpoint perimeter anchors', 'waypoints',

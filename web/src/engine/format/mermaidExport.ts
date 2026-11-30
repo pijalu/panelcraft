@@ -44,15 +44,10 @@ const labelOf = (o: Obj): string => escapeLabel(o.name ?? o.id);
 
 const shapeOf = (o: Obj): string => SHAPE[o.kind](labelOf(o));
 
-/** style override → mermaid `style id fill:#…`; other keys are declared drops. */
+/** Inline object fill → mermaid `style id fill:#…`; other keys are drops. */
 const emitFills = (doc: Doc, lines: string[]): void => {
-  for (const s of doc.styles) {
-    if (s.style.fill) lines.push(`  style ${sanitizeId(s.target)} fill:${s.style.fill}`);
-  }
   for (const o of doc.objects) {
-    if (o.style?.fill && !doc.styles.some((s) => s.target === o.id)) {
-      lines.push(`  style ${sanitizeId(o.id)} fill:${o.style.fill}`);
-    }
+    if (o.style?.fill) lines.push(`  style ${sanitizeId(o.id)} fill:${o.style.fill}`);
   }
 };
 
@@ -139,14 +134,13 @@ const emitImports = (doc: Doc, lines: string[], opts: MermaidExportOptions): voi
 
 const styleExtras = (s: StyleBlock): boolean =>
   s.stroke !== undefined || s.text !== undefined || s.icon !== undefined ||
-  s.shape !== undefined || s.dashed === true;
+  s.shape !== undefined || s.line !== undefined;
 
 const metaDrops = (doc: Doc): string[] => {
   const d: string[] = [];
   if (doc.title) d.push('title');
   if (doc.theme) d.push('theme');
   if (doc.level) d.push('level');
-  if (doc.direction && doc.direction !== 'TB') d.push('direction (auto-layout)');
   return d;
 };
 
@@ -190,7 +184,7 @@ const objectDrops = (doc: Doc): string[] => {
   if (doc.objects.some((o) => o.drilldown !== undefined)) d.push('decomposition links (drilldown)');
   if (doc.objects.some((o) => o.source !== undefined)) d.push('embedded source');
   if (doc.objects.some((o) => o.kind === 'note' && o.attach)) d.push('note anchors (detach)');
-  if (doc.objects.some((o) => o.style && styleExtras(o.style)) || doc.styles.some((s) => styleExtras(s.style))) {
+  if (doc.objects.some((o) => o.style && styleExtras(o.style))) {
     d.push('style beyond fill (stroke/text/shape)');
   }
   return d;
@@ -225,7 +219,6 @@ export const EXPORT_DROP_CATALOGUE = [
   'title',
   'theme',
   'level',
-  'direction (auto-layout)',
   'flows',
   'flow descriptions',
   'step descriptions',
@@ -257,7 +250,9 @@ const collectDrops = (doc: Doc, unresolved: string[]): string[] => [
 ];
 
 export function docToMermaid(doc: Doc, opts: MermaidExportOptions = {}): MermaidExportResult {
-  const lines: string[] = ['flowchart TD'];
+  const directive = doc.layout?.directive;
+  const dir = directive?.mode === 'auto' ? directive.dir : 'LR';
+  const lines: string[] = [`flowchart ${dir === 'TB' ? 'TD' : dir}`];
   const unresolved: string[] = [];
   for (const imp of doc.imports) {
     if ((opts.resolveImport?.(imp.path) ?? null) === null) {

@@ -26,6 +26,7 @@ import { parsePDL } from '../engine/format/parser';
 import { createSyncMachine, canonText, type SyncMachine, type SyncSnapshot } from './codeview/sync';
 import type { DocumentSource } from './useDocumentSource';
 import { resolveDocument } from '../workspace/documents';
+import type { LinkRename } from '../engine/model/linkOps';
 
 /**
  * The machine's canonical text (parse + print, blank files normalized); the buffer
@@ -63,7 +64,7 @@ function echoKind(text: string, applied: string | null, loaded: string | null): 
  * What a canvas change is merged into: the buffer the user sees, else the file's
  * own text, else a blank document. The buffer first, because a canvas edit must
  * preserve the parts of the document the canvas cannot model (flows, views,
- * styles) exactly as the user is reading them.
+ * inline styles) exactly as the user is reading them.
  */
 function mergeBase(
   machine: SyncMachine,
@@ -72,6 +73,15 @@ function mergeBase(
 ): Doc {
   const file = manager.activePath === null ? '' : manager.text(manager.activePath);
   return docOf(machine.snapshot().codeText) ?? docOf(current?.text ?? file) ?? emptyDoc();
+}
+
+/** Adopt flow-owned ids and return the projection their later emissions echo. */
+function adoptFlowLinkIds(ctrl: CanvasController | null, text: string, renames: LinkRename[]): string | null {
+  if (ctrl === null || renames.length === 0) return null;
+  const doc = docOf(text);
+  if (doc === null) return null;
+  ctrl.adoptLinkIds(renames);
+  return stateToPcd(docToState(doc));
 }
 
 /** Blank document — the merge base when neither buffer nor file parse. */
@@ -84,7 +94,6 @@ function emptyDoc(): Doc {
     objects: [],
     links: [],
     flows: [],
-    styles: [],
   };
 }
 
@@ -109,6 +118,8 @@ export interface CodeSyncHandle {
    * never goes stale behind a canvas-side write.
    */
   commitDoc: (doc: Doc) => void;
+  /** Apply a flow edit and adopt any ids it materialised into the live canvas. */
+  changeFlowText: (text: string, linkRenames: LinkRename[]) => void;
 }
 
 /**
@@ -212,7 +223,11 @@ useEffect(() => {
     // render behind (a file load inside the same commit), and merging that
     // stale (empty) state would rewrite the document without its objects.
     const live = ctrl.snapshot;
-    const state = { objects: live.objects, links: live.links };
+    const state = {
+      objects: live.objects,
+      links: live.links,
+      ...(snap.linkRename === undefined ? {} : { linkRename: snap.linkRename }),
+    };
     const text = stateToPcd(state);
     const current = sourceRef.current;
     const saved = (): string => {
@@ -251,6 +266,14 @@ useEffect(() => {
     machine.markSaved(saved());
   }, [ready, snap, manager, machine]);
 
+  const changeFlowText = (text: string, linkRenames: LinkRename[]): void => {
+    const projection = adoptFlowLinkIds(ctrlRef.current, text, linkRenames);
+    // Selection/render emissions after this silent adoption are echoes of the
+    // flow operation, not new drawing edits queued behind the buffer.
+    if (projection !== null) appliedTextRef.current = projection;
+    machine.textChanged(text);
+  };
+
   const commitDoc = (doc: Doc): void => {
     const current = sourceRef.current;
     if (current !== undefined) current.writeDoc(doc);
@@ -271,5 +294,6 @@ useEffect(() => {
     },
     formatNow: () => machine.formatNow(),
     commitDoc,
+    changeFlowText,
   };
 }

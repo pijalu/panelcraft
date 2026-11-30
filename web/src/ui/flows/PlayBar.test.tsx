@@ -17,9 +17,9 @@ a -> b as ab
 
 flow "Main" as main {
   intro "start"
-  a -> b : "order"
+  ab : "order"
   alt "how?" {
-    "fast" { a -> b : "rush" }
+    "fast" { ab : "rush" }
     "slow" { process b }
   }
   conclusion "done"
@@ -115,7 +115,7 @@ flow "Main" as main {
   intro "start" presentation {
     description "what this walkthrough explains"
   }
-  a -> b : "order"
+  ab : "order"
 }
 `;
 

@@ -86,7 +86,7 @@ describe('export .mmd (FR-W4; §9 exporter, M4-WP5)', () => {
     const root = newRoot();
     writeFile(root, 'a.pcd', PCD);
     const { text, dropped } = exportMmd(root, 'a.pcd');
-    expect(text).toContain('flowchart TD');
+      expect(text).toContain('flowchart LR');
     expect(text).toContain('api[API]');
     expect(text).toContain('api -->|reads| db');
     // systems export as rect (container-aliased) — declared, not silent
@@ -116,8 +116,10 @@ api <-> db : "sync"`).doc!;
 system api "API" {
   tag critical
 }
+system db "DB"
+api -> db : "a" as L1
 flow "T" as go {
-  api -> db : "a"
+  L1
 }`);
     const { text, dropped } = exportMmd(root, 'a.pcd');
     expect(text).toContain('classDef critical fill:#ffeeaa,stroke:#333;');

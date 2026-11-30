@@ -3,6 +3,7 @@
 package pdl
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -40,12 +41,13 @@ func (c *mermaidCtx) sequenceMessage(text string, line int, steps *[]ir.Step) bo
 		return false
 	}
 	from, arrow, to, label := match[1], match[2], match[3], strings.TrimSpace(match[4])
+	id := fmt.Sprintf("L%d", len(c.links)+1)
 	*steps = append(*steps, ir.Step{
-		Type: "msg", From: from, To: to, Label: stringPtr(label), Pos: ir.Pos{Line: line, Col: 1},
+		Type: "msg", LinkRef: id, Pos: ir.Pos{Line: line, Col: 1},
 	})
-	link := ir.Link{From: from, To: to, Label: stringPtr(label), Pos: ir.Pos{Line: line, Col: 1}}
+	link := ir.Link{ID: id, From: from, To: to, Label: stringPtr(label), Pos: ir.Pos{Line: line, Col: 1}}
 	if strings.HasPrefix(arrow, "--") {
-		link.Style = &ir.StyleBlock{Dashed: true}
+		link.Style = &ir.StyleBlock{Line: "dashed"}
 	}
 	c.links = append(c.links, link)
 	return true

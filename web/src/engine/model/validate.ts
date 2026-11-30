@@ -66,16 +66,7 @@ const checkDupIds = (doc: Doc, out: Diagnostic[]): void => {
   };
   dup('object', doc.objects);
   dup('flow', doc.flows);
-};
-
-/** undirected link pairs "a|b" (both directions) for P104 pair matching. */
-const linkPairs = (doc: Doc): Set<string> => {
-  const s = new Set<string>();
-  for (const l of doc.links) {
-    s.add(`${l.from}|${l.to}`);
-    s.add(`${l.to}|${l.from}`);
-  }
-  return s;
+  dup('link', doc.links);
 };
 
 /** An endpoint resolves to a local object, an alias, or `alias.object` (FR-I2). */
@@ -88,24 +79,12 @@ const endpointOk = (id: string, ids: Ids): boolean => {
 // --- P101 + P104 (flow steps) ----------------------------------------------
 
 const checkMsgStep = (
-  s: { from: string; to: string; linkRef?: string; pos: { line: number; col: number } },
+  s: Extract<FlowStep, { type: 'msg' }>,
   ids: Ids,
-  pairs: Set<string>,
   out: Diagnostic[],
 ): void => {
-  for (const end of [s.from, s.to]) {
-    if (!endpointOk(end, ids)) {
-      out.push(diag('P101', `endpoint "${end}" resolves to nothing`, s.pos.line, s.pos.col));
-    }
-  }
-  if (s.linkRef !== undefined) {
-    if (!ids.links.has(s.linkRef)) {
-      out.push(diag('P104', `msg step references link "${s.linkRef}" which does not exist`, s.pos.line, s.pos.col));
-    }
-    return;
-  }
-  if (!pairs.has(`${s.from}|${s.to}`)) {
-    out.push(diag('P104', `no link between "${s.from}" and "${s.to}" (draw one or use \`as\`)`, s.pos.line, s.pos.col));
+  if (!ids.links.has(s.linkRef)) {
+    out.push(diag('P104', `msg step references link "${s.linkRef}" which does not exist`, s.pos.line, s.pos.col));
   }
 };
 
@@ -134,9 +113,9 @@ const checkObjects = (doc: Doc, ids: Ids, out: Diagnostic[]): void => {
 const isVisualStep = (s: FlowStep): boolean =>
   s.type === 'msg' || s.type === 'process' || s.type === 'alt' || s.type === 'par' || s.type === 'goto';
 
-const checkStep = (s: FlowStep, ids: Ids, pairs: Set<string>, out: Diagnostic[]): void => {
+const checkStep = (s: FlowStep, ids: Ids, out: Diagnostic[]): void => {
   if (s.type === 'msg') {
-    checkMsgStep(s, ids, pairs, out);
+    checkMsgStep(s, ids, out);
     return;
   }
   if (s.type === 'process') {
@@ -146,16 +125,15 @@ const checkStep = (s: FlowStep, ids: Ids, pairs: Set<string>, out: Diagnostic[])
     return;
   }
   if (s.type === 'alt') {
-    for (const b of s.branches) for (const st of b.steps) checkStep(st, ids, pairs, out);
+    for (const b of s.branches) for (const st of b.steps) checkStep(st, ids, out);
     return;
   }
   if (s.type === 'par') {
-    for (const lane of s.lanes) for (const st of lane) checkStep(st, ids, pairs, out);
+    for (const lane of s.lanes) for (const st of lane) checkStep(st, ids, out);
   }
 };
 
 const checkFlowSteps = (doc: Doc, ids: Ids, out: Diagnostic[]): void => {
-  const pairs = linkPairs(doc);
   for (const l of doc.links) {
     if (!endpointOk(l.from, ids) || !endpointOk(l.to, ids)) {
       out.push(diag('P101', `link "${l.from}" -> "${l.to}" resolves to nothing`, l.pos.line, l.pos.col));
@@ -164,7 +142,7 @@ const checkFlowSteps = (doc: Doc, ids: Ids, out: Diagnostic[]): void => {
       out.push(diag('P205', `unknown attribute "${a.raw}" kept verbatim`, a.pos.line, a.pos.col, 'warning'));
     }
   }
-  for (const f of doc.flows) for (const s of f.steps) checkStep(s, ids, pairs, out);
+  for (const f of doc.flows) for (const s of f.steps) checkStep(s, ids, out);
 };
 
 // --- P102/P103/P200 (import traversal, IO injected) -------------------------
@@ -289,11 +267,6 @@ const checkOrphans = (doc: Doc, ids: Ids, out: Diagnostic[]): void => {
     referenced.add(l.to);
   }
   const step = (s: FlowStep): void => {
-    if (s.type === 'msg') {
-      referenced.add(s.from);
-      referenced.add(s.to);
-      return;
-    }
     if (s.type === 'process') {
       referenced.add(s.target);
       return;
@@ -318,14 +291,6 @@ const checkFlowsEmpty = (doc: Doc, out: Diagnostic[]): void => {
     }
     if (!f.steps.some(isVisualStep)) {
       out.push(diag('P202', `flow "${f.title ?? f.id ?? '?'}" has no visual steps`, f.pos.line, f.pos.col, 'warning'));
-    }
-  }
-};
-
-const checkStyles = (doc: Doc, ids: Ids, out: Diagnostic[]): void => {
-  for (const st of doc.styles) {
-    if (!endpointOk(st.target, ids)) {
-      out.push(diag('P203', `style targets non-existent id "${st.target}"`, st.pos.line, st.pos.col, 'warning'));
     }
   }
 };
@@ -362,7 +327,6 @@ export function validateDoc(doc: Doc, opts: ValidateOpts = {}): Diagnostic[] {
   checkObjects(doc, ids, out);
   checkOrphans(doc, ids, out);
   checkFlowsEmpty(doc, out);
-  checkStyles(doc, ids, out);
   checkOverlaps(doc, out);
   out.sort(byPosition);
   return out;

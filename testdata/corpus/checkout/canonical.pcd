@@ -1,7 +1,6 @@
 pcd 1.0
 title "Checkout"
 level container
-direction LR
 
 import common as "../common/actors.pcd"
 
@@ -16,6 +15,9 @@ system shop "Webshop" {
 container api "Checkout API" {
   technology "Go"
   tag core pci
+  style {
+    fill #2d6cdf
+  }
 }
 datastore db "Orders DB" {
   technology "PostgreSQL"
@@ -29,7 +31,7 @@ group ctx "Checkout context" {
   contains api db
 }
 
-user -> shop : "browses catalog"
+user -> shop : "browses catalog" as L2
 shop -requests-> api : "POST /checkout" as L1
 api -writes-> db
 api -publishes-> events as L3
@@ -37,11 +39,11 @@ api -requests-> psp : "charge card" as L4
 
 flow "Happy path" as happy {
   intro "Customer buys a cart"
-  user -> shop : "adds to cart"
+  L2 : "adds to cart"
   process api "Validates cart"
   alt "payment method" {
     "card" {
-      api -> psp : "charge" as L4
+      L4 : "charge"
     }
     "invoice" {
       info "invoicing not in this story"
@@ -49,7 +51,7 @@ flow "Happy path" as happy {
   }
   par "fan-out" {
     {
-      api -> events : "order created" as L3
+      L3 : "order created"
     }
     {
       process mailx "send receipt"
@@ -63,7 +65,3 @@ flow "Happy path" as happy {
 layout auto LR
 position user (80, 120)
 position api (420, 90)
-
-style api {
-  fill #2d6cdf
-}

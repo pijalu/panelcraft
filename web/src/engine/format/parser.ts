@@ -9,7 +9,7 @@ import {
   type Drilldown, FORMAT_VERSION, IR_VERSION,
   type Branch, type CameraSpec, type Comments, type Doc, type Flow, type FlowStep,
   type IconDecl, type ImportStmt, type Kind, type Link, type Obj, type Pos,
-  type SourceBlock, type StyleBlock, type StyleStmt, type Dir, type LayoutState,
+  type SourceBlock, type StyleBlock, type Dir, type LayoutState,
 } from '../model/types';
 
 export interface ParseResult {
@@ -132,7 +132,7 @@ class Parser {
     const doc: Doc = {
       irVersion: IR_VERSION,
       formatVersion: ver.text || FORMAT_VERSION,
-      imports: [], icons: [], objects: [], links: [], flows: [], styles: [],
+      imports: [], icons: [], objects: [], links: [], flows: [],
     };
     // Pre-magic comments are doc-level (D-M1-2): the magic line is canonical first.
     const lead = this.takeComments();
@@ -199,7 +199,6 @@ class Parser {
           d.title ??= this.str();
         };
       case 'level':
-      case 'direction':
       case 'theme':
         return (d) => {
           this.next();
@@ -211,7 +210,10 @@ class Parser {
       case 'flow': return (d) => d.flows.push(this.parseFlow());
       case 'view': return () => this.fail(this.next(), E.legacyView,
         'named view blocks are no longer supported; move layout/position/pin/hide lines to the top level');
-      case 'style': return (d) => d.styles.push(this.parseStyleStmt());
+      case 'direction':
+      case 'style':
+        return () => this.fail(this.next(), E.unexpected,
+          `${kw} is no longer supported; use ${kw === 'direction' ? 'layout auto <dir>' : 'an inline object/link style block'}`);
       default:
         return LAYOUT_STMTS.has(kw) ? (d) => this.parseLayoutStmt(kw, d) : undefined;
     }
@@ -221,12 +223,12 @@ class Parser {
     return this.expect('string').value ?? '';
   }
 
-  private parseMeta(doc: Doc, key: 'level' | 'direction' | 'theme'): void {
-    const allowed = key === 'level' ? META_LEVELS : key === 'direction' ? DIRS : THEMES;
+  private parseMeta(doc: Doc, key: 'level' | 'theme'): void {
+    const allowed = key === 'level' ? META_LEVELS : THEMES;
     this.metaEnum(doc, key, this.next(), allowed);
   }
 
-  private metaEnum(doc: Doc, key: 'level' | 'direction' | 'theme', t: Token, allowed: Set<string>): void {
+  private metaEnum(doc: Doc, key: 'level' | 'theme', t: Token, allowed: Set<string>): void {
     if (t.type !== 'ident' || !allowed.has(t.text)) {
       this.fail(t, E.unexpected, `invalid ${key} value '${t.text}'`);
     }
@@ -614,19 +616,9 @@ class Parser {
       return (sb) => { sb[key] = this.expect('ident').text; };
     }
     if (t.text === 'dashed') {
-      this.once(seen, t, 'dashed');
-      return (sb) => { sb.dashed = true; };
+      this.fail(t, E.unexpected, 'bare dashed is no longer supported; use line dashed');
     }
     return undefined;
-  }
-
-  private parseStyleStmt(): StyleStmt {
-    const t0 = this.next();
-    const comments = this.takeComments();
-    const target = this.ident();
-    const style = this.parseStyleBlock(t0, 'style');
-    const pos = tokPos(t0);
-    return comments.length ? { target, style, comments, pos } : { target, style, pos };
   }
 
   // ---- links ----------------------------------------------------------------
@@ -697,7 +689,7 @@ class Parser {
   }
 
   private linkBlockAttribute(l: Link, seen: Set<string>, t: Token, t0: Token): boolean {
-    if (t.text === 'label') l.label = this.expect('string').value;
+    if (t.text === 'label') this.fail(t, E.unexpected, 'link-block label is no longer supported; use the header : "label"');
     else if (t.text === 'tag') (l.tags ??= []).push(...this.identList());
     else if (t.text === 'style') l.style = this.parseStyleBlock(t0, 'link');
     else if (t.text === 'anchor') this.linkAnchor(l, seen, t);
@@ -752,7 +744,7 @@ class Parser {
         this.once(seen, t, 'description');
         this.next();
         if (this.peek().type === 'punct' && this.peek().text === '{') {
-          f.descriptionLines = this.descriptionBlock(t);
+          f.description = this.descriptionBlock(t).join('\n');
         } else {
           f.description = this.quoted(this.next(), 'description');
         }
@@ -934,21 +926,19 @@ class Parser {
   private parseMsgStep(): FlowStep {
     const t0 = this.next();
     const comments = this.takeComments();
-    let from = this.refIdFrom(t0);
-    const arrow = this.expect('arrow');
-    let to = this.refId();
-    const info = arrow.arrow!;
-    if (info.tail && !info.head) [from, to] = [to, from];
-    const step = {
-      type: 'msg' as const,
-      from,
-      to,
+    const linkRef = this.ident(t0);
+    if (this.peek().type === 'arrow') {
+      this.fail(this.peek(), E.unexpected, 'arrow-form message steps are no longer supported; reference a named link');
+    }
+    const step: Extract<FlowStep, { type: 'msg' }> = {
+      type: 'msg',
+      linkRef,
       pos: tokPos(t0),
       ...(comments.length ? { comments } : {}),
-    } as { type: 'msg'; from: string; to: string; pos: Pos; label?: string; linkRef?: string; flip?: boolean; comments?: Comments };
+    };
     this.msgModifiers(step);
     const mods = this.stepModifiers(this.lastLine());
-    return this.presentation(t0, mods.delayMs === undefined ? { ...step, ...mods } : { ...step, ...mods });
+    return this.presentation(t0, { ...step, ...mods });
   }
 
   // ---- presentation metadata (UX08-WP11 / IR v8) ---------------------------
@@ -1053,20 +1043,13 @@ class Parser {
     return ms;
   }
 
-  /** Order-free msg modifiers (errata D-M1-9): : "label", as Ref, flip. */
-  private msgModifiers(
-    step: { label?: string; linkRef?: string; flip?: boolean },
-  ): void {
+  /** Order-free optional label override and reverse-playback modifier. */
+  private msgModifiers(step: { label?: string; flip?: boolean }): void {
     for (;;) {
       const p = this.peek();
       if (p.type === 'punct' && p.text === ':') {
         this.next();
         step.label = this.expect('string').value ?? '';
-        continue;
-      }
-      if (p.type === 'ident' && p.text === 'as') {
-        this.next();
-        step.linkRef = this.ident();
         continue;
       }
       if (p.type === 'ident' && p.text === 'flip') {

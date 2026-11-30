@@ -23,6 +23,7 @@ import { parsePDL } from '../engine/format/parser';
 import { printDoc } from '../engine/format/printer';
 import { DEFAULT_SHAPE } from '../ui/CanvasController';
 import { applyCanvasState } from '../engine/model/merge';
+import { canvasLinkId, type LinkRename } from '../engine/model/linkOps';
 import { isImportRef, resolveImportGhosts, type ImportError } from '../engine/model/imports';
 
 import {
@@ -85,6 +86,8 @@ export interface CanvasLink {
 export interface CanvasState {
   objects: CanvasObject[];
   links: CanvasLink[];
+  /** Transient structured edit metadata; the PDL projection omits it. */
+  linkRename?: LinkRename;
 }
 
 /* ---- canvas ⇄ PDL ------------------------------------------------------- */
@@ -92,7 +95,7 @@ export interface CanvasState {
 /** Style block of a canvas object (dashed + F-11 overrides), or undefined. */
 function objectStyle(o: CanvasObject): StyleBlock | undefined {
   const style: StyleBlock = {
-    dashed: o.dashed === true ? true : undefined,
+    line: o.dashed === true ? 'dashed' : undefined,
     fill: o.style?.fill,
     stroke: o.style?.stroke,
     text: o.style?.text,
@@ -104,10 +107,9 @@ function objectStyle(o: CanvasObject): StyleBlock | undefined {
 /** Style block of a canvas link (F-12 keys + dashed), or undefined when empty. */
 function linkStyle(l: CanvasLink): StyleBlock | undefined {
   const style: StyleBlock = {
-    dashed: l.dashed === true ? true : undefined,
     head: l.head,
     tail: l.tail,
-    line: l.line,
+    line: l.line ?? (l.dashed === true ? 'dashed' : undefined),
     route: l.route,
     width: l.width,
     sparks: l.sparks,
@@ -143,7 +145,7 @@ export function stateToDoc(state: CanvasState): Doc {
     pos: { line: 0, col: 0 },
   }));
   const links: Link[] = state.links.map((l) => ({
-    id: l.id,
+    id: l.id.startsWith('#') ? undefined : l.id,
     from: l.from,
     to: l.to,
     // F-08: no `uses` default — an untyped arrow stays untyped
@@ -171,7 +173,6 @@ export function stateToDoc(state: CanvasState): Doc {
     icons: [],
     imports: [],
     flows: [],
-    styles: [],
   };
 }
 
@@ -218,7 +219,7 @@ function docObjectFields(o: Obj): Omit<CanvasObject, 'x' | 'y' | 'w' | 'h'> {
     tags: o.tags,
     icon: o.icon,
     z: o.z,
-    dashed: o.style?.dashed === true ? true : undefined,
+    dashed: o.style?.line === 'dashed' ? true : undefined,
     properties: o.properties?.map((p) => ({ key: p.key, value: p.value })),
     style: {
       fill: o.style?.fill,
@@ -263,13 +264,13 @@ function canvasLinkStyle(style: Doc['links'][number]['style']): Partial<CanvasLi
 /** Canvas link fields from a document link (ids synthesized when unnamed). */
 function canvasLinkOf(l: Doc['links'][number], i: number): CanvasLink {
   return {
-    id: l.id ?? `${l.from}-${l.to}-${i}`,
+    id: canvasLinkId(l, i),
     from: l.from,
     to: l.to,
     // F-08: carry the document's semantics — no injected `uses`
     type: l.type,
     label: l.label,
-    dashed: l.style?.dashed === true ? true : undefined,
+    dashed: l.style?.line === 'dashed' ? true : undefined,
     bidir: l.bidir === true ? true : undefined,
     ...canvasLinkStyle(l.style),
     waypoints: l.waypoints?.map((w) => [w[0], w[1]] as [number, number]),

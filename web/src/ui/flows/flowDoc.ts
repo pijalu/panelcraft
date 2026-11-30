@@ -12,6 +12,7 @@ import { parsePDL } from '../../engine/format/parser';
 import { printDoc } from '../../engine/format/printer';
 import type { Branch, CameraSpec, Doc, Flow, FlowStep, Link } from '../../engine/model/types';
 import { resolveMsg } from '../../engine/flows/plan';
+import type { LinkRename } from '../../engine/model/linkOps';
 import { s } from '../strings';
 
 type StepList = FlowStep[];
@@ -108,7 +109,7 @@ export function newStep(kind: FlowStep['type']): FlowStep {
     case 'intro':
       return { type: 'intro', text: s('New intro'), pos };
     case 'msg':
-      return { type: 'msg', from: '', to: '', pos };
+      return { type: 'msg', linkRef: '', pos };
     case 'process':
       return { type: 'process', target: '', pos };
     case 'alt':
@@ -265,21 +266,8 @@ export function ensureLinkIds(doc: Doc): void {
   });
 }
 
-function connectionStep(link: Link, virtualRef?: string): FlowStep {
-  const linkRef = link.id ?? virtualRef;
-  return {
-    type: 'msg',
-    from: link.from,
-    to: link.to,
-    // Labels stay on the connector. A step may add its own label override later.
-    ...(linkRef === undefined ? {} : { linkRef }),
-    pos: { line: 0, col: 0 },
-  };
-}
-
-/** Direction-insensitive identity used when resolving message references. */
-function endpointPair(link: Link): string {
-  return [link.from, link.to].sort().join('\u0000');
+function connectionStep(linkRef: string): FlowStep {
+  return { type: 'msg', linkRef, pos: { line: 0, col: 0 } };
 }
 
 /** A current, reference-only walkthrough in strict connector creation order. */
@@ -287,19 +275,11 @@ export function diagramSteps(doc: Doc): FlowStep[] {
   const ids = new Set(doc.objects.map((obj) => obj.id));
   const represented = new Set<string>();
   const steps: FlowStep[] = [];
-  const pairCounts = new Map<string, number>();
-  doc.links.forEach((link) => {
-    const pair = endpointPair(link);
-    pairCounts.set(pair, (pairCounts.get(pair) ?? 0) + 1);
-  });
   doc.links.forEach((link, index) => {
     if (!ids.has(link.from) || !ids.has(link.to)) return;
-    // Parallel anonymous links need an ephemeral index ref in the virtual flow.
-    // Materialisation replaces it with a real id; no diagram write happens here.
-    const virtualRef = link.id === undefined && (pairCounts.get(endpointPair(link)) ?? 0) > 1
-      ? `#${index}`
-      : undefined;
-    steps.push(connectionStep(link, virtualRef));
+    // Every anonymous link gets an ephemeral ref in this unpersisted flow.
+    // Materialisation replaces it with durable document data.
+    steps.push(connectionStep(link.id ?? `#${index}`));
     represented.add(link.from);
     represented.add(link.to);
   });
@@ -327,7 +307,7 @@ export function showFlowLink(doc: Doc, flowId: string, linkIndex: number): void 
   if (flow === undefined) return;
   ensureLinkIds(doc);
   const link = doc.links[linkIndex];
-  if (link !== undefined) appendStep(flow, connectionStep(link));
+  if (link !== undefined) appendStep(flow, connectionStep(link.id!));
 }
 
 export function addFlow(doc: Doc, title: string, seq: number): void {
@@ -350,15 +330,13 @@ export interface FlowPatch {
 export function patchFlow(flow: Flow, patch: FlowPatch): void {
   if (patch.title !== undefined && patch.title !== '') flow.title = patch.title;
   if (patch.description !== undefined) {
-    delete flow.descriptionLines;
     if (patch.description === '') delete flow.description;
     else flow.description = patch.description;
   }
   if (patch.notes !== undefined) {
-    delete flow.description;
     const value = patch.notes.replace(/\r\n?/g, '\n');
-    if (value === '') delete flow.descriptionLines;
-    else flow.descriptionLines = value.split('\n');
+    if (value === '') delete flow.description;
+    else flow.description = value;
   }
   if (patch.presentation !== undefined) {
     if (patch.presentation) flow.presentation = true;
@@ -366,17 +344,33 @@ export function patchFlow(flow: Flow, patch: FlowPatch): void {
   }
 }
 
+/** A flow-only source write and the identity changes its canvas must adopt. */
+export interface RetextResult {
+  text: string;
+  linkRenames: LinkRename[];
+}
+
+/** Parse → mutate → print, retaining explicit identity operations for the canvas. */
+export function retextResult(text: string, mutate: (doc: Doc) => void): RetextResult | null {
+  const { doc } = parsePDL(text.trim() === '' ? 'pcd 1.0\n' : text);
+  if (doc === null) return null;
+  const before = diagramMembership(doc);
+  const previousIds = doc.links.map((link) => link.id);
+  mutate(doc);
+  // Flow commands may annotate links, but they never own diagram membership.
+  if (JSON.stringify(before) !== JSON.stringify(diagramMembership(doc))) return null;
+  const linkRenames = doc.links.flatMap((link, index) => {
+    const from = previousIds[index] ?? `#${index}`;
+    return link.id !== undefined && link.id !== from ? [{ from, to: link.id }] : [];
+  });
+  return { text: printDoc(doc), linkRenames };
+}
+
 /** Parse → mutate → print. null when the text does not parse (editor blocked).
  *  A blank file has no header yet, so it is seeded with one before the first
  *  edit — otherwise the first authored flow would print into an invalid file. */
 export function retext(text: string, mutate: (doc: Doc) => void): string | null {
-  const { doc } = parsePDL(text.trim() === '' ? 'pcd 1.0\n' : text);
-  if (doc === null) return null;
-  const before = diagramMembership(doc);
-  mutate(doc);
-  // Flow commands may annotate links, but they never own diagram membership.
-  if (JSON.stringify(before) !== JSON.stringify(diagramMembership(doc))) return null;
-  return printDoc(doc);
+  return retextResult(text, mutate)?.text ?? null;
 }
 
 /** Identity of the drawing protected by every flow-only whole-document write. */

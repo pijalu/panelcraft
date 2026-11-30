@@ -13,7 +13,6 @@ const LONG_DESCRIPTION =
   'The active step explanation also wraps beside the drawing. Its separate common region must stay clear of the canvas, narration, progress and transport controls.';
 
 const DOC = `pcd 1.0
-direction TB
 layout saved
 position person1 (80, 40)
 position component1 (80, 400)
@@ -33,7 +32,6 @@ const extraSteps = Array.from(
   (_, index) => `  process component1 "Step ${index + 3}" delay 10000`,
 ).join('\n');
 const FILMSTRIP_DOC = `pcd 1.0
-direction TB
 layout saved
 position person1 (80, 40)
 position component1 (80, 400)
@@ -43,7 +41,7 @@ component component1 "Component 1"
 person1 -> component1 : "test" as test
 
 flow "Dock filmstrip" as main {
-  person1 -> component1 : "${LONG_NARRATION}" delay 10000 presentation {
+  test : "${LONG_NARRATION}" delay 10000 presentation {
     description "${LONG_DESCRIPTION}"
     camera auto
     duration 0

@@ -1,8 +1,7 @@
 {
-  "irVersion": 13,
+  "irVersion": 14,
   "formatVersion": "1.0",
   "level": "container",
-  "direction": "TB",
   "objects": [
     {
       "kind": "group",
@@ -13,7 +12,7 @@
         "api"
       ],
       "pos": {
-        "line": 5,
+        "line": 4,
         "col": 1
       }
     },
@@ -22,7 +21,7 @@
       "id": "web",
       "name": "Web",
       "pos": {
-        "line": 8,
+        "line": 7,
         "col": 1
       }
     },
@@ -31,7 +30,7 @@
       "id": "api",
       "name": "API",
       "pos": {
-        "line": 9,
+        "line": 8,
         "col": 1
       }
     },
@@ -40,7 +39,7 @@
       "id": "db",
       "name": "DB",
       "pos": {
-        "line": 10,
+        "line": 9,
         "col": 1
       }
     }
@@ -50,7 +49,7 @@
       "from": "web",
       "to": "api",
       "pos": {
-        "line": 12,
+        "line": 11,
         "col": 1
       }
     },
@@ -58,9 +57,19 @@
       "from": "api",
       "to": "db",
       "pos": {
-        "line": 13,
+        "line": 12,
         "col": 1
       }
     }
-  ]
+  ],
+  "layout": {
+    "directive": {
+      "mode": "auto",
+      "dir": "TB"
+    },
+    "pos": {
+      "line": 14,
+      "col": 1
+    }
+  }
 }

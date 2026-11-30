@@ -187,7 +187,7 @@ export function FlowProperties(props: FlowPropertiesProps) {
           variant="stacked"
           label={s('Flow notes (Markdown)')}
           hint={s('Headings, bold, italic, code, lists and links')}
-          value={flow.descriptionLines?.join('\n') ?? ''}
+          value={flow.description ?? ''}
           onInput={(v) => patch({ notes: v })}
           testid="flow-notes"
         />

@@ -523,8 +523,8 @@ export class FlowAnimator {
     ));
   }
 
-  /** The historical neon dash follows the first one-way spark only. */
-  private trail(
+  /** The no-token trail-fade illustration keeps its historical sweep. */
+  private fadeTrail(
     layer: SVGGElement,
     pathEl: Element,
     timeline: BeatTimeline,
@@ -553,7 +553,46 @@ export class FlowAnimator {
     ));
   }
 
-  /** Drive one link's border pulses, sparks and trail from one numeric beat. */
+  /** One synchronized dash per travel leg. A forward dash ends at the spark;
+   * a reverse dash starts there, so the painted segment is always behind. */
+  private sparkTrails(
+    layer: SVGGElement,
+    pathEl: Element,
+    link: BeatLink,
+    spark: SparkTimes,
+    geometry: { fromDist: number; toDist: number },
+    len: number,
+  ): void {
+    const trailLen = Math.max(len * TRAIL_FRAC, 1);
+    for (const pass of spark.passes) {
+      const fromDist = geometry[pass.travel.from === 'from' ? 'fromDist' : 'toDist'];
+      const toDist = geometry[pass.travel.to === 'from' ? 'fromDist' : 'toDist'];
+      const forward = toDist >= fromDist;
+      const offsetAt = (dist: number): number => forward ? trailLen - dist : -dist;
+      const trail = mkEl('path', 'pc-trail');
+      trail.setAttribute('data-role', 'trail');
+      trail.setAttribute('data-link', link.linkId);
+      trail.setAttribute('data-spark', String(spark.index));
+      trail.setAttribute('data-pass', String(pass.index));
+      trail.setAttribute('d', pathEl.getAttribute('d') ?? '');
+      trail.setAttribute('stroke-dasharray', `${trailLen} ${len + trailLen}`);
+      layer.appendChild(trail);
+      this.track(this.player.animate(
+        trail,
+        [
+          { opacity: 1, strokeDashoffset: offsetAt(fromDist) },
+          { opacity: 0, strokeDashoffset: offsetAt(toDist) },
+        ],
+        {
+          durationMs: pass.travel.arrival - pass.travel.start,
+          easing: 'linear',
+          delayMs: pass.travel.start,
+        },
+      ));
+    }
+  }
+
+  /** Drive one link's border pulses, sparks and trails from one numeric beat. */
   private sequencedLink(
     link: BeatLink,
     dwellMs: number,
@@ -579,12 +618,13 @@ export class FlowAnimator {
         this.pulse(layer, link, ctx, spark.index, pass, pass.target, 'target-pulse');
       }
       if (withToken) {
+        this.sparkTrails(layer, pathEl, link, spark, geometry, len);
         this.sparkGlyph(layer, pathEl, link, spark, geometry);
         this.arrivalToken(layer, pathEl, link, timeline, spark, geometry);
       }
     }
-    if (timeline.sparks.length === 1 && link.bidir !== true) {
-      this.trail(layer, pathEl, timeline, len);
+    if (!withToken && timeline.sparks.length === 1 && link.bidir !== true) {
+      this.fadeTrail(layer, pathEl, timeline, len);
     }
   }
 

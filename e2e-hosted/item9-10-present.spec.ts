@@ -11,18 +11,16 @@ const PRESENT_ZOOM_MAX = 1.25;
 
 const FLOW_DOC = `pcd 1.0
 
-direction LR
-
 person ada "Ada"
 system shop "Shop"
 system bank "Bank"
 
-ada -> shop : "browses"
+ada -> shop : "browses" as L2
 shop -requests-> bank : "charge" as L1
 
 flow "Checkout" as main {
   intro "Kick off"
-  ada -> shop : "pay"
+  L2 : "pay"
   process shop "Pack"
   conclusion "done"
 }

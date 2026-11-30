@@ -75,7 +75,7 @@ describe('step presentation metadata', () => {
   process a "work" presentation {
     description "Process text"
   }
-  a -> b : "call" presentation {
+  L : "call" presentation {
     description "Message text"
   }
   goto f return here presentation {
@@ -108,12 +108,12 @@ describe('step presentation metadata', () => {
 
   it('keeps the step line itself unchanged when metadata is added', () => {
     const src = `${HEAD}flow "F" {
-  a -> b : "call" as L delay 1200 presentation {
+  L : "call" delay 1200 presentation {
     description "Message text"
   }
 }
 `;
-    expect(canonical(src)).toContain('  a -> b : "call" as L delay 1200 presentation {\n');
+    expect(canonical(src)).toContain('  L : "call" delay 1200 presentation {\n');
   });
 });
 
@@ -198,7 +198,7 @@ describe('step camera', () => {
 
 describe('backward compatibility', () => {
   it('parses a pre-v8 flow without any presentation metadata', () => {
-    const src = `${HEAD}flow "Legacy" as legacy {\n  intro "Start"\n  a -> b delay 100\n  conclusion "End"\n}\n`;
+    const src = `${HEAD}flow "Legacy" as legacy {\n  intro "Start"\n  L delay 100\n  conclusion "End"\n}\n`;
     const d = doc(src);
     expect(d.flows[0]!.description).toBeUndefined();
     expect(d.flows[0]!.steps.every((s) => s.camera === undefined && s.description === undefined)).toBe(true);

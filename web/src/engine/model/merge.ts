@@ -3,23 +3,20 @@
 //
 // The canvas is a *view* of the document, never a lossy rewrite of it. A canvas
 // interaction may only update the objects/links it actually touches; every
-// other construct in the file — flows, views (and their `position` lines),
-// style statements, imports, meta directives, comments, raw attributes,
-// link tags/waypoints — is carried through untouched.
+// other construct in the file — flows, layout positions, imports, metadata,
+// link tags/waypoints — is carried through untouched. Deleting a connector also
+// removes message steps that reference it; renaming one rewrites those steps.
 //
 // Contract:
-//  - objects/links are matched by id; an existing statement is updated in
-//    place (untouched fields preserved), new ids are appended in canvas order,
-//    ids the canvas no longer has are dropped (the user deleted them there).
-//  - links without an id in the file are matched by (from, to) so a canvas
-//    edit does not stamp ids onto arrows that never had one.
+//  - objects/links are matched by canvas identity; anonymous links retain
+//    their projected #index until a custom flow gives them a persisted id.
 //  - the document's section order is preserved; appended ids go last so a
 //    canvas edit produces the smallest possible diff.
-//  - fields the canvas models but the format stores inside `style` (object
-//    `dashed`, link `dashed`) are folded into that block, never duplicated.
+//  - dashed canvas outlines are folded into the inline `line dashed` style.
 
 import type { Doc, Kind, Link, Obj, Pos, StyleBlock } from './types';
 import { isImportRef } from './imports';
+import { canvasLinkId, removeLinkReferences, renameLinkId, type LinkRename } from './linkOps';
 
 /** Structural subset of the UI's canvas object (model sits below ui/). */
 export interface CanvasObjectLike {
@@ -72,6 +69,8 @@ export interface CanvasLinkLike {
 export interface CanvasStateLike {
   objects: CanvasObjectLike[];
   links: CanvasLinkLike[];
+  /** One structured id change carried by this emission; never persisted separately. */
+  linkRename?: LinkRename;
 }
 
 const EMPTY_POS: Pos = { line: 0, col: 0 };
@@ -89,7 +88,7 @@ const styleIsEmpty = (s: StyleBlock | undefined): boolean =>
 function withStyleKey(
   style: StyleBlock | undefined,
   key:
-    | 'dashed' | 'head' | 'tail' | 'line' | 'route' | 'width' | 'sparks' | 'speed'
+    | 'head' | 'tail' | 'line' | 'route' | 'width' | 'sparks' | 'speed'
     | 'fill' | 'stroke' | 'text' | 'icon',
   value: string | number | boolean | undefined,
 ): StyleBlock | undefined {
@@ -133,15 +132,25 @@ function mergeObject(existing: Obj | undefined, c: CanvasObjectLike): Obj {
   if (style === undefined) delete o.style;
   else o.style = style;
   // dashed lives in the style block on disk (D6)
-  const dashedStyle = withStyleKey(o.style, 'dashed', c.dashed === true ? true : undefined);
+  const dashedStyle = withStyleKey(o.style, 'line', c.dashed === true ? 'dashed' : undefined);
   if (dashedStyle === undefined) delete o.style;
   else o.style = dashedStyle;
   return o;
 }
 
+function mergeLinkStyle(style: StyleBlock | undefined, c: CanvasLinkLike): StyleBlock | undefined {
+  let next = withStyleKey(style, 'head', c.head);
+  next = withStyleKey(next, 'tail', c.tail);
+  next = withStyleKey(next, 'line', c.line ?? (c.dashed === true ? 'dashed' : undefined));
+  next = withStyleKey(next, 'route', c.route);
+  next = withStyleKey(next, 'width', c.width);
+  next = withStyleKey(next, 'sparks', c.sparks);
+  return withStyleKey(next, 'speed', c.speed);
+}
+
 function mergeLink(existing: Link | undefined, c: CanvasLinkLike): Link {
   const l: Link = existing ? { ...existing } : { from: c.from, to: c.to, pos: EMPTY_POS };
-  if (existing === undefined) l.id = c.id;
+  if (existing === undefined && !c.id.startsWith('#')) l.id = c.id;
   l.from = c.from;
   l.to = c.to;
   // untyped stays untyped: no `uses` default (D7/F-08)
@@ -158,20 +167,11 @@ function mergeLink(existing: Link | undefined, c: CanvasLinkLike): Link {
   setField(l, 'fromAnchor', c.fromAnchor);
   setField(l, 'toAnchor', c.toAnchor);
   setField(l, 'allowOverlap', c.allowOverlap === true ? true : undefined);
-  let style = withStyleKey(l.style, 'dashed', c.dashed === true ? true : undefined);
-  style = withStyleKey(style, 'head', c.head);
-  style = withStyleKey(style, 'tail', c.tail);
-  style = withStyleKey(style, 'line', c.line);
-  style = withStyleKey(style, 'route', c.route);
-  style = withStyleKey(style, 'width', c.width);
-  style = withStyleKey(style, 'sparks', c.sparks);
-  style = withStyleKey(style, 'speed', c.speed);
+  const style = mergeLinkStyle(l.style, c);
   if (style === undefined) delete l.style;
   else l.style = style;
   return l;
 }
-
-const linkKey = (l: Link): string => l.id ?? `${l.from}\u0001${l.to}`;
 
 /** Keep document order for survivors, append ids the canvas added at the end. */
 function orderBy<T>(previous: T[], merged: Map<string, T>, key: (x: T) => string): T[] {
@@ -193,33 +193,68 @@ function orderBy<T>(previous: T[], merged: Map<string, T>, key: (x: T) => string
  * Merge a canvas state into a parsed document (F-01). Pure: returns a new Doc,
  * `doc` is never mutated. State ids with no document counterpart are appended.
  */
+function orderLinks(previous: Link[], merged: Map<string, Link>): Link[] {
+  const out: Link[] = [];
+  const used = new Set<string>();
+  previous.forEach((item, index) => {
+    const key = canvasLinkId(item, index);
+    const next = merged.get(key);
+    if (next !== undefined && !used.has(key)) {
+      out.push(next);
+      used.add(key);
+    }
+  });
+  for (const [key, link] of merged) if (!used.has(key)) out.push(link);
+  return out;
+}
+
+function withLinkRename(doc: Doc, state: CanvasStateLike): Doc {
+  const operation = state.linkRename;
+  if (operation === undefined || operation.from === operation.to ||
+    !state.links.some((link) => link.id === operation.to) ||
+    doc.links.some((link) => link.id === operation.to)) return doc;
+  const source = doc.links.find((link) => link.id === operation.from);
+  if (source === undefined) return doc;
+  const next: Doc = {
+    ...doc,
+    links: doc.links.map((link) => link === source ? { ...link } : link),
+    flows: structuredClone(doc.flows),
+  };
+  return renameLinkId(next, operation.from, operation.to) ? next : doc;
+}
+
 export function applyCanvasState(doc: Doc, state: CanvasStateLike): Doc {
-  const prevObjects = new Map(doc.objects.map((o) => [o.id, o]));
+  const base = withLinkRename(doc, state);
+  const prevObjects = new Map(base.objects.map((o) => [o.id, o]));
   const objectsById = new Map<string, Obj>();
   for (const c of state.objects) {
     if (objectsById.has(c.id)) continue; // duplicate canvas ids: first wins
     objectsById.set(c.id, mergeObject(prevObjects.get(c.id), c));
   }
 
-  const prevLinks = new Map(doc.links.map((l) => [linkKey(l), l]));
+  const prevLinks = new Map(base.links.map((link, index) => [canvasLinkId(link, index), link]));
   const linksById = new Map<string, Link>();
   for (const c of state.links) {
     // a link may target an imported object (`alias.id`): not in this document,
     // but perfectly valid (F-20) — only drop truly dangling endpoints
     const known = (id: string): boolean => objectsById.has(id) || isImportRef(id);
     if (!known(c.from) || !known(c.to)) continue;
-    const existing = prevLinks.get(c.id) ?? prevLinks.get(`${c.from}\u0001${c.to}`);
+    const existing = prevLinks.get(c.id);
     const merged = mergeLink(existing, c);
-    const key = linkKey(merged);
-    if (linksById.has(key)) continue; // duplicate canvas links: first wins
-    linksById.set(key, merged);
+    if (linksById.has(c.id)) continue; // duplicate canvas links: first wins
+    linksById.set(c.id, merged);
   }
 
-  return {
-    ...doc,
-    objects: orderBy(doc.objects, objectsById, (o) => o.id),
-    // canvas links are keyed by their canvas id; an id-less file link keeps
-    // its key through linkKey() because mergeLink preserves a missing id
-    links: orderBy(doc.links, linksById, linkKey),
+  const retained = new Set(state.links.map((link) => link.id));
+  const removed = new Set(base.links.flatMap((link) =>
+    link.id !== undefined && !retained.has(link.id) ? [link.id] : [],
+  ));
+  const next: Doc = {
+    ...base,
+    flows: removed.size > 0 && base.flows === doc.flows ? structuredClone(base.flows) : base.flows,
+    objects: orderBy(base.objects, objectsById, (o) => o.id),
+    links: orderLinks(base.links, linksById),
   };
+  removeLinkReferences(next, removed);
+  return next;
 }

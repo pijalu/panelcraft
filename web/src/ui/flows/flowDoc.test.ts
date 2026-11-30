@@ -36,9 +36,9 @@ a -> b as ab
 
 flow "Buy" as buy {
   intro "Customer buys a cart"
-  a -> b : "order"
+  ab : "order"
   alt "express?" {
-    "yes" { a -> b : "rush" }
+    "yes" { ab : "rush" }
     "no" { process b }
   }
   par "fan out" {
@@ -138,18 +138,18 @@ describe('connection-backed flow editing', () => {
     const original: Doc = {
       ...fresh(),
       objects: ['A', 'B'].map(obj),
-      links: [link('A', 'B', 'request')],
-      flows: [{ id: 'f', title: 'Flow', steps: [{ type: 'msg', from: 'A', to: 'B', label: 'request', pos }], pos }],
+      links: [{ ...link('A', 'B', 'request'), id: 'L1' }],
+      flows: [{ id: 'f', title: 'Flow', steps: [{ type: 'msg', linkRef: 'L1', pos }], pos }],
     };
     const flow = flow0(original);
     expect(hiddenLinks(original, flow)).toEqual([]);
     removeAt(flow, [0]);
-    expect(original.links).toEqual([link('A', 'B', 'request')]);
+    expect(original.links).toEqual([{ ...link('A', 'B', 'request'), id: 'L1' }]);
     expect(hiddenLinks(original, flow).map(({ index }) => index)).toEqual([0]);
     showFlowLink(original, 'f', 0);
     expect(original.links[0]?.id).toBe('L1');
     expect(flow.steps).toEqual([
-      { type: 'msg', from: 'A', to: 'B', linkRef: 'L1', pos },
+      { type: 'msg', linkRef: 'L1', pos },
     ]);
   });
 });
@@ -183,7 +183,7 @@ describe('editing operations', () => {
     appendStep(f, newStep('msg'));
     const last = f.steps.at(-1);
     expect(last?.type).toBe('msg');
-    expect((last as Extract<FlowStep, { type: 'msg' }>).from).toBe('');
+    expect((last as Extract<FlowStep, { type: 'msg' }>).linkRef).toBe('');
   });
 
   it('patchStep rewrites fields at a path', () => {

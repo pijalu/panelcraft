@@ -26,7 +26,7 @@ flow "Checkout" as checkout {
   }
   presentation
   intro "Start"
-  a -> b : "order" presentation {
+  ab : "order" presentation {
     description "the order reaches the shop"
   }
   conclusion "Done"

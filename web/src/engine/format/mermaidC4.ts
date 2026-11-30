@@ -224,7 +224,6 @@ export function fromC4(src: string): MermaidResult {
     objects: ctx.objects,
     links: ctx.links,
     flows: [],
-    styles: [],
   };
   return { doc, diagnostics: ctx.diags };
 }
@@ -303,7 +302,7 @@ function c4Link(
   const label = l.label ?? l.type ?? '';
   lines.push(`  Rel(${c4Id(l.from)}, ${c4Id(l.to)}, ${c4Label(label)})`);
   const styled = l.style;
-  if (styled && (styled.head || styled.tail || styled.line || styled.width || styled.dashed)) {
+  if (styled && (styled.head || styled.tail || styled.line || styled.width)) {
     drop('link style beyond a label');
   }
 }

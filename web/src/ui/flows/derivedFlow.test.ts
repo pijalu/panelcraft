@@ -31,10 +31,10 @@ const AUTHORED = `pcd 1.0
 system a "A"
 system b "B"
 
-a -> b : "calls"
+a -> b : "calls" as ab
 
 flow "Checkout" {
-  a -> b : "first"
+  ab : "first"
 }
 `;
 
@@ -53,9 +53,9 @@ describe('derived default flow (item 10)', () => {
       'buys',
       'charges',
     ]);
-    expect(flow?.steps.map((step) => step.type === 'msg' ? step.from : null)).toEqual([
-      'customer',
-      'shop',
+    expect(flow?.steps.map((step) => step.type === 'msg' ? step.linkRef : null)).toEqual([
+      '#0',
+      '#1',
     ]);
   });
 
@@ -134,10 +134,10 @@ c -> a : "created fourth"
 `);
     const flow = derivedFlow(d)!;
     expect(flow.steps.map((step) => step.type === 'msg' ? step.linkRef : null)).toEqual([
-      undefined,
+      '#0',
       '#1',
       '#2',
-      undefined,
+      '#3',
     ]);
     expect(buildPlan({ doc: d, flow }).beats.map((beat) => beat.title)).toEqual([
       'created first',
@@ -182,7 +182,7 @@ b -> a : "ba"
 
   it('references elements without copying their labels into step overrides', () => {
     const flow = derivedFlow(doc(C4));
-    expect(flow?.steps.every((step) => step.type === 'msg' && step.linkRef === undefined)).toBe(true);
+    expect(flow?.steps.every((step) => step.type === 'msg' && step.linkRef !== undefined)).toBe(true);
     expect(flow?.steps.every((step) => step.type === 'msg' && step.label === undefined)).toBe(true);
 
     const identified = doc(`pcd 1.0
@@ -232,9 +232,9 @@ a -> b as L1 : "named"
       undefined,
       undefined,
     ]);
-    expect(reread.flows[0]?.steps.map((s) => s.type === 'msg' ? s.from : null)).toEqual([
-      'customer',
-      'shop',
+    expect(reread.flows[0]?.steps.map((s) => s.type === 'msg' ? s.linkRef : null)).toEqual([
+      'L1',
+      'L2',
     ]);
   });
 });

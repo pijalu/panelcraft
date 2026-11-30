@@ -616,15 +616,6 @@ function LinkFields(props: {
         onResetBends={props.onResetBends}
       />
       <ConnectorStyleControls link={link} onChange={onChange} />
-      <label class="field field-checkbox">
-        <input
-          type="checkbox"
-          data-testid="link-dashed"
-          checked={link.dashed === true}
-          onChange={(e) => onChange(link.id, { dashed: (e.target as HTMLInputElement).checked })}
-        />
-        <span class="field-label">{s("Dashed")}</span>
-      </label>
       <OverlapField link={link} onChange={onChange} />
       <label class="field field-checkbox">
         <input

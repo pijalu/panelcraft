@@ -51,8 +51,8 @@ describe('presentation notes aside', () => {
       flowDescription: 'flow-level notes',
       showFlowNotes: true,
     }))} />);
-    // The step's own prose lives in its own beside-the-drawing region now, not
-    // in the dock and not in the flow notes aside.
+    // The step's own prose lives in its floating popup, not in the transport
+    // narration and not in the flow notes aside.
     expect(screen.getByTestId('step-explanation').textContent).toContain('current step narration');
     const notes = screen.getByTestId('flow-notes-panel').textContent ?? '';
     expect(notes).toContain('flow-level notes');

@@ -14,7 +14,7 @@ a -> b as ab
 
 flow "Main" as main {
   intro "start"
-  a -> b : "order" delay 1200 advance click
+  ab : "order" delay 1200 advance click
   conclusion "done"
 }
 `;

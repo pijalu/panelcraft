@@ -17,7 +17,7 @@ user -> shop as browse
 
 flow "Checkout" as checkout {
   intro "Start"
-  user -> shop : "Browse" as browse
+  browse : "Browse"
   process shop "Pick"
   info "Note one"
   info "Note two"
@@ -42,7 +42,7 @@ user -> shop as browse
 
 flow "Checkout" as checkout {
   intro "Start" delay 500 advance click
-  user -> shop : "Browse" as browse
+  browse : "Browse"
   conclusion "Done"
 }
 `;

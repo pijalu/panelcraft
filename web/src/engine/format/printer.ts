@@ -5,7 +5,6 @@
 // re-attached above their statement (D-M1-10/12).
 import type {
   Branch, Comments, Doc, FlowStep, IconDecl, ImportStmt, Link, Obj, SourceBlock, StyleBlock,
-  StyleStmt,
 } from '../model/types';
 
 const INDENT = '  ';
@@ -51,7 +50,6 @@ function stylePairs(sb: StyleBlock): string[] {
     const value = sb[key];
     return value === undefined || value === '' ? [] : [`${key} ${value}`];
   });
-  if (sb.dashed) out.push('dashed');
   if (sb.width !== undefined) out.push(`width ${jsNum(sb.width)}`);
   // FLOW-02: playback intensity, printed only when the document carries it.
   if (sb.sparks !== undefined) out.push(`sparks ${jsNum(sb.sparks)}`);
@@ -121,11 +119,10 @@ const printProcessStep: StepPrinter = (s, depth, p) => {
 };
 
 const printMsgStep: StepPrinter = (s, depth, p) => {
-  const m = s as { from: string; to: string; label?: string; linkRef?: string; flip?: boolean };
-  let line = `${m.from} -> ${m.to}`;
-  if (m.label !== undefined) line += ` : ${quote(m.label)}`;
-  if (m.linkRef !== undefined) line += ` as ${m.linkRef}`;
-  if (m.flip === true) line += ' flip';
+  if (s.type !== 'msg') return;
+  let line = s.linkRef;
+  if (s.label !== undefined) line += ` : ${quote(s.label)}`;
+  if (s.flip === true) line += ' flip';
   p.add(withDelay(pad(depth) + line, s));
 };
 
@@ -343,12 +340,7 @@ const printFlow = (f: Doc['flows'][number], p: Printer): void => {
   if (f.title !== undefined) head += ' ' + quote(f.title);
   if (f.id !== undefined) head += ` as ${f.id}`;
   p.add(head + ' {');
-  if (f.description !== undefined) p.add(`${INDENT}description ${quote(f.description)}`);
-  if (f.descriptionLines !== undefined) {
-    p.add(`${INDENT}description {`);
-    for (const line of f.descriptionLines) p.add(`${INDENT}${INDENT}text ${quote(line)}`);
-    p.add(`${INDENT}}`);
-  }
+  if (f.description !== undefined) printProse(p, 1, 'description', f.description, '');
   if (f.presentation === true) p.add(`${INDENT}presentation`);
   for (const s of f.steps) stepText(s, 1, p);
   p.add('}');
@@ -368,13 +360,6 @@ const printLayout = (l: NonNullable<Doc['layout']>, p: Printer): void => {
   for (const id of l.pins) p.add(`pin ${id}`);
   for (const id of l.hidden) p.add(`hide ${id}`);
   for (const tag of l.hiddenTags) p.add(`hide tag ${tag}`);
-};
-
-const printStyleStmt = (st: StyleStmt, p: Printer): void => {
-  p.comment(st.comments, 0);
-  p.add(`style ${st.target} {`);
-  styleLines(st.style, 1, p);
-  p.add('}');
 };
 
 const printImport = (imp: ImportStmt, p: Printer): void => {
@@ -410,7 +395,6 @@ export function printDoc(doc: Doc): string {
   const metas: [string, string | undefined, boolean][] = [
     ['title', doc.title, true],
     ['level', doc.level, false],
-    ['direction', doc.direction, false],
     ['theme', doc.theme, false],
   ];
   for (const [key, val, quoted] of metas) {
@@ -425,6 +409,5 @@ export function printDoc(doc: Doc): string {
     p.blank();
     printLayout(doc.layout, p);
   }
-  printSection(p, doc.styles, printStyleStmt);
   return p.text();
 }

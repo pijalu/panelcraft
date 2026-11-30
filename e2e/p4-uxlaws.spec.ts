@@ -87,9 +87,10 @@ test.describe('F-25 laws-of-UX affordances', () => {
 
 system web "Web app"
 system api "API"
+web -> api : "POST /checkout" as L1
 
 flow "Checkout" as checkout {
-  web -> api : "POST /checkout"
+  L1
 }
 `);
     await openFlowSteps(page);

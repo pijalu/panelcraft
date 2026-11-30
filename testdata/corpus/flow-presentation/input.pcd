@@ -1,7 +1,7 @@
 pcd 1.0
 title "Presentation metadata"
 level container
-direction LR
+layout auto LR
 
 person user "Shopper"
 system shop "Webshop"
@@ -21,7 +21,7 @@ flow "Checkout" as checkout {
     duration 300
   }
 
-  user -> shop : "Submit order" as L1 delay 2500 presentation {
+  L1 : "Submit order" delay 2500 presentation {
     description "The browser sends the cart to the storefront."
     camera focus (420, 180) zoom 1.25
     duration 300
@@ -34,7 +34,7 @@ flow "Checkout" as checkout {
 
   alt "payment method" {
     "card" {
-      api -> db : "store order" as L3 presentation {
+      L3 : "store order" presentation {
         description "Card payments are stored with the PSP reference."
         camera focus (10.5, 20.25) zoom 0.1 duration 0
       }

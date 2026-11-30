@@ -1,6 +1,5 @@
 pcd 1.0
 level container
-direction TB
 
 group shop "Shop boundary" {
   contains web api
@@ -11,3 +10,5 @@ datastore db "DB"
 
 web -> api
 api -> db
+
+layout auto TB

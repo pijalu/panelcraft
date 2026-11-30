@@ -3,7 +3,7 @@
 // Normative shape: docs/FILE-FORMAT.md §7 + docs/milestones/M1.md decisions.
 // Versioning rule: `irVersion` (int) bumps on any schema change; forward-only.
 
-export const IR_VERSION = 13;
+export const IR_VERSION = 14;
 export const FORMAT_VERSION = '1.0';
 
 /** 1-based source position attached to every statement (FILE-FORMAT §10). */
@@ -79,7 +79,6 @@ export interface StyleBlock {
   text?: string;
   icon?: string;
   shape?: string;
-  dashed?: boolean;
   /** Link arrow-head marker (F-12). */
   head?: string;
   /** Link arrow-tail marker (F-12). */
@@ -232,7 +231,7 @@ export interface Branch {
 
 export type FlowStep =
   | ({ type: 'intro'; text: string } & FlowStepBase)
-  | ({ type: 'msg'; from: string; to: string; label?: string; linkRef?: string; flip?: boolean } & FlowStepBase)
+  | ({ type: 'msg'; linkRef: string; label?: string; flip?: boolean } & FlowStepBase)
   | ({ type: 'process'; target: string; text?: string } & FlowStepBase)
   | ({ type: 'alt'; label?: string; branches: Branch[] } & FlowStepBase)
   | ({ type: 'par'; label?: string; lanes: FlowStep[][] } & FlowStepBase)
@@ -243,10 +242,8 @@ export type FlowStep =
 export interface Flow {
   id?: string;
   title?: string;
-  /** One-line summary shown before the flow runs (UX08-WP11). */
+  /** Markdown notes shown before the flow runs; newlines select block printing. */
   description?: string;
-  /** Multiline Markdown notes. Mutually exclusive with the one-line form. */
-  descriptionLines?: string[];
   /** Show the flow notes in the non-modal presentation aside. */
   presentation?: boolean;
   steps: FlowStep[];
@@ -281,19 +278,11 @@ export interface LayoutState {
   pos: Pos;
 }
 
-export interface StyleStmt {
-  target: string;
-  style: StyleBlock;
-  comments?: Comments;
-  pos: Pos;
-}
-
 export interface Doc {
   irVersion: number;
   formatVersion: string;
   title?: string;
   level?: Level;
-  direction?: Dir;
   theme?: Theme;
   /** Comments preceding the first meta directive (canonical: after magic line). */
   comments?: Comments;
@@ -303,7 +292,6 @@ export interface Doc {
   objects: Obj[];
   links: Link[];
   flows: Flow[];
-  /** Top-level layout state; absent = implicit auto layout (ADR 0007). */
+  /** Top-level layout state; absent = implicit auto LR layout. */
   layout?: LayoutState;
-  styles: StyleStmt[];
 }

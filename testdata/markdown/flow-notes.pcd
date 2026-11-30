@@ -17,10 +17,11 @@ flow "Checkout" as checkout {
     text ""
     text "1. first"
     text "2. second"
+    text ""
   }
   presentation
   intro "Start"
-  a -> b : "send" presentation {
+  ab : "send" presentation {
     description "Current step prose stays separate."
   }
 }

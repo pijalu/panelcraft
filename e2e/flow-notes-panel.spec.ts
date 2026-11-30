@@ -16,7 +16,7 @@ ada -> web as aw
 
 flow "Checkout" as main {
   intro "Kick off"
-  ada -> web : "send" presentation {
+  aw : "send" presentation {
     description "Current step prose."
   }
 }

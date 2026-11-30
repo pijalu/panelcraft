@@ -48,9 +48,9 @@ a -> b as ab
 
 flow "Main" as main {
   intro "start"
-  a -> b : "order"
+  ab : "order"
   alt "how?" {
-    "fast" { a -> b : "rush" }
+    "fast" { ab : "rush" }
     "slow" { process b }
   }
   par "both" {

@@ -13,7 +13,6 @@ const RICH = `pcd 1.0
 # workspace banner
 title "Payments"
 level container
-direction LR
 theme dark
 
 import shared as "../shared.pcd"
@@ -29,7 +28,7 @@ system api "API" {
   icon cloud
   style {
     fill #123456
-    dashed
+    line dashed
   }
   custom-attr 42
 }
@@ -54,17 +53,13 @@ api -requests-> db : "reads" as L1 {
 
 flow "Checkout" as f1 {
   intro "start"
-  api -> db : "query"
+  L1 : "query"
 }
 
 layout saved
 position api (120, 240)
 position db (400, 240)
 hide note1
-
-style api {
-  fill #ff0000
-}
 `;
 
 const docOf = (text: string): Doc => {
@@ -82,7 +77,7 @@ const stateFrom = (doc: Doc, patch: Partial<CanvasStateLike> = {}): CanvasStateL
     technology: o.technology,
     tags: o.tags,
     icon: o.icon,
-    dashed: o.style?.dashed === true ? true : undefined,
+    dashed: o.style?.line === 'dashed' ? true : undefined,
     properties: o.properties?.map((p) => ({ key: p.key, value: p.value })),
     // the canvas state is authoritative for the style overrides it models
     style: {
@@ -93,14 +88,14 @@ const stateFrom = (doc: Doc, patch: Partial<CanvasStateLike> = {}): CanvasStateL
     },
   })),
   links: doc.links.map((l, i) => ({
-    id: l.id ?? `anon${i}`,
+    id: l.id ?? `#${i}`,
     from: l.from,
     to: l.to,
     // the canvas state is authoritative for the link's routing waypoints too
     waypoints: l.waypoints?.map((w) => [w[0], w[1]] as [number, number]),
     type: l.type,
     label: l.label,
-    dashed: l.style?.dashed === true ? true : undefined,
+    dashed: l.style?.line === 'dashed' ? true : undefined,
     bidir: l.bidir === true ? true : undefined,
   })),
   ...patch,
@@ -122,7 +117,7 @@ describe('applyCanvasState (F-01)', () => {
     expect(text).toContain('layout saved');
     expect(text).toContain('position api (120, 240)');
     expect(text).toContain('hide note1');
-    expect(text).toContain('style api {');
+    expect(text).toContain('line dashed');
     expect(text).toContain('title "Payments"');
     expect(text).toContain('system api "API Gateway"');
     // untouched attributes/comments survive
@@ -163,7 +158,7 @@ describe('applyCanvasState (F-01)', () => {
         { id: 'a', kind: 'system', name: 'A renamed' },
         { id: 'b', kind: 'system', name: 'B' },
       ],
-      links: [{ id: 'a-b-0', from: 'a', to: 'b' }],
+      links: [{ id: '#0', from: 'a', to: 'b' }],
     });
     expect(after.links).toHaveLength(1);
     expect(after.links[0]?.id).toBeUndefined();
@@ -178,7 +173,7 @@ describe('applyCanvasState (F-01)', () => {
         { id: 'a', kind: 'system', name: 'A' },
         { id: 'b', kind: 'system', name: 'B' },
       ],
-      links: [{ id: 'L', from: 'a', to: 'b', type: undefined }],
+      links: [{ id: '#0', from: 'a', to: 'b', type: undefined }],
     });
     expect(after.links[0]?.type).toBeUndefined();
     expect(printed(after)).toContain('a -> b\n');
@@ -205,7 +200,7 @@ describe('applyCanvasState (F-01)', () => {
       ],
       links: [{ id: 'L', from: 'a', to: 'b', dashed: true }],
     });
-    expect(printed(on)).toContain('style {\n    dashed\n  }');
+    expect(printed(on)).toContain('style {\n    line dashed\n  }');
     const off = applyCanvasState(on, {
       objects: [
         { id: 'a', kind: 'system', name: 'A' },
@@ -224,12 +219,32 @@ describe('applyCanvasState (F-01)', () => {
     });
     const style = after.objects[0]?.style;
     expect(style?.fill).toBe('#123456');
-    expect(style?.dashed).toBe(true);
+    expect(style?.line).toBe('dashed');
   });
 
 });
 
 describe('applyCanvasState — structure (F-01)', () => {
+  it('applies a structured link rename to flow references and reverses it on undo', () => {
+    const before = docOf(RICH);
+    const state = stateFrom(before);
+    const renamed = applyCanvasState(before, {
+      ...state,
+      links: state.links.map((link) => link.id === 'L1' ? { ...link, id: 'orders' } : link),
+      linkRename: { from: 'L1', to: 'orders' },
+    });
+
+    expect(renamed.links[0]?.id).toBe('orders');
+    expect(renamed.flows[0]?.steps[1]).toMatchObject({ type: 'msg', linkRef: 'orders' });
+    expect(printed(before)).toContain('as L1');
+
+    const undone = applyCanvasState(renamed, {
+      ...state,
+      linkRename: { from: 'orders', to: 'L1' },
+    });
+    expect(printed(undone)).toBe(printed(before));
+  });
+
   it('drops links whose endpoints are gone', () => {
     const doc = docOf('pcd 1.0\n\nsystem a "A"\n\nsystem b "B"\n\na -> b as L\n');
     const after = applyCanvasState(doc, {

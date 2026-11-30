@@ -2,7 +2,7 @@
 pcd 1.0
 title "PanelCraft web module graph"
 level component
-direction LR
+layout auto LR
 theme dark
 
 container app "App shell" {

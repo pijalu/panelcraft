@@ -24,8 +24,8 @@ position erp (600, 120)
 
 flow "Checkout" as checkout {
   intro "Start"
-  user -> shop : "browse"
-  user -> shop : "confirm"
+  L1 : "browse"
+  L1 : "confirm"
   conclusion "Done"
 }
 `;

@@ -46,9 +46,9 @@ func writeFile(t *testing.T, dir, name, content string) string {
 
 const (
 	srcClean = "pcd 1.0\nperson a \"A\"\nperson b \"B\"\na -> b\n"
-	srcWarn  = "pcd 1.0\nperson lonely \"L\"\n"                    // P201 warning only
-	srcErr   = "pcd 1.0\nperson a \"A\"\nflow {\n a -> ghost\n}\n" // P101 + P201
-	srcAbort = "pcd 1.0\nperson a \"A\" {\n"                       // E104
+	srcWarn  = "pcd 1.0\nperson lonely \"L\"\n"                                                  // P201 warning only
+	srcErr   = "pcd 1.0\nperson a \"A\"\na -> ghost as L1\na -> missing as L2\nflow {\n L1\n}\n" // two P101 findings
+	srcAbort = "pcd 1.0\nperson a \"A\" {\n"                                                     // E104
 )
 
 func TestValidateExitCodes(t *testing.T) {
@@ -211,6 +211,11 @@ func filterCodes(ds []pdl.Diagnostic, code string) []pdl.Diagnostic {
 	return out
 }
 
+func validFlowchartDoc(parsed pdl.ParseResult) bool {
+	return parsed.Doc.Layout != nil && parsed.Doc.Layout.Directive != nil &&
+		parsed.Doc.Layout.Directive.Dir == "LR" && len(parsed.Doc.Objects) == 4 && len(parsed.Doc.Links) == 2
+}
+
 func TestConvertMermaidFlowchart(t *testing.T) {
 	dir := t.TempDir()
 	input := writeFile(t, dir, "architecture.mmd", `flowchart LR
@@ -237,7 +242,7 @@ func TestConvertMermaidFlowchart(t *testing.T) {
 	if parsed.Doc == nil {
 		t.Fatalf("output is not valid PDL: %+v", parsed.Diagnostics)
 	}
-	if parsed.Doc.Direction != "LR" || len(parsed.Doc.Objects) != 4 || len(parsed.Doc.Links) != 2 {
+	if !validFlowchartDoc(parsed) {
 		t.Fatalf("unexpected conversion: %s", raw)
 	}
 	var groupFound bool

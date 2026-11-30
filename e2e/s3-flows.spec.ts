@@ -20,16 +20,16 @@ web -> db as wd
 
 flow "Checkout" as main {
   intro "Kick off"
-  ada -> web : "send"
+  aw : "send"
   alt "route?" {
     "fast" { process ada }
     "slow" { process web }
   }
   par "fan" {
     { process ada }
-    { web -> db : "store" }
+    { wd : "store" }
   }
-  web -> db : "notify"
+  wd : "notify"
   conclusion "done"
 }
 `;

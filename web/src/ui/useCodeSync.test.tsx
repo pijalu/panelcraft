@@ -15,7 +15,7 @@ import { useCodeSync } from './useCodeSync';
 import type { CanvasController, Snapshot } from './CanvasController';
 
 const PDL_WITH_FLOW =
-  'pcd 1.0\n\nsystem a "A" {\n}\n\nflow "F" as f {\n  intro "starts"\n  a -> a : "loop"\n}\n';
+  'pcd 1.0\n\nsystem a "A" {\n}\n\na -> a : "loop" as L1\n\nflow "F" as f {\n  intro "starts"\n  L1\n}\n';
 
 const FLOW_TEXT = 'intro "starts"';
 
@@ -308,11 +308,11 @@ describe('useCodeSync merge safety', () => {
 person user "Shopper"
 system shop "Webshop"
 
-user -> shop as L1
+user -> shop : "browse" as L1
 
 flow "Checkout" as checkout {
   intro "Start"
-  user -> shop : "browse"
+  L1
   conclusion "Done"
 }
 `;

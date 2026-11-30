@@ -26,25 +26,35 @@ function objectFor(doc: Doc, id: string): Obj | undefined {
   return doc.objects.find((o) => o.id === id);
 }
 
-function noteIds(step: Extract<FlowStep, { type: 'intro' | 'info' | 'conclusion' }>, steps: FlowStep[], index: number): string[] {
+function noteIds(doc: Doc, step: Extract<FlowStep, { type: 'intro' | 'info' | 'conclusion' }>, steps: FlowStep[], index: number): string[] {
   if (step.type === 'intro') {
     const next = steps.slice(index + 1).find((s) => s.type === 'msg');
-    return next?.type === 'msg' ? [next.from, next.to] : [];
+    const link = next?.type === 'msg' ? resolveMsg(doc, next)?.link : undefined;
+    return link === undefined ? [] : [link.from, link.to];
   }
   return [];
 }
 
-function participants(steps: FlowStep[], out: string[] = []): string[] {
+function addMessageParticipants(
+  doc: Doc,
+  step: Extract<FlowStep, { type: 'msg' }>,
+  add: (id: string) => void,
+): void {
+  const link = resolveMsg(doc, step)?.link;
+  if (link === undefined) return;
+  add(step.flip === true ? link.to : link.from);
+  add(step.flip === true ? link.from : link.to);
+}
+
+function participants(doc: Doc, steps: FlowStep[], out: string[] = []): string[] {
   const add = (id: string): void => {
     if (!out.includes(id)) out.push(id);
   };
   for (const step of steps) {
-    if (step.type === 'msg') {
-      add(step.flip === true ? step.to : step.from);
-      add(step.flip === true ? step.from : step.to);
-    } else if (step.type === 'process') add(step.target);
-    else if (step.type === 'alt') for (const b of step.branches) participants(b.steps, out);
-    else if (step.type === 'par') for (const lane of step.lanes) participants(lane, out);
+    if (step.type === 'msg') addMessageParticipants(doc, step, add);
+    else if (step.type === 'process') add(step.target);
+    else if (step.type === 'alt') for (const b of step.branches) participants(doc, b.steps, out);
+    else if (step.type === 'par') for (const lane of step.lanes) participants(doc, lane, out);
   }
   return out;
 }
@@ -75,11 +85,11 @@ function messageLink(doc: Doc, step: Extract<FlowStep, { type: 'msg' }>) {
 }
 
 function messageArrow(doc: Doc, step: Extract<FlowStep, { type: 'msg' }>): string {
-  return messageLink(doc, step)?.style?.dashed === true ? '-->>' : '->>';
+  return messageLink(doc, step)?.style?.line === 'dashed' ? '-->>' : '->>';
 }
 
 function emitAlt(ctx: EmitContext, step: Extract<FlowStep, { type: 'alt' }>, pad: string): void {
-  const scope = participants(step.branches.flatMap((b) => b.steps));
+  const scope = participants(ctx.doc, step.branches.flatMap((b) => b.steps));
   step.branches.forEach((branch, i) => {
     const heading = i === 0 ? `alt ${label(step.label, 'choice')}` : `else ${label(branch.label, `branch ${i + 1}`)}`;
     const suffix = i === 0 && branch.label ? ` — ${text(branch.label)}` : '';
@@ -92,7 +102,7 @@ function emitAlt(ctx: EmitContext, step: Extract<FlowStep, { type: 'alt' }>, pad
 }
 
 function emitPar(ctx: EmitContext, step: Extract<FlowStep, { type: 'par' }>, pad: string): void {
-  const scope = participants(step.lanes.flat());
+  const scope = participants(ctx.doc, step.lanes.flat());
   step.lanes.forEach((lane, i) => {
     ctx.lines.push(`${pad}${i === 0 ? `par ${label(step.label, 'in parallel')}` : `and lane ${i + 1}`}`);
     ctx.depth += 1;
@@ -103,10 +113,14 @@ function emitPar(ctx: EmitContext, step: Extract<FlowStep, { type: 'par' }>, pad
 }
 
 function emitMessage(ctx: EmitContext, step: Extract<FlowStep, { type: 'msg' }>, pad: string): void {
-  const from = step.flip === true ? step.to : step.from;
-  const to = step.flip === true ? step.from : step.to;
-  const inherited = messageLink(ctx.doc, step)?.label;
-  ctx.lines.push(`${pad}${sanitizeId(from)}${messageArrow(ctx.doc, step)}${sanitizeId(to)}: ${label(step.label ?? inherited, '')}`);
+  const link = messageLink(ctx.doc, step);
+  if (link === undefined) {
+    ctx.lines.push(`${pad}%% missing connector ${text(step.linkRef)}`);
+    return;
+  }
+  const from = step.flip === true ? link.to : link.from;
+  const to = step.flip === true ? link.from : link.to;
+  ctx.lines.push(`${pad}${sanitizeId(from)}${messageArrow(ctx.doc, step)}${sanitizeId(to)}: ${label(step.label ?? link.label, '')}`);
 }
 
 function emitStep(ctx: EmitContext, step: FlowStep, siblings: FlowStep[], index: number, scope: string[]): void {
@@ -121,7 +135,7 @@ function emitStep(ctx: EmitContext, step: FlowStep, siblings: FlowStep[], index:
     case 'intro':
     case 'info':
     case 'conclusion':
-      emitNote(ctx, step.text, noteIds(step, siblings, index), scope);
+      emitNote(ctx, step.text, noteIds(ctx.doc, step, siblings, index), scope);
       return;
     case 'alt':
       emitAlt(ctx, step, pad);
@@ -148,7 +162,7 @@ function hasDelays(steps: FlowStep[]): boolean {
 
 /** Export exactly one Flow. Other flows and diagram presentation are out of scope. */
 export function flowToMermaid(doc: Doc, flow: Flow): MermaidExportResult {
-  const ids = participants(flow.steps);
+  const ids = participants(doc, flow.steps);
   const lines = ['sequenceDiagram'];
   if (flow.title !== undefined) lines.push(`  title ${text(flow.title)}`);
   for (const id of ids) {

@@ -16,10 +16,10 @@ _How an order reaches the shop_
    - **Branch "yes"**
       1. **Message** — Ada `a` → API "core" `c`: rush
    - **Branch "no"**
-      1. **Message** — Wéb · Shop `b` → API "core" `c`, flipped
+      1. **Message** — API "core" `c` → Wéb · Shop `b`, flipped
 6. **Parallel** "fan out"
    - **Lane 1**
-      1. **Message** — Ada `a` → Wéb · Shop `b`: notify, flipped
+      1. **Message** — Wéb · Shop `b` → Ada `a`: notify, flipped
    - **Lane 2**
       1. **Info** — by the way
 7. **Info** — mild note

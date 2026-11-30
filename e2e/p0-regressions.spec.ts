@@ -13,7 +13,6 @@ import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
 title "Payments"
-direction LR
 
 system api "API"
 system db "DB"
@@ -27,7 +26,7 @@ api <-> db as L1 {
 
 flow "Checkout" as f1 {
   intro "start"
-  api -> db : "query"
+  L1 : "query"
 }
 
 layout saved
@@ -146,7 +145,7 @@ test('P0/D5: a group survives a reload with its size (F-06)', async ({ page }) =
   await expect(canvas.locator('g.pc-obj text')).toContainText('Group 1');
 });
 
-test('P0/D6: object and link "dashed" survive a reload (F-07)', async ({ page }) => {
+test('object and link line textures survive a reload', async ({ page }) => {
   await page.goto('/');
   const canvas = page.getByTestId('canvas');
   await seedDoc(page, 'pcd 1.0\n\nsystem api "API"\nsystem db "DB"\n\napi -> db as L1\n');
@@ -159,7 +158,7 @@ test('P0/D6: object and link "dashed" survive a reload (F-07)', async ({ page })
 
   // link dashed
   await canvas.locator('g.pc-link[data-id="L1"] path.pc-route').click({ force: true });
-  await page.getByTestId('link-dashed').check();
+  await page.getByTestId('link-line-dashed').click();
   // quiescence: the link's style block must have reached the code view (the
   // machine renders from the canvas on a 150 ms debounce) — reloading earlier
   // would race the write, which is a test artefact, not a product state.

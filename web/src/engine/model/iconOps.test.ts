@@ -28,7 +28,6 @@ const doc = (over: Partial<Doc> = {}): Doc => ({
   objects: [],
   links: [],
   flows: [],
-  styles: [],
   ...over,
 });
 
@@ -37,9 +36,8 @@ const withRefs = (): Doc => doc({
   objects: [
     { kind: 'system', id: 'a', icon: 'brand', pos: { line: 3, col: 1 } },
     { kind: 'system', id: 'b', style: { icon: 'brand' }, pos: { line: 4, col: 1 } },
-    { kind: 'system', id: 'c', icon: 'cloud', pos: { line: 5, col: 1 } },
+    { kind: 'system', id: 'c', icon: 'cloud', style: { icon: 'brand' }, pos: { line: 5, col: 1 } },
   ],
-  styles: [{ target: 'c', style: { icon: 'brand' }, pos: { line: 6, col: 1 } }],
 });
 
 describe('icon handles (§3.1)', () => {
@@ -78,7 +76,7 @@ describe('renameIcon', () => {
     expect(after.icons.map((i) => i.id)).toEqual(['logo', 'spare']);
     expect(after.objects[0]?.icon).toBe('logo');
     expect(after.objects[1]?.style?.icon).toBe('logo');
-    expect(after.styles[0]?.style.icon).toBe('logo');
+    expect(after.objects[2]?.style?.icon).toBe('logo');
     // untouched references stay untouched
     expect(after.objects[2]?.icon).toBe('cloud');
     expect(iconUsages(after, 'brand').objects).toEqual([]);
@@ -102,8 +100,7 @@ describe('removeIcon', () => {
     if (res.ok) return;
     expect(res.refs).toBe(3);
     expect(res.usages.objects).toEqual(['a']);
-    expect(res.usages.styleObjects).toEqual(['b']);
-    expect(res.usages.styles).toEqual(['c']);
+    expect(res.usages.styleObjects).toEqual(['b', 'c']);
   });
 
   it('clears references only when the caller asks, and drops an emptied style block', () => {
@@ -114,7 +111,7 @@ describe('removeIcon', () => {
     expect(res.doc.icons.map((i) => i.id)).toEqual(['spare']);
     expect(res.doc.objects[0]?.icon).toBeUndefined();
     expect(res.doc.objects[1]?.style).toBeUndefined();
-    expect(res.doc.styles[0]?.style.icon).toBeUndefined();
+    expect(res.doc.objects[2]?.style).toBeUndefined();
     expect(iconUsageCount(iconUsages(res.doc, 'brand'))).toBe(0);
   });
 

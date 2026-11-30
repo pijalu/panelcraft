@@ -5,7 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
-import { beatTimeline } from '../web/src/engine/anim/timeline';
+import { beatTimeline, type BeatTimeline } from '../web/src/engine/anim/timeline';
 import { MOTION } from '../web/src/engine/anim/timings';
 import { seedCode } from './lib/seed';
 
@@ -34,13 +34,13 @@ position ledger (840, 120)
 
 flow "Beats" as beats {
   intro "Start"
-  ada -> shop : "one" as L1
-  shop -> bank : "many" as L2
-  bank -> ledger : "reverse" as L3 flip
-  shop -> ledger : "both" as L4
+  L1 : "one"
+  L2 : "many"
+  L3 : "reverse" flip
+  L4 : "both"
   par "lane pair" {
-    { ada -> shop : "lane one" as L1 }
-    { shop -> bank : "lane two" as L2 }
+    { L1 : "lane one" }
+    { L2 : "lane two" }
   }
   conclusion "Done"
 }
@@ -49,16 +49,19 @@ flow "Beats" as beats {
 interface Scenario {
   name: string;
   step: number;
+  linkId: string;
   count: number;
   speed: number;
   bidir?: boolean;
+  /** Direction of the first leg in path-distance coordinates. */
+  pathDirection: 1 | -1;
 }
 
 const SCENARIOS: readonly Scenario[] = [
-  { name: 'one', step: 1, count: 1, speed: 1 },
-  { name: 'multiple', step: 2, count: 3, speed: 2 },
-  { name: 'reverse', step: 3, count: 1, speed: 1 },
-  { name: 'bidirectional', step: 4, count: 1, speed: 1, bidir: true },
+  { name: 'one', step: 1, linkId: 'L1', count: 1, speed: 1, pathDirection: 1 },
+  { name: 'multiple', step: 2, linkId: 'L2', count: 3, speed: 2, pathDirection: 1 },
+  { name: 'reverse', step: 3, linkId: 'L3', count: 1, speed: 1, pathDirection: -1 },
+  { name: 'bidirectional', step: 4, linkId: 'L4', count: 1, speed: 1, bidir: true, pathDirection: 1 },
 ];
 
 async function seed(page: Page, theme: 'light' | 'dark'): Promise<void> {
@@ -179,17 +182,102 @@ async function sample(page: Page): Promise<Sample> {
   });
 }
 
+interface TrailSync {
+  sparkDist: number;
+  dashStart: number;
+  dashEnd: number;
+  opacity: number;
+}
+
+/** Read the real WAAPI dash and spark position in one frozen frame. */
+async function trailSync(
+  page: Page,
+  linkId: string,
+  sparkIndex: number,
+  passIndex: number,
+): Promise<TrailSync> {
+  return page.evaluate(({ link, spark, pass }) => {
+    const token = document.querySelector(
+      `.pc-anim-layer [data-role="spark"][data-link="${link}"][data-spark="${spark}"]`,
+    );
+    const trail = document.querySelector(
+      `.pc-anim-layer [data-role="trail"][data-link="${link}"][data-spark="${spark}"][data-pass="${pass}"]`,
+    );
+    const route = document.querySelector(`.pc-link[data-id="${link}"] .pc-route`) as SVGPathElement | null;
+    if (token === null || trail === null || route === null) {
+      return { sparkDist: NaN, dashStart: NaN, dashEnd: NaN, opacity: 0 };
+    }
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(token).transform);
+    const point = { x: matrix.m41, y: matrix.m42 };
+    const total = route.getTotalLength();
+    let sparkDist = 0;
+    let nearest = Infinity;
+    for (let i = 0; i <= 800; i++) {
+      const dist = (total * i) / 800;
+      const p = route.getPointAtLength(dist);
+      const error = Math.hypot(p.x - point.x, p.y - point.y);
+      if (error < nearest) {
+        nearest = error;
+        sparkDist = dist;
+      }
+    }
+    const style = getComputedStyle(trail);
+    const dashLen = Number.parseFloat(style.strokeDasharray);
+    const offset = Number.parseFloat(style.strokeDashoffset);
+    const clamp = (dist: number): number => Math.max(0, Math.min(total, dist));
+    return {
+      sparkDist,
+      dashStart: clamp(-offset),
+      dashEnd: clamp(-offset + dashLen),
+      opacity: Number(style.opacity),
+    };
+  }, { link: linkId, spark: sparkIndex, pass: passIndex });
+}
+
+async function verifyTrails(
+  page: Page,
+  scenario: Scenario,
+  timeline: BeatTimeline,
+  theme: 'light' | 'dark',
+  passIndex: number,
+): Promise<void> {
+  for (const spark of timeline.sparks) {
+    for (const pass of spark.passes.filter((item) => item.index === passIndex)) {
+      const at = pass.travel.start + (pass.travel.arrival - pass.travel.start) / 2;
+      await seek(page, at);
+      const sync = await trailSync(page, scenario.linkId, spark.index, pass.index);
+      const direction = pass.index % 2 === 0 ? scenario.pathDirection : -scenario.pathDirection;
+      expect(sync.opacity, `${scenario.name} spark ${spark.index} leg ${pass.index} trail visible`)
+        .toBeGreaterThan(0.25);
+      if (direction > 0) {
+        expect(sync.dashStart, 'forward trail stays behind').toBeLessThanOrEqual(sync.sparkDist + 2);
+        expect(Math.abs(sync.dashEnd - sync.sparkDist), 'forward dash ends at spark').toBeLessThan(2);
+      } else {
+        expect(sync.dashEnd, 'reverse trail stays behind').toBeGreaterThanOrEqual(sync.sparkDist - 2);
+        expect(Math.abs(sync.dashStart - sync.sparkDist), 'reverse dash starts at spark').toBeLessThan(2);
+      }
+      console.log('TRAIL_SYNC', JSON.stringify({ theme, scenario: scenario.name,
+        spark: spark.index, pass: pass.index, direction, ...sync }));
+      await capture(page, `bug15-${scenario.name}-spark-${spark.index}-leg-${pass.index}-trail-${theme}`,
+        { golden: false });
+    }
+  }
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`one beat timeline: WAAPI filmstrip (${theme})`, async ({ page }) => {
     test.setTimeout(240_000);
     await seed(page, theme);
 
     for (const scenario of SCENARIOS) {
+      const routeLen = await page.locator(`.pc-link[data-id="${scenario.linkId}"] .pc-route`)
+        .evaluate((path) => (path as SVGPathElement).getTotalLength());
       const t = beatTimeline({
         dwellMs: MOTION.stepDelayMs,
         count: scenario.count,
         speed: scenario.speed,
         bidir: scenario.bidir,
+        distance: routeLen,
       });
       const pass = t.sparks[0]!.passes[0]!;
       const finalPass = t.sparks[0]!.passes.at(-1)!;
@@ -217,6 +305,9 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByTestId('pb-toggle').click();
       await expect(page.getByTestId('playbar')).toHaveAttribute('data-status', 'paused');
       await cancelCamera(page);
+      const expectedTrails = t.sparks.reduce((sum, spark) => sum + spark.passes.length, 0);
+      await expect(page.locator(`.pc-anim-layer [data-role="trail"][data-link="${scenario.linkId}"]`))
+        .toHaveCount(expectedTrails);
 
       await seek(page, shots.source);
       const atSource = await sample(page);
@@ -231,6 +322,8 @@ for (const theme of ['light', 'dark'] as const) {
       expect(atTravel.target, `${scenario.name} target still at rest mid-travel`).toBe(0);
       await capture(page, `bug15-${scenario.name}-travel-${theme}`, { golden: false });
 
+      await verifyTrails(page, scenario, t, theme, 0);
+
       await seek(page, shots.firstArrival);
       const atFirstArrival = await sample(page);
       expect(atFirstArrival.target, `${scenario.name} target border pulses on arrival`).toBeGreaterThan(0.5);
@@ -240,6 +333,7 @@ for (const theme of ['light', 'dark'] as const) {
         // at the last arrival, after the spark has come back.
         expect(atFirstArrival.arrived, 'no token until the final bidir arrival').toBe(0);
         await capture(page, `bug15-${scenario.name}-first-arrival-${theme}`, { golden: false });
+        await verifyTrails(page, scenario, t, theme, 1);
         await seek(page, shots.arrival);
       } else {
         expect(atFirstArrival.arrived, `${scenario.name} settled token on arrival`).toBeGreaterThan(0.5);

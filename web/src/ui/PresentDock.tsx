@@ -111,39 +111,82 @@ function FramingPopover(props: {
   );
 }
 
-/**
- * The current step's explanation: rendered Markdown in a region BESIDE the
- * drawing. It reserves canvas space instead of covering the diagram, so the step
- * component it explains stays visible, and it never shares the transport dock
- * with the framing narration.
- */
-function StepExplanationAside({ text }: { text: string }) {
+/** Compact, non-modal step prose. The accessible name replaces a visible title. */
+function StepExplanationPopup({ text, onClose }: { text: string; onClose(): void }) {
   const blocks = useMemo(() => parseSafeMarkdown(text), [text]);
   return (
     <aside
       class="present-explanation"
+      id="step-explanation"
       data-testid="step-explanation"
       aria-label={s('Step explanation')}
     >
-      <h2 class="present-explanation-title">{s('Step explanation')}</h2>
-      <SafeMarkdown blocks={blocks} />
+      <button
+        type="button"
+        class="present-explanation-close"
+        data-testid="step-explanation-close"
+        aria-label={s('Close step explanation')}
+        onClick={onClose}
+      >
+        <CloseIcon />
+      </button>
+      <div class="present-explanation-body">
+        <SafeMarkdown blocks={blocks} />
+      </div>
     </aside>
+  );
+}
+
+/** Owns per-step dismissal while keeping the popup and dock toggle in sync. */
+function StepExplanationControl({ state, index }: { state: FlowPlayerApi['state']; index: number }) {
+  const explanation = stepExplanationVisible(state);
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
+  const shown = explanation && dismissedAt !== index;
+  const toggle = useRef<HTMLButtonElement | null>(null);
+  const returnFocus = useRef(false);
+  const dismiss = (): void => {
+    returnFocus.current = true;
+    setDismissedAt(index);
+  };
+  useEffect(() => {
+    if (shown || !returnFocus.current) return;
+    returnFocus.current = false;
+    toggle.current?.focus({ preventScroll: true });
+  }, [shown]);
+  if (!explanation) return null;
+  return (
+    <>
+      {shown && <StepExplanationPopup text={state.description} onClose={dismiss} />}
+      <button
+        ref={toggle}
+        type="button"
+        class="present-explanation-toggle"
+        data-testid="step-explanation-toggle"
+        aria-controls={shown ? 'step-explanation' : undefined}
+        aria-expanded={shown}
+        onClick={() => {
+          if (shown) dismiss();
+          else setDismissedAt(null);
+        }}
+      >
+        {s(shown ? 'Hide step explanation' : 'Show step explanation')}
+      </button>
+    </>
   );
 }
 
 /** Advance surface + dock: the whole canvas is the "next" target (F-16). */
 export function PresentLayer({ player }: PresentDockProps) {
   const visible = flowNotesVisible(player.state);
-  const explanation = stepExplanationVisible(player.state);
   const shown = useRef<string | null>(null);
   const refit = useRef(player.refit);
   refit.current = player.refit;
-  // Both asides take canvas space, so both change the beat's framing.
-  const signature = `${visible ? 'notes' : ''}/${explanation ? 'explanation' : ''}`;
+  // Only flow notes reserve canvas space; step explanations float above it.
+  const signature = visible ? 'notes' : '';
   useEffect(() => {
     const first = shown.current === null;
     if (!first && shown.current === signature) return;
-    const opened = signature !== '' && signature !== '/';
+    const opened = signature !== '';
     shown.current = signature;
     if (first && !opened) return;
     if (typeof requestAnimationFrame === 'function') {
@@ -169,7 +212,6 @@ export function PresentLayer({ player }: PresentDockProps) {
   return (
     <>
       {visible && <FlowNotesAside text={player.state.flowDescription} />}
-      {explanation && <StepExplanationAside text={player.state.description} />}
       <button
         type="button"
         class="present-advance"
@@ -313,6 +355,7 @@ export function PresentDock({ player: p }: PresentDockProps) {
           {s('Explanation')}
         </button>
       )}
+      <StepExplanationControl state={st} index={index} />
     </div>
     </>
   );

@@ -8,6 +8,6 @@ a -> b as L1
 
 flow "Wait" as wait {
   intro "Start" advance click
-  a -> b : "Sends" as L1 delay 1200 advance end
+  L1 : "Sends" delay 1200 advance end
   conclusion "Done"
 }

@@ -84,7 +84,7 @@ export const FRESH: FlowPlayerState = {
  * current step's one-line description, including on the closing card.
  */
 function notesOf(flow?: Flow): Pick<FlowPlayerState, 'flowDescription' | 'showFlowNotes'> {
-  const source = flow?.descriptionLines?.join('\n') ?? flow?.description ?? '';
+  const source = flow?.description ?? '';
   return {
     flowDescription: source,
     showFlowNotes: flow?.presentation === true && source.trim() !== '',
@@ -102,7 +102,7 @@ export function flowNotesVisible(state: FlowPlayerState): boolean {
   return state.showFlowNotes && state.flowDescription.trim() !== '';
 }
 
-/** The current step's own explanation, shown beside the drawing while presenting. */
+/** The current step's own explanation, shown in a floating popup while presenting. */
 export function stepExplanationVisible(state: FlowPlayerState): boolean {
   return state.status !== 'idle' && state.description.trim() !== '';
 }

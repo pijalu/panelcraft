@@ -5,7 +5,7 @@
 
 import type {
   Branch, CameraSpec, Comments, Doc, Flow, FlowStep, IconDecl, ImportStmt, Link, Obj,
-  Pos, Property, RawAttr, StyleBlock, StyleStmt,
+  Pos, Property, RawAttr, StyleBlock,
 } from './types';
 import { IR_VERSION } from './types';
 
@@ -44,7 +44,6 @@ function styleBlock(s?: StyleBlock): Entry {
     ['text', s.text],
     ['icon', s.icon],
     ['shape', s.shape],
-    ['dashed', s.dashed === true ? true : undefined],
     ['head', s.head],
     ['tail', s.tail],
     ['line', s.line],
@@ -136,13 +135,11 @@ const branchToJSON = (b: Branch): JSONRecord =>
 const stepBuilders: Record<string, (s: FlowStep) => Entry[]> = {
   intro: (s) => [['text', (s as { text: string }).text]],
   msg: (s) => {
-    const m = s as { from: string; to: string; label?: string; linkRef?: string; flip?: boolean };
+    if (s.type !== 'msg') return [];
     return [
-      ['from', m.from],
-      ['to', m.to],
-      ['label', m.label],
-      ['linkRef', m.linkRef],
-      ['flip', m.flip === true ? true : undefined],
+      ['label', s.label],
+      ['linkRef', s.linkRef],
+      ['flip', s.flip === true ? true : undefined],
     ];
   },
   process: (s) => {
@@ -198,7 +195,6 @@ const flowStmt = (f: Flow): JSONRecord =>
     ['id', f.id],
     ['title', f.title],
     ['description', f.description],
-    ['descriptionLines', f.descriptionLines],
     ['presentation', f.presentation === true ? true : undefined],
     ['steps', arr(f.steps.map(stepToJSON))],
     comments(f.comments),
@@ -229,16 +225,6 @@ const layoutState = (l: Doc['layout']): Entry => [
     ),
 ];
 
-const styleStmt = (st: StyleStmt): JSONRecord => {
-  const [, inner] = styleBlock(st.style);
-  return obj(
-    ['target', st.target],
-    ['style', inner],
-    comments(st.comments),
-    ['pos', pos(st.pos)],
-  );
-};
-
 /** Non-empty array or undefined (empty collections are omitted in IR JSON). */
 const arr = (xs: unknown[]): unknown[] | undefined => (xs.length > 0 ? xs : undefined);
 
@@ -249,7 +235,6 @@ function docJson(doc: Doc): JSONRecord {
     ['formatVersion', doc.formatVersion],
     ['title', doc.title],
     ['level', doc.level],
-    ['direction', doc.direction],
     ['theme', doc.theme],
     comments(doc.comments),
     ['imports', arr(doc.imports.map(importStmt))],
@@ -258,7 +243,6 @@ function docJson(doc: Doc): JSONRecord {
     ['links', arr(doc.links.map(linkStmt))],
     ['flows', arr(doc.flows.map(flowStmt))],
     layoutState(doc.layout),
-    ['styles', arr(doc.styles.map(styleStmt))],
   );
 }
 

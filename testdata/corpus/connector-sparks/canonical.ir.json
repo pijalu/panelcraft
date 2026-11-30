@@ -1,5 +1,5 @@
 {
-  "irVersion": 13,
+  "irVersion": 14,
   "formatVersion": "1.0",
   "objects": [
     {
@@ -82,9 +82,8 @@
         },
         {
           "type": "msg",
-          "from": "user",
-          "to": "shop",
           "label": "browse",
+          "linkRef": "L1",
           "pos": {
             "line": 23,
             "col": 3
@@ -92,9 +91,8 @@
         },
         {
           "type": "msg",
-          "from": "shop",
-          "to": "erp",
           "label": "sync",
+          "linkRef": "L2",
           "pos": {
             "line": 24,
             "col": 3

@@ -4,14 +4,14 @@
     {
       "code": "P201",
       "message": "\"n1\" is orphaned (no links, no flow references)",
-      "line": 70,
+      "line": 69,
       "col": 1,
       "severity": "warning"
     },
     {
       "code": "P201",
       "message": "\"n2\" is orphaned (no links, no flow references)",
-      "line": 73,
+      "line": 72,
       "col": 1,
       "severity": "warning"
     }

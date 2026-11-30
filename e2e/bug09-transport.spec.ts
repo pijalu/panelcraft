@@ -10,20 +10,18 @@ import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
 
-direction LR
-
 person ada "Ada"
 system shop "Shop"
 system bank "Bank"
 
-ada -> shop : "browses"
+ada -> shop : "browses" as L2
 shop -requests-> bank : "charge" as L1
 
 flow "Checkout" as main {
   intro "Kick off"
-  ada -> shop : "pay"
+  L2 : "pay"
   alt "method" {
-    "card"    { shop -> bank : "charge card" }
+    "card"    { L1 : "charge card" }
     "cash"    { info "cash is not in this story" }
   }
   process shop "Pack"
@@ -206,13 +204,11 @@ test.describe('presentation transport (item 9)', () => {
 // explicit layout so the framing is deterministic.
 const NEAR_DOC = `pcd 1.0
 
-direction LR
-
 person ada "Ada"
 system shop "Shop"
 system bank "Bank"
 
-ada -> shop : "browses"
+ada -> shop : "browses" as L2
 shop -requests-> bank : "charge" as L1
 
 layout saved
@@ -222,7 +218,7 @@ position bank (700, 140)
 
 flow "Checkout" as main {
   intro "Kick off"
-  ada -> shop : "pay"
+  L2 : "pay"
   conclusion "done"
 }
 `;
@@ -231,15 +227,13 @@ flow "Checkout" as main {
 // mid-flight without waiting for an auto-advance.
 const MSG_FIRST_DOC = `pcd 1.0
 
-direction LR
-
 person ada "Ada"
 system shop "Shop"
 
-ada -> shop : "browses"
+ada -> shop : "browses" as L2
 
 flow "Checkout" as main {
-  ada -> shop : "pay"
+  L2 : "pay"
   conclusion "done"
 }
 `;

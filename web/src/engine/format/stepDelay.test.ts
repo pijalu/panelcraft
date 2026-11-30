@@ -9,7 +9,7 @@ import { serializeDoc } from '../model/serialize';
 import { buildPlan } from '../flows/plan';
 
 const SRC =
-  'pcd 1.0\n\nperson a "A"\nperson b "B"\n\na -> b as L\n\nflow "F" as f {\n  intro "start" delay 400\n  a -> b : "hi" as L delay 1200\n  process a "work" delay 250\n  info "note"\n}\n';
+  'pcd 1.0\n\nperson a "A"\nperson b "B"\n\na -> b as L\n\nflow "F" as f {\n  intro "start" delay 400\n  L : "hi" delay 1200\n  process a "work" delay 250\n  info "note"\n}\n';
 
 const docOf = (text: string) => {
   const { doc, diagnostics } = parsePDL(text);

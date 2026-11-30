@@ -51,7 +51,7 @@ describe('parser — happy paths', () => {
     expect(doc!.objects[1]).toMatchObject({ properties: [{ key: 'owner', value: 'team-commerce' }] });
     expect(doc!.objects[6]).toMatchObject({ contains: ['api', 'db'] });
     expect(doc!.links.map((l) => [l.from, l.to, l.type ?? null, l.id ?? null])).toEqual([
-      ['user', 'shop', null, null],
+      ['user', 'shop', null, 'L2'],
       ['shop', 'api', 'requests', 'L1'],
       ['api', 'db', 'writes', null],
       ['api', 'events', 'publishes', 'L3'],
@@ -69,11 +69,7 @@ describe('parser — happy paths', () => {
       { id: 'user', x: 80, y: 120 },
       { id: 'api', x: 420, y: 90 },
     ]);
-    expect(doc!.styles[0]).toEqual({
-      target: 'api',
-      style: { fill: '#2d6cdf' },
-      pos: { line: 47, col: 1 },
-    });
+    expect(doc!.objects.find((o) => o.id === 'api')?.style).toEqual({ fill: '#2d6cdf' });
   });
 
   it('normalizes reversed arrows (a <- b ⇒ b -> a) and keeps bidir', () => {
@@ -107,14 +103,14 @@ describe('parser — happy paths', () => {
   it('parses top-level layout (hide/pin/saved layout) and waypoints/link styles', () => {
     const { doc } = parsePDL(
       'pcd 1.0\nhide tag external\nhide dagre\npin db\nlayout saved\n' +
-      'a -> b as L9 {\n label "x"\n style { dashed stroke #333 }\n waypoint (120, 300)\n}\n',
+      'a -> b as L9 : "x" {\n style { line dashed stroke #333 }\n waypoint (120, 300)\n}\n',
     );
     expect(doc!.layout?.hiddenTags).toEqual(['external']);
     expect(doc!.layout?.hidden).toEqual(['dagre']);
     expect(doc!.layout?.pins).toEqual(['db']);
     expect(doc!.layout?.directive).toEqual({ mode: 'saved' });
     const l = doc!.links[0]!;
-    expect(l.style).toEqual({ dashed: true, stroke: '#333' });
+    expect(l.style).toEqual({ line: 'dashed', stroke: '#333' });
     expect(l.waypoints).toEqual([[120, 300]]);
   });
 
@@ -155,7 +151,7 @@ describe('parser — syntax error table (file aborts)', () => {
     ['bad arrow', 'pcd 1.0\na - b', 'E108', 2],
     ['link missing target', 'pcd 1.0\na ->', 'E100', 2],
     ['duplicate object attr', 'pcd 1.0\nsystem a "A" {\n technology "x"\n technology "y"\n}', 'E110', 4],
-    ['bad color value', 'pcd 1.0\nstyle a { fill nothex }', 'E111', 2],
+    ['bad color value', 'pcd 1.0\nsystem a "A" { style { fill nothex } }', 'E111', 2],
     ['invalid branch label', 'pcd 1.0\nflow "f" as f {\n alt "x" {\n  bare { info "y" }\n }\n}', 'E100', 4],
     ['goto without target', 'pcd 1.0\nflow "f" as f {\n goto\n}\n', 'E113', 4],
     ['goto string without #', 'pcd 1.0\nflow "f" as f {\n goto "refunds.pcd"\n}\n', 'E113', 3],
@@ -171,8 +167,8 @@ describe('parser — syntax error table (file aborts)', () => {
   }
 
   it('duplicate meta keeps first + warning', () => {
-    const { doc, diagnostics } = parsePDL('pcd 1.0\ndirection LR\ndirection TB');
-    expect(doc!.direction).toBe('LR');
+    const { doc, diagnostics } = parsePDL('pcd 1.0\nlevel container\nlevel context');
+    expect(doc!.level).toBe('container');
     expect(diagnostics[0]).toMatchObject({ code: 'W100', severity: 'warning' });
   });
 });

@@ -13,11 +13,11 @@ const DOC = `pcd 1.0
 person ada "Ada"
 system shop "Shop"
 
-ada -> shop : "browses"
+ada -> shop : "browses" as L1
 
 flow "Checkout" as checkout {
   intro "Kick off"
-  ada -> shop : "pay"
+  L1 : "pay"
   conclusion "done"
 }
 `;
@@ -27,11 +27,11 @@ const NO_ID_DOC = `pcd 1.0
 person ada "Ada"
 system shop "Shop"
 
-ada -> shop : "browses"
+ada -> shop : "browses" as L1
 
 flow "Local" {
   intro "Kick off"
-  ada -> shop : "pay"
+  L1 : "pay"
 }
 `;
 

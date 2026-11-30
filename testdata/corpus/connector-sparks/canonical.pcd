@@ -20,6 +20,6 @@ user -> erp as L3 {
 
 flow "Burst" {
   process shop
-  user -> shop : "browse"
-  shop -> erp : "sync"
+  L1 : "browse"
+  L2 : "sync"
 }
