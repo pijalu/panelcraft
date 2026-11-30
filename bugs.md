@@ -47,34 +47,6 @@ Fix plan and test approach:
 
 # To fix
 
-### Blinking text cursor in presentation view
-
-Observed:
-
-- A text cursor blinks in the presentation view even though that view is for
-  presenting the diagram rather than editing text.
-
-Expected:
-
-- No blinking text caret is visible anywhere in the read-only presentation view.
-  Normal text-entry caret behavior returns after leaving presentation mode.
-
-Fix plan and test approach:
-
-1. Enter presentation view from a freshly loaded diagram, record the blinking
-   caret in a capture or filmstrip, and inspect the focused element and computed
-   caret styles to identify its source.
-2. Add a Playwright regression test that enters presentation mode and verifies
-   that no editable element retains a visible caret, including after canvas
-   clicks and presentation navigation.
-3. Make the smallest change that suppresses or removes the editing caret only in
-   presentation mode without disabling presentation controls, keyboard
-   navigation, or editing after exit.
-4. Run the focused presentation Playwright spec against a fresh `npm run build`.
-   Capture light and dark presentation frames, verify keyboard controls and
-   editing after exit, review the captures against `docs/STYLE-GUIDE.md`, then
-   run `npm run check` and record the actual results.
-
 ### Flow steps duplicate connector definitions
 
 Observed:
