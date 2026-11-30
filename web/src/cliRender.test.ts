@@ -52,20 +52,25 @@ describe('CLI browser renderer (SPEC S6/FR-X)', () => {
     const computed = window.getComputedStyle;
     vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
       if (element !== document.documentElement) return computed(element, pseudo);
+      const dark = document.documentElement.dataset.theme === 'dark';
+      const values: Record<string, string> = {
+        '--pc-bg': dark ? '#14161a' : '#ffffff',
+        '--pc-panel-bg': dark ? '#1e2126' : '#ffffff',
+      };
       return {
-        getPropertyValue: (name: string) => name === '--pc-bg'
-          ? (document.documentElement.dataset.theme === 'dark' ? '#14161a' : '#ffffff')
-          : '',
+        getPropertyValue: (name: string) => values[name] ?? '',
       } as CSSStyleDeclaration;
     });
     document.documentElement.dataset.theme = 'dark';
     const light = renderDiagram(SOURCE, { width: 800, theme: 'light' });
     expect(light.svg).toContain('--pc-bg:#ffffff');
     expect(light.svg).not.toContain('--pc-bg:#14161a');
+    expect(light.svg).toContain('--pc-panel-bg:#ffffff');
 
     document.documentElement.dataset.theme = 'light';
     const dark = renderDiagram(SOURCE, { width: 800, theme: 'dark' });
     expect(dark.svg).toContain('--pc-bg:#14161a');
+    expect(dark.svg).toContain('--pc-panel-bg:#1e2126');
     expect(document.querySelector('[data-cli-render-root] svg')?.getAttribute('style'))
       .toContain('--pc-bg:#14161a');
     expect(document.documentElement.dataset.theme).toBe('light');

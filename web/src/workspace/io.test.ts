@@ -195,6 +195,43 @@ describe('svg sanitize + export (FR-W4, N6)', () => {
     expect(out).toContain('pc-obj');
   });
 
+  it('makes live canvas SVG standalone with styles, theme tokens and an intrinsic viewport', () => {
+    const style = document.createElement('style');
+    style.dataset.exportTest = 'true';
+    style.textContent = '.pc-shape { fill: var(--pc-surface); stroke: var(--pc-border); }';
+    document.head.appendChild(style);
+    document.documentElement.style.setProperty('--pc-surface', '#1e2126');
+    document.documentElement.style.setProperty('--pc-border', '#374151');
+    document.documentElement.style.setProperty('--pc-panel-bg', '#1e2126');
+    try {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('width', '100%');
+      svg.setAttribute('height', '100%');
+      Object.defineProperty(svg, 'width', { value: { baseVal: { value: 320 } } });
+      Object.defineProperty(svg, 'height', { value: { baseVal: { value: 160 } } });
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('class', 'pc-shape');
+      svg.appendChild(rect);
+
+      const out = exportSvg(svg as unknown as SVGSVGElement);
+      const exported = new DOMParser().parseFromString(out, 'image/svg+xml').documentElement as unknown as SVGSVGElement;
+      expect(exported.getAttribute('width')).toBe('320');
+      expect(exported.getAttribute('height')).toBe('160');
+      expect(exported.getAttribute('viewBox')).toBe('0 0 320 160');
+      expect(exported.querySelector('style')?.textContent).toContain('.pc-shape');
+      expect(exported.style.getPropertyValue('--pc-panel-bg')).toBe('#1e2126');
+      expect(exported.style.fontFamily).toContain('system-ui');
+      expect(svg.getAttribute('width')).toBe('100%');
+      expect(svg.getAttribute('viewBox')).toBeNull();
+      expect(svg.getAttribute('style')).toBeNull();
+    } finally {
+      style.remove();
+      for (const name of ['--pc-surface', '--pc-border', '--pc-panel-bg']) {
+        document.documentElement.style.removeProperty(name);
+      }
+    }
+  });
+
   it('exportSvg serializes a clean svg unchanged', () => {
     const doc = typeof document !== 'undefined';
     expect(doc).toBe(true); // jsdom present

@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/xml"
+	"image/png"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -82,12 +83,13 @@ func TestRenderChromeSVGAndPNG(t *testing.T) {
 		if !bytes.Contains(raw, []byte(`data-id="ada"`)) || !bytes.Contains(raw, []byte("calls")) {
 			t.Fatalf("SVG does not contain the diagram: %s", raw)
 		}
+		assertStandaloneDarkSVG(t, raw)
 	})
 
 	t.Run("png", func(t *testing.T) {
 		out := filepath.Join(dir, "diagram.png")
 		var stdout, stderr strings.Builder
-		args := []string{"--out", out, "--width", "640", "--chrome", chrome, input}
+		args := []string{"--out", out, "--width", "640", "--theme", "dark", "--chrome", chrome, input}
 		if got := runRender(args, &stdout, &stderr); got != 0 {
 			t.Fatalf("render png exit %d: %s", got, stderr.String())
 		}
@@ -102,8 +104,41 @@ func TestRenderChromeSVGAndPNG(t *testing.T) {
 		if got := int(raw[16])<<24 | int(raw[17])<<16 | int(raw[18])<<8 | int(raw[19]); got != 640 {
 			t.Fatalf("PNG width %d, want 640", got)
 		}
+		assertDarkPNG(t, raw)
 	})
 
+}
+
+func assertStandaloneDarkSVG(t *testing.T, raw []byte) {
+	t.Helper()
+	for _, want := range []string{"--pc-panel-bg:#1e2126", "font-family:system-ui"} {
+		if !bytes.Contains(raw, []byte(want)) {
+			t.Errorf("standalone dark SVG is missing %q", want)
+		}
+	}
+}
+
+func assertDarkPNG(t *testing.T, raw []byte) {
+	t.Helper()
+	decoded, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("decode rendered PNG: %v", err)
+	}
+	lightLabelPixels := 0
+	bounds := decoded.Bounds()
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			r, g, b, a := decoded.At(x, y).RGBA()
+			// This diagram has no near-white paint in dark mode. Its light
+			// connector-label rectangle decodes as RGB 236, not pure white.
+			if a == 0xffff && r>>8 >= 234 && g>>8 >= 234 && b>>8 >= 234 {
+				lightLabelPixels++
+			}
+		}
+	}
+	if lightLabelPixels != 0 {
+		t.Errorf("dark PNG contains %d near-white pixels from unreadable connector-label backgrounds", lightLabelPixels)
+	}
 }
 
 func TestRenderChromeMermaidC4(t *testing.T) {

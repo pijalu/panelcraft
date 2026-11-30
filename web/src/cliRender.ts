@@ -7,7 +7,7 @@ import { fitRect, unionRects } from './engine/render/viewport';
 import { CanvasController, DEFAULT_SHAPE } from './ui/CanvasController';
 import { docToState } from './workspace/workspace';
 import { iconAssetsOf } from './engine/render/iconAssets';
-import { exportSvg } from './workspace/io';
+import { exportSvg, svgExportStyle } from './workspace/io';
 import { effectiveLayout, fadeSets } from './ui/layoutDoc';
 
 export interface CliRenderOptions {
@@ -22,12 +22,6 @@ export interface CliRenderResult {
   height: number;
 }
 
-const THEME_VARS = [
-  '--pc-bg', '--pc-surface', '--pc-fg', '--pc-muted', '--pc-accent', '--pc-info',
-  '--pc-warn', '--pc-border', '--pc-canvas', '--pc-match', '--pc-text-xs', '--pc-text-sm',
-  '--pc-text-md', '--pc-radius-sm', '--pc-radius-md',
-] as const;
-
 function parseSource(source: string) {
   const result = parsePDL(source);
   const failure = result.diagnostics.find((d) => d.severity === 'error');
@@ -38,29 +32,15 @@ function parseSource(source: string) {
   return result.doc;
 }
 
-/** CSS is bundled locally; embed it so the serialized SVG is standalone. */
-function embeddedStyles(): string {
-  return Array.from(document.styleSheets)
-    .flatMap((sheet) => Array.from(sheet.cssRules).map((rule) => rule.cssText))
-    .join('\n');
-}
-
 function standaloneSvg(svg: SVGSVGElement, width: number, height: number): string {
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   clone.setAttribute('width', String(width));
   clone.setAttribute('height', String(height));
   clone.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  const computed = getComputedStyle(document.documentElement);
-  const vars = THEME_VARS.map((name) => `${name}:${computed.getPropertyValue(name).trim()};`).join('');
-  const inlineStyle = `${vars}width:${width}px;height:${height}px;background:var(--pc-canvas);`;
-  clone.setAttribute('style', inlineStyle);
   // Chrome captures PNG after renderDiagram restores the application root.
   // Freeze the same explicit CLI palette on the live SVG for that screenshot.
-  svg.setAttribute('style', inlineStyle);
-  const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-  style.textContent = embeddedStyles();
-  clone.insertBefore(style, clone.firstChild);
+  svg.setAttribute('style', svgExportStyle(width, height));
   return exportSvg(clone);
 }
 

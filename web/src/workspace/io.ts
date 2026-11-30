@@ -95,10 +95,53 @@ export function exportMmd(root: FsNode, path: string): MermaidExport {
 
 /* ---- SVG/PNG export ---- */
 
-/** Serialize the live canvas SVG and strip unsafe content (SPEC N6). */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const EXPORT_VARS = [
+  '--pc-bg', '--pc-surface', '--pc-fg', '--pc-muted', '--pc-accent', '--pc-info',
+  '--pc-warn', '--pc-border', '--pc-canvas', '--pc-match', '--pc-panel-bg',
+  '--pc-activity-bg', '--pc-input-border', '--pc-text-xs', '--pc-text-sm', '--pc-text-md',
+  '--pc-radius-sm', '--pc-radius-md', '--pc-dur-med', '--pc-ease',
+  '--pc-spark-core', '--pc-spark-glow', '--pc-spark-trail',
+] as const;
+
+/** Canvas drawing rules only; editor chrome and its root tokens stay out. */
+function embeddedStyles(): string {
+  return Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .map((rule) => rule.cssText)
+    .filter((css) => css.includes('.pc-') && !css.includes('pc-grid'))
+    .join('\n');
+}
+
+/** Freeze the computed palette and local font on the exported SVG root. */
+export function svgExportStyle(width: number, height: number): string {
+  const computed = getComputedStyle(document.documentElement);
+  const vars = EXPORT_VARS.map((name) => {
+    const value = computed.getPropertyValue(name).trim();
+    return value ? `${name}:${value};` : '';
+  }).join('');
+  return `${vars}font-family:system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;` +
+    `width:${width}px;height:${height}px;background:var(--pc-canvas);`;
+}
+
+function exportSize(svg: SVGSVGElement): { width: number; height: number } {
+  const width = svg.width?.baseVal.value || Number.parseFloat(svg.getAttribute('width') ?? '') || 800;
+  const height = svg.height?.baseVal.value || Number.parseFloat(svg.getAttribute('height') ?? '') || 600;
+  return { width, height };
+}
+
+/** Clone the live canvas into a styled, intrinsically sized standalone SVG. */
 export function exportSvg(svg: SVGSVGElement): string {
-  const text = new XMLSerializer().serializeToString(svg);
-  return sanitizeSvg(text);
+  const { width, height } = exportSize(svg);
+  const source = svg.cloneNode(true) as SVGSVGElement;
+  source.setAttribute('width', String(width));
+  source.setAttribute('height', String(height));
+  source.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  source.setAttribute('style', svgExportStyle(width, height));
+  const style = document.createElementNS(SVG_NS, 'style');
+  style.textContent = embeddedStyles();
+  source.insertBefore(style, source.firstChild);
+  return sanitizeSvg(new XMLSerializer().serializeToString(source));
 }
 
 const UNSAFE_TAG = /<\s*(script|foreignObject|iframe)\b[\s\S]*?<\/\s*\1\s*>/gi;
