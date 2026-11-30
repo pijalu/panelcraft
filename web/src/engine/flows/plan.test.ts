@@ -15,19 +15,19 @@ container c "API"
 
 a -> b : "uses" as ab
 b -> c as bc
-a -> c
+a -> c as ac
 
 flow "Buy" as buy {
   intro "Customer buys a cart"
-  a -> b : "order"
+  ab : "order"
   process c "compiles order"
-  a -> c : "rush" flip
+  ac : "rush" flip
   alt "express?" {
-    "yes" { a -> c : "express" }
-    "no" { b -> c flip }
+    "yes" { ac : "express" }
+    "no" { bc flip }
   }
   par "fan out" {
-    { a -> b : "notify" flip }
+    { ab : "notify" flip }
     { process b }
   }
   info "be kind"
@@ -82,7 +82,7 @@ describe('playback plan builder (M5-WP1)', () => {
     expect(b.title).toBe('order');
     expect(b.actors).toEqual(['a', 'b']);
     expect(b.links).toEqual([{ linkId: 'ab', from: 'a', to: 'b', flipped: false }]);
-    expect(b.dim).toEqual(['c', 'bc', 'a-c-2']); // universe order: objects then links
+    expect(b.dim).toEqual(['c', 'bc', 'ac']); // universe order: objects then links
     expect(b.delayMs).toBe(MOTION.stepDelayMs);
   });
 
@@ -92,7 +92,7 @@ person a "Ada" { description "Customer actor" }
 system b "Web"
 a -> b : "uses" as ab
 flow "Inherited" as inherited {
-  a -> b
+  ab
   process a
 }
 `);
@@ -103,7 +103,7 @@ flow "Inherited" as inherited {
 
   it('flip reverses the travel direction but keeps the link', () => {
     const b = beat(buildPlan({ doc, flow }).beats, 3);
-    expect(b.links).toEqual([{ linkId: 'a-c-2', from: 'c', to: 'a', flipped: true }]);
+    expect(b.links).toEqual([{ linkId: 'ac', from: 'c', to: 'a', flipped: true }]);
     expect(b.actors).toEqual(['a', 'c']);
   });
 
@@ -111,7 +111,7 @@ flow "Inherited" as inherited {
     const b = beat(buildPlan({ doc, flow }).beats, 2);
     expect(b.title).toBe('compiles order');
     expect(b.actors).toEqual(['c']);
-    expect(b.dim).toEqual(['a', 'b', 'ab', 'bc', 'a-c-2']);
+    expect(b.dim).toEqual(['a', 'b', 'ab', 'bc', 'ac']);
   });
 
   it('dim covers every object and link id not participating in the beat', () => {
@@ -134,7 +134,7 @@ flow "Inherited" as inherited {
     const chosen = beat(plan.beats, 5);
     expect(chosen.kind).toBe('msg');
     expect(chosen.title).toBe('express');
-    expect(chosen.links[0]?.linkId).toBe('a-c-2');
+    expect(chosen.links[0]?.linkId).toBe('ac');
     expect(chosen.links[0]?.flipped).toBe(false);
   });
 
@@ -159,7 +159,7 @@ flow "Inherited" as inherited {
     expect(b.lanes?.length).toBe(2);
     // union of lane participants is on stage; dim is the complement
     expect(b.actors).toEqual(['a', 'b']);
-    expect(b.dim).toEqual(['c', 'bc', 'a-c-2']);
+    expect(b.dim).toEqual(['c', 'bc', 'ac']);
     // lanes are lists of concurrent sub-beats; no own dim (parent dims once)
     expect(b.lanes?.map((lane) => kinds(lane))).toEqual([['msg'], ['process']]);
     expect(b.lanes?.every((lane) => lane.every((l) => l.index === 7))).toBe(true);
@@ -217,13 +217,13 @@ flow "main" as main {
 person u "U"
 flow "f" as f {
   intro "x"
-  ghost -> lost : "?"
+  missing : "?"
 }
 `);
     const b = beat(buildPlan({ doc: d, flow: firstFlow(d) }).beats, 1);
     expect(b.kind).toBe('msg');
     expect(b.links).toEqual([]);
-    expect(b.actors).toEqual(['ghost', 'lost']);
+    expect(b.actors).toEqual([]);
     expect(b.title).toBe('?');
   });
 
@@ -249,7 +249,7 @@ flow "f" as f {
 });
 
 describe('msg ref resolution', () => {
-  it('as RefId disambiguates parallel links; no as → first pair match', () => {
+  it('explicit references disambiguate parallel links without pair matching', () => {
     const d = parse(`pcd 1.0
 person u "U"
 system s "S"
@@ -257,8 +257,8 @@ u -> s as p1
 u -> s as p2
 flow "f" as f {
   intro "x"
-  u -> s : "explicit" as p2
-  u -> s : "implicit"
+  p2 : "explicit"
+  p1 : "other"
 }
 `);
     const beats = buildPlan({ doc: d, flow: firstFlow(d) }).beats;
@@ -266,25 +266,25 @@ flow "f" as f {
     expect(beat(beats, 2).links[0]?.linkId).toBe('p1');
   });
 
-  it('pair matching is direction-insensitive', () => {
+  it('flip reverses a referenced connector without changing its identity', () => {
     const d = parse(`pcd 1.0
 person u "U"
 system s "S"
 u -> s as one
 flow "f" as f {
   intro "x"
-  s -> u : "back"
+  one : "back" flip
 }
 `);
     const beats = buildPlan({ doc: d, flow: firstFlow(d) }).beats;
-    expect(beat(beats, 1).links).toEqual([{ linkId: 'one', from: 's', to: 'u', flipped: false }]);
+    expect(beat(beats, 1).links).toEqual([{ linkId: 'one', from: 's', to: 'u', flipped: true }]);
   });
 });
 
 describe('canvasLinkId', () => {
-  it('uses the explicit id when present, else the from-to-index fallback', () => {
-    expect(canvasLinkId({ from: 'a', to: 'b', id: 'L9' }, 4)).toBe('L9');
-    expect(canvasLinkId({ from: 'a', to: 'b' }, 3)).toBe('a-b-3');
+  it('uses the explicit id when present, else the virtual positional id', () => {
+    expect(canvasLinkId({ id: 'L9' }, 4)).toBe('L9');
+    expect(canvasLinkId({}, 3)).toBe('#3');
   });
 });
 
@@ -297,18 +297,18 @@ system b "Web"
 container c "API"
 a -> b : "uses" as ab
 b -> c as bc
-a -> c
+a -> c as ac
 flow "Buy" as buy {
   intro "start"
-  a -> b : "order"
+  ab : "order"
   process c "compile"
   par "fan out" {
-    { a -> b : "notify" flip }
+    { ab : "notify" flip }
     { process b }
   }
   alt "express?" {
-    "yes" { a -> c : "rush" }
-    "no" { b -> c flip }
+    "yes" { ac : "rush" }
+    "no" { bc flip }
   }
   info "be kind"
   goto refunds
@@ -330,7 +330,7 @@ describe('presentation camera intents (UX08-WP13)', () => {
     const beats = camBeats();
     const intro = byKind(beats, 'intro');
     expect(intro.camera.mode).toBe('overview');
-    expect(intro.cameraIds).toEqual(['a', 'b', 'c', 'ab', 'bc', 'a-c-2']);
+    expect(intro.cameraIds).toEqual(['a', 'b', 'c', 'ab', 'bc', 'ac']);
     expect(byKind(beats, 'conclusion').camera.mode).toBe('overview');
   });
 
@@ -364,7 +364,7 @@ describe('presentation camera intents (UX08-WP13)', () => {
     const plan = buildPlan({ doc: camDoc, flow: camFlow, choices: { '5': 0 } });
     const branch = plan.beats.find((b) => b.kind === 'msg' && b.title === 'rush');
     expect(branch?.camera.mode).toBe('auto');
-    expect(branch?.cameraIds).toEqual(['a', 'c', 'a-c-2']);
+    expect(branch?.cameraIds).toEqual(['a', 'c', 'ac']);
   });
 });
 
@@ -375,7 +375,7 @@ person a "Ada"
 system b "Web"
 a -> b as ab
 flow "F" as f {
-  a -> b : "order" presentation {
+  ab : "order" presentation {
 ${body}
   }
 }
@@ -431,7 +431,7 @@ person a "Ada"
 system b "Web"
 a -> b as ab
 flow "F" as f {
-  a -> b : "order" delay 500 presentation {
+  ab : "order" delay 500 presentation {
     camera auto
     duration 100
   }

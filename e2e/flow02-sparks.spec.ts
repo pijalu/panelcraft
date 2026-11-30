@@ -24,8 +24,8 @@ position erp (540, 90)
 
 flow "Burst" as burst {
   intro "Start"
-  user -> shop : "browse"
-  shop -> erp : "sync"
+  L1 : "browse"
+  L2 : "sync"
   conclusion "Done"
 }
 `;

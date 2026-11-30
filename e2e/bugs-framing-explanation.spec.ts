@@ -21,7 +21,7 @@ flow "Checkout" as main {
     text ""
     text "The story runs **left to right**."
   }
-  ada -> shop : "order"
+  L1 : "order"
   conclusion {
     text "## That is all"
     text ""

@@ -18,7 +18,7 @@ a -> b as ab
 
 flow "Main" as main {
   intro "start"
-  a -> b : "order"
+  ab : "order"
 }
 `;
 

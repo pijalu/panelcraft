@@ -38,9 +38,9 @@ describe('effectiveLayout', () => {
     expect(ev.positions.get('api')).toEqual({ x: 10, y: 20 });
   });
 
-  it('implicit layout when no layout block exists (auto, doc direction, all visible)', () => {
-    const ev = effectiveLayout(docOf('pcd 1.0\ndirection TB\nsystem a "A"\n'));
-    expect(ev.layout).toEqual({ mode: 'auto', dir: 'TB' });
+  it('implicit layout when no layout block exists (auto LR, all visible)', () => {
+    const ev = effectiveLayout(docOf('pcd 1.0\nsystem a "A"\n'));
+    expect(ev.layout).toEqual({ mode: 'auto', dir: 'LR' });
     expect(ev.hiddenTags.size).toBe(0);
     expect(ev.positions.size).toBe(0);
   });

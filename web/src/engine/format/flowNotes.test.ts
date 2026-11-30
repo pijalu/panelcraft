@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Flow notes are source text in the IR: one atomic multiline block or the legacy
-// one-line description, plus the persisted presentation flag. These tests pin
-// the grammar, canonical print, IR JSON and diagnostics before the implementation.
+// Flow notes are one source string: quoted for one line and an atomic text
+// block for multiple lines, plus the persisted presentation flag.
 import { describe, expect, it } from 'vitest';
 import { parsePDL } from './parser';
 import { printDoc } from './printer';
@@ -43,16 +42,16 @@ describe('flow notes format', () => {
 }
 `;
     const d = doc(src);
-    expect(d.flows[0]!.description).toBeUndefined();
-    expect(d.flows[0]!.descriptionLines).toEqual(['# Order', '', '**Pay** now', '- card']);
+    expect(d.flows[0]!.description).toBe('# Order\n\n**Pay** now\n- card');
     expect(d.flows[0]!.presentation).toBe(true);
     const once = canonical(src);
     expect(once).toContain('  description {\n    text "# Order"\n    text ""\n    text "**Pay** now"\n    text "- card"\n  }\n');
     expect(once).toContain('  presentation\n');
-    expect(serializeDoc(d)).toContain('"descriptionLines": [\n        "# Order",\n        "",\n        "**Pay** now",\n        "- card"\n      ],\n      "presentation": true');
+    expect(serializeDoc(d)).toContain('"description": "# Order\\n\\n**Pay** now\\n- card"');
+    expect(serializeDoc(d)).not.toContain('descriptionLines');
   });
 
-  it('keeps the legacy one-line form unchanged and defaults the flag to absent', () => {
+  it('keeps the one-line form unchanged and defaults the flag to absent', () => {
     const src = `${HEAD}flow "Legacy" as legacy {
   description "One line of prose"
   intro "Start"
@@ -60,7 +59,7 @@ describe('flow notes format', () => {
 `;
     const d = doc(src);
     expect(d.flows[0]!.description).toBe('One line of prose');
-    expect(d.flows[0]!.descriptionLines).toBeUndefined();
+    expect(d.flows[0]).not.toHaveProperty('descriptionLines');
     expect(d.flows[0]!.presentation).toBeUndefined();
     expect(canonical(src)).toContain('  description "One line of prose"\n');
     expect(canonical(src)).not.toContain('presentation');
@@ -122,7 +121,7 @@ describe('flow notes format', () => {
 }
 `;
     const d = doc(src);
-    expect(d.flows[0]!.descriptionLines).toEqual(['# H', '', '[link](https://example.test) and "quoted"']);
+    expect(d.flows[0]!.description).toBe('# H\n\n[link](https://example.test) and "quoted"');
     expect(canonical(src)).toContain('text "[link](https://example.test) and \\"quoted\\""');
   });
 });

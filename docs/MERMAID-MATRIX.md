@@ -27,7 +27,6 @@ Every string below can appear in `dropped[]`; anything starting with
 - `title`
 - `theme`
 - `level`
-- `direction (auto-layout)`
 - `flows`
 - `flow descriptions`
 - `step descriptions`

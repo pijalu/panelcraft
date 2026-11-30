@@ -106,14 +106,10 @@ for (const theme of ['light', 'dark'] as const) {
     // Cards name the shapes: no id memorisation on the common path.
     await expect(page.getByTestId('step-summary-0')).toContainText('Webshop → ERP');
 
-    // Re-target from the panel: both endpoints and the connector are chosen from
-    // closed lists of what the diagram actually contains.
+    // Re-target by choosing another existing connector; the step never owns
+    // a second pair of endpoints.
     await page.getByTestId('step-0').click();
     await settle(page);
-    await page.getByTestId('insp-to').selectOption('erp');
-    await expect(page.getByTestId('step-summary-0')).toContainText('Webshop → ERP');
-    await page.getByTestId('insp-from').selectOption('user');
-    await page.getByTestId('insp-to').selectOption('shop');
     await page.getByTestId('insp-link').selectOption('L1');
     // The row names the shapes; the selects carry the ids behind those names.
     await expect(page.getByTestId('step-summary-0')).toContainText('Shopper → Webshop');

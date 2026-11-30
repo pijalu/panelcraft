@@ -9,17 +9,17 @@ const DOC = `pcd 1.0
 person user "Customer"
 system shop "Shop"
 system api "API"
-user -> shop
-api -> shop
+user -> shop as L1
+api -> shop as L2
 flow "Checkout" as main {
   intro "Start"
-  user -> shop : "submit"
+  L1 : "submit"
   alt "result" {
     "ok" { process api "capture" }
     "failed" { info "try again" }
   }
   par "receipts" {
-    { api -> shop : "event" }
+    { L2 : "event" }
     { process api "email" }
   }
   conclusion "Done"

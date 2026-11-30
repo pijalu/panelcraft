@@ -7,7 +7,7 @@ import { printDoc } from './printer';
 import { forAllSeeds, type Rng } from './fuzz';
 import {
   IR_VERSION, type Doc, type Flow, type FlowStep, type ImportStmt, type Link,
-  type Obj, type Pos, type StyleStmt,
+  type Obj, type Pos,
 } from '../model/types';
 import { serializeDoc } from '../model/serialize';
 import { CHECKOUT_SRC } from './format.testdata';
@@ -21,6 +21,11 @@ const NASTY = [
 
 const pos = (n: number): Pos => ({ line: n, col: 1 });
 
+const genStyle = (rng: Rng): Obj['style'] => rng.bool(0.4) ? {
+  fill: '#2d6cdf', line: rng.bool(0.5) ? 'dashed' : undefined,
+  raw: rng.bool(0.3) ? [{ raw: 'blur 2px', pos: pos(0) }] : undefined,
+} : undefined;
+
 const genObject = (rng: Rng, id: string): Obj => ({
   kind: rng.pick(KINDS),
   id,
@@ -33,15 +38,15 @@ const genObject = (rng: Rng, id: string): Obj => ({
   attach: rng.bool(0.2) ? 'api' : undefined,
   icon: rng.bool(0.2) ? 'cloud' : undefined,
   comments: rng.bool(0.3) ? ['note about ' + id] : undefined,
+  style: genStyle(rng),
   pos: pos(0),
 });
 
 const genAtomicStep = (rng: Rng, roll: number, p: Pos): FlowStep => {
   if (roll < 0.55) {
     return {
-      type: 'msg', from: rng.pick(ID_POOL), to: rng.pick(ID_POOL), pos: p,
+      type: 'msg', linkRef: 'L1', pos: p,
       label: rng.bool(0.6) ? rng.pick(NASTY) : undefined,
-      linkRef: rng.bool(0.4) ? 'L1' : undefined,
       flip: rng.bool(0.2) || undefined,
     };
   }
@@ -98,16 +103,6 @@ const genLayout = (rng: Rng, firstId: string): NonNullable<Doc['layout']> => ({
   pos: pos(0),
 });
 
-const genStyleStmt = (rng: Rng, firstId: string): StyleStmt => ({
-  target: firstId,
-  style: {
-    fill: '#2d6cdf',
-    dashed: rng.bool(0.5) || undefined,
-    raw: rng.bool(0.3) ? [{ raw: 'blur 2px', pos: { line: 0, col: 1 } }] : undefined,
-  },
-  pos: pos(0),
-});
-
 /** Half the time pick a value from `vals`, else undefined. */
 const optOf = <T>(rng: Rng, vals: readonly T[]): T | undefined =>
   rng.bool(0.5) ? rng.pick(vals) : undefined;
@@ -121,7 +116,6 @@ const genDoc = (rng: Rng): Doc => {
     formatVersion: '1.0',
     title: hasTitle ? rng.pick(NASTY) : undefined,
     level: optOf(rng, ['container']),
-    direction: optOf(rng, ['LR', 'TB', 'RL', 'BT'] as const),
     theme: optOf(rng, ['dark']),
     comments: hasTitle && rng.bool(0.4) ? ['doc note', 'second'] : undefined,
     icons: [],
@@ -130,7 +124,6 @@ const genDoc = (rng: Rng): Doc => {
     links: uniq.length > 1 ? [genLink(rng, uniq)] : [],
     flows: rng.bool(0.7) ? [genFlow(rng)] : [],
     layout: rng.bool(0.5) ? genLayout(rng, uniq[0]!) : undefined,
-    styles: rng.bool(0.4) ? [genStyleStmt(rng, uniq[0]!)] : [],
   };
 };
 
@@ -188,9 +181,9 @@ describe('printer (WP3)', () => {
   });
 
   it('prints sections in §2 canonical order with blank separators', () => {
-    const { doc } = parsePDL('pcd 1.0\nstyle a { fill #111 }\nperson b "B"\n');
+    const { doc } = parsePDL('pcd 1.0\nperson b "B"\n\nlayout auto TB\n');
     const out = printDoc(doc!);
-    expect(out.indexOf('person b')).toBeLessThan(out.indexOf('style a'));
+    expect(out.indexOf('person b')).toBeLessThan(out.indexOf('layout auto TB'));
   });
 
   it('omits the attribute block when an object has no attributes (F-05)', () => {

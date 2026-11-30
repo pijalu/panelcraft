@@ -5,7 +5,7 @@
 import type { Dir, Doc } from '../engine/model/types';
 
 export interface EffectiveLayout {
-  /** Explicit layout directive or the implicit auto-with-document-direction. */
+  /** Explicit layout directive or the implicit auto LR default. */
   layout: { mode: 'auto'; dir: Dir } | { mode: 'saved' };
   /** ids hidden element-level (`hide <id>`). */
   hiddenIds: Set<string>;
@@ -21,7 +21,7 @@ export interface EffectiveLayout {
 export function effectiveLayout(doc: Doc): EffectiveLayout {
   const l = doc.layout;
   const ev: EffectiveLayout = {
-    layout: l?.directive ?? { mode: 'auto', dir: doc.direction ?? 'LR' },
+    layout: l?.directive ?? { mode: 'auto', dir: 'LR' },
     hiddenIds: new Set(l?.hidden ?? []),
     hiddenTags: new Set(l?.hiddenTags ?? []),
     positions: new Map((l?.positions ?? []).map((p) => [p.id, { x: p.x, y: p.y }])),

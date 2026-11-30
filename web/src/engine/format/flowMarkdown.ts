@@ -68,9 +68,16 @@ function gotoText(step: Extract<FlowStep, { type: 'goto' }>): string {
 }
 
 function messageText(doc: Doc, step: Extract<FlowStep, { type: 'msg' }>): string {
-  const value = step.label ?? resolveMsg(doc, step)?.link.label;
+  const target = resolveMsg(doc, step);
+  if (target === null) {
+    const label = step.label === undefined ? '' : `: ${prose(step.label)}`;
+    return `\`${step.linkRef}\` (missing connector)${label}`;
+  }
+  const { link } = target;
+  const value = step.label ?? link.label;
   const label = value === undefined ? '' : `: ${prose(value)}`;
-  return `${ref(doc, step.from)} → ${ref(doc, step.to)}${label}${step.flip === true ? ', flipped' : ''}`;
+  const [from, to] = step.flip === true ? [link.to, link.from] : [link.from, link.to];
+  return `${ref(doc, from)} → ${ref(doc, to)}${label}${step.flip === true ? ', flipped' : ''}`;
 }
 
 /** Detail after the kind badge: `**Message** — Ada `a` → Shop `b`: order`. */
@@ -128,21 +135,17 @@ function children(doc: Doc, step: FlowStep, depth: number, inner: string, lines:
 }
 
 /**
- * The authored notes source. The multiline block wins when both forms exist
- * in a hand-built IR; the editor always keeps them mutually exclusive.
- */
-function notesSource(flow: Flow): string | undefined {
-  return flow.descriptionLines?.join('\n');
-}
-
-/**
- * Notes are parsed with the same AST as the presentation panel and printed
- * with headings shifted under the flow heading, never flattened to prose.
+ * Notes use the same safe AST as the presentation panel. One paragraph is the
+ * italic flow summary (including a soft-wrapped paragraph in a hand-built IR);
+ * headings, lists and multiple paragraphs retain their document structure.
  */
 function noteOutline(flow: Flow, headingOffset: number): string | undefined {
-  const source = notesSource(flow);
+  const source = flow.description;
   if (source === undefined || source.trim() === '') return undefined;
-  return serializeSafeMarkdown(parseSafeMarkdown(source), headingOffset).trimEnd() || undefined;
+  const blocks = parseSafeMarkdown(source);
+  const markdown = serializeSafeMarkdown(blocks, headingOffset).trimEnd();
+  if (markdown === '') return undefined;
+  return blocks.length === 1 && blocks[0]?.kind === 'paragraph' ? `_${markdown}_` : markdown;
 }
 
 function titleOf(doc: Doc, flow: Flow): string {
@@ -152,9 +155,6 @@ function titleOf(doc: Doc, flow: Flow): string {
 }
 
 function outline(doc: Doc, flow: Flow, lines: string[], headingOffset: number): void {
-  if (flow.description !== undefined && flow.description !== '') {
-    lines.push('', `_${prose(flow.description)}_`);
-  }
   const notes = noteOutline(flow, headingOffset);
   if (notes !== undefined) lines.push('', notes);
   if (flow.steps.length > 0) lines.push('', ...bodies(doc, flow));

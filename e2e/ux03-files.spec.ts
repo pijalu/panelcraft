@@ -10,10 +10,10 @@ import { seedCode } from './lib/seed';
 const FLOW_DOC = `pcd 1.0
 person ada "Ada"
 system web "Web"
-ada -> web
+ada -> web as aw
 flow "Checkout" as main {
   intro "Start"
-  ada -> web : "request"
+  aw : "request"
   conclusion "Done"
 }
 `;

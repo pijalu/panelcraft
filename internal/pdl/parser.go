@@ -232,7 +232,7 @@ func (p *parser) statement(doc *ir.Doc) {
 		} else {
 			_ = p.str() // first title wins (D-M1: `??=` keeps the first)
 		}
-	case "level", "direction", "theme":
+	case "level", "theme":
 		p.next()
 		p.takeDocComments(doc)
 		p.parseMeta(doc, t.Text)
@@ -246,8 +246,10 @@ func (p *parser) statement(doc *ir.Doc) {
 		p.fail(t, ErrLegacyView, "named view blocks are no longer supported; move layout/position/pin/hide lines to the top level")
 	case "layout", "position", "pin", "hide":
 		p.parseLayoutStmt(t.Text, doc)
+	case "direction":
+		p.fail(t, ErrUnexpected, "direction is no longer supported; use layout auto <dir>")
 	case "style":
-		doc.Styles = append(doc.Styles, p.parseStyleStmt())
+		p.fail(t, ErrUnexpected, "style is no longer supported; use an inline object/link style block")
 	default:
 		if kinds[t.Text] {
 			doc.Objects = append(doc.Objects, p.parseObject())
@@ -263,10 +265,7 @@ func (p *parser) str() string {
 
 func (p *parser) parseMeta(doc *ir.Doc, key string) {
 	allowed := metaLevels
-	switch key {
-	case "direction":
-		allowed = dirs
-	case "theme":
+	if key == "theme" {
 		allowed = themes
 	}
 	p.metaEnum(doc, key, p.next(), allowed)
@@ -282,11 +281,6 @@ func (p *parser) metaEnum(doc *ir.Doc, key string, t Token, allowed map[string]b
 		dup = doc.Level != ""
 		if !dup {
 			doc.Level = t.Text
-		}
-	case "direction":
-		dup = doc.Direction != ""
-		if !dup {
-			doc.Direction = t.Text
 		}
 	case "theme":
 		dup = doc.Theme != ""
@@ -681,8 +675,7 @@ func (p *parser) styleLine(sb *ir.StyleBlock, seen map[string]bool, t Token) boo
 			sb.Shape = v
 		}
 	case "dashed":
-		p.once(seen, t, "dashed")
-		sb.Dashed = true
+		p.fail(t, ErrUnexpected, "bare dashed is no longer supported; use line dashed")
 	default:
 		return false
 	}
@@ -691,16 +684,8 @@ func (p *parser) styleLine(sb *ir.StyleBlock, seen map[string]bool, t Token) boo
 
 func isEmptyStyle(sb *ir.StyleBlock) bool {
 	return sb.Fill == "" && sb.Stroke == "" && sb.Text == "" && sb.Icon == "" &&
-		sb.Shape == "" && !sb.Dashed && sb.Head == "" && sb.Tail == "" &&
+		sb.Shape == "" && sb.Head == "" && sb.Tail == "" &&
 		sb.Line == "" && sb.Route == "" && sb.Width == nil && sb.Sparks == nil && sb.Speed == nil && len(sb.Raw) == 0
-}
-
-func (p *parser) parseStyleStmt() ir.StyleStmt {
-	t0 := p.next()
-	comments := p.takeComments()
-	target := p.ident()
-	style := p.parseStyleBlock(t0, "style")
-	return ir.StyleStmt{Target: target, Style: style, Comments: comments, Pos: tokPos(t0)}
 }
 
 // ---- links ------------------------------------------------------------------
@@ -790,8 +775,7 @@ func (p *parser) linkBlock(l *ir.Link, t0 Token) {
 		t := p.expect(TokIdent, "")
 		switch t.Text {
 		case "label":
-			v := p.expect(TokString, "").Value
-			l.Label = &v
+			p.fail(t, ErrUnexpected, `link-block label is no longer supported; use the header : "label"`)
 		case "tag":
 			l.Tags = append(l.Tags, p.identList()...)
 		case "style":
@@ -853,7 +837,8 @@ func (p *parser) flowHeader(f *ir.Flow) {
 			p.once(seen, t, "description")
 			p.next()
 			if p.peek().Type == TokPunct && p.peek().Text == "{" {
-				f.DescriptionLines = p.descriptionBlock(t)
+				v := strings.Join(p.descriptionBlock(t), "\n")
+				f.Description = &v
 			} else {
 				v := p.quoted(p.next(), "description")
 				f.Description = &v
@@ -1230,9 +1215,6 @@ func (p *parser) parseMsgModifiers(t0 Token, s *ir.Step) {
 			p.next()
 			v := p.expect(TokString, "").Value
 			s.Label = &v
-		case t.Type == TokIdent && t.Text == "as":
-			p.next()
-			s.LinkRef = p.ident()
 		case t.Type == TokIdent && t.Text == "flip":
 			p.next()
 			s.Flip = true
@@ -1250,14 +1232,10 @@ func (p *parser) parseMsgModifiers(t0 Token, s *ir.Step) {
 func (p *parser) parseMsgStep() ir.Step {
 	t0 := p.next()
 	comments := p.takeComments()
-	from := p.refIDFrom(t0)
-	arrow := p.expect(TokArrow, "")
-	to := p.refID()
-	info := arrow.Arrow
-	if info != nil && info.Tail && !info.Head {
-		from, to = to, from
+	s := ir.Step{Type: "msg", LinkRef: p.identTok(t0), Comments: comments, Pos: tokPos(t0)}
+	if p.peek().Type == TokArrow {
+		p.fail(p.peek(), ErrUnexpected, "arrow-form message steps are no longer supported; reference a named link")
 	}
-	s := ir.Step{Type: "msg", From: from, To: to, Comments: comments, Pos: tokPos(t0)}
 	p.parseMsgModifiers(t0, &s)
 	return s
 }

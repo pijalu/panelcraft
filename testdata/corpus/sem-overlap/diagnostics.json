@@ -7,13 +7,6 @@
       "line": 8,
       "col": 1,
       "severity": "info"
-    },
-    {
-      "code": "P203",
-      "message": "style targets non-existent id \"ghost\"",
-      "line": 11,
-      "col": 1,
-      "severity": "warning"
     }
   ]
 }

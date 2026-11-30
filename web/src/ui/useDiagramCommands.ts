@@ -39,7 +39,7 @@ export function useDiagramCommands(
     const { doc } = parsePDL(manager.text(path));
     if (doc === null) return;
     const ev = effectiveLayout(doc);
-    const dir = ev.layout.mode === 'auto' ? ev.layout.dir : (doc.direction ?? 'LR');
+    const dir = ev.layout.mode === 'auto' ? ev.layout.dir : 'LR';
     ctrl.applyLayoutCommand(autoLayoutPositions(doc, dir), 'reset diagram layout');
   }, [canvas.ctrlRef, manager]);
 

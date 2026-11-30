@@ -27,16 +27,19 @@ describe('sequenceDiagram import (F-21)', () => {
     expect(doc.flows).toHaveLength(1);
     const steps = doc.flows[0]!.steps;
     expect(steps.map((s) => s.type)).toEqual(['msg', 'msg']);
-    expect(steps[0]).toMatchObject({ from: 'A', to: 'B', label: 'Hello' });
-    expect(steps[1]).toMatchObject({ from: 'B', to: 'A', label: 'Hi' });
+    expect(steps[0]).toMatchObject({ linkRef: 'L1' });
+    expect(steps[1]).toMatchObject({ linkRef: 'L2' });
+    expect(doc.links.map((link) => [link.id, link.from, link.to, link.label])).toEqual([
+      ['L1', 'A', 'B', 'Hello'], ['L2', 'B', 'A', 'Hi'],
+    ]);
   });
 
   it('keeps the response arrow dashed on the link', () => {
     const { doc } = fromMermaid(SRC);
     const reply = doc.links.find((l) => l.label === 'Hi');
-    expect(reply?.style?.dashed).toBe(true);
+    expect(reply?.style?.line).toBe('dashed');
     const question = doc.links.find((l) => l.label === 'Hello');
-    expect(question?.style?.dashed).toBeUndefined();
+    expect(question?.style?.line).toBeUndefined();
   });
 
   it('warns about blocks it cannot represent', () => {

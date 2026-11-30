@@ -53,9 +53,10 @@ describe('flowMarkdown', () => {
     const doc = parsePDL(`pcd 1.0
 system a "A_system"
 system b "B *system*"
+a -> b as ab
 flow "Under_score [draft]" as f {
   info "uses *stars* and _dots_"
-  a -> b : "see <x> | ~y~"
+  ab : "see <x> | ~y~"
 }`).doc!;
     const out = flowMarkdown(doc, doc.flows[0]!);
     expect(out).toContain('# Under\\_score \\[draft\\]');
@@ -64,9 +65,9 @@ flow "Under_score [draft]" as f {
   });
 
   it('keeps unresolved references visible instead of dropping the step', () => {
-    const doc = parsePDL('pcd 1.0\nflow "Gaps" as g {\n  ghost -> a : "nowhere"\n}').doc!;
+    const doc = parsePDL('pcd 1.0\nflow "Gaps" as g {\n  ghost : "nowhere"\n}').doc!;
     const out = flowMarkdown(doc, doc.flows[0]!);
-    expect(out).toContain('`ghost` (not in this diagram) → `a` (not in this diagram): nowhere');
+    expect(out).toContain('`ghost` (missing connector): nowhere');
     expect(out).toMatch(/^1\. \*\*Message\*\*/m);
   });
 

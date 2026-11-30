@@ -83,6 +83,7 @@ import {
 } from '../engine/render/overlay';
 import { ValueChange, UndoStack, type CoalescableCommand } from '../workspace/undo';
 import type { Doc, Kind } from '../engine/model/types';
+import type { LinkRename } from '../engine/model/linkOps';
 import { s, type StringKey } from './strings';
 
 export interface DiagramObject {
@@ -220,6 +221,8 @@ export interface Snapshot {
   routes?: Record<string, Point[]>;
   /** Route problems per link id, in plain words (item 13). */
   routeWarnings?: Record<string, string[]>;
+  /** Structured id change for this emission only, including its undo inverse. */
+  linkRename?: LinkRename;
 }
 
 export interface PropertiesRequest {
@@ -563,6 +566,8 @@ export class CanvasController {
   private focusId: string | null = null;
   /** F-25: hovered object id (info card) — null when nothing is hovered. */
   private hoverId: string | null = null;
+  private pendingLinkRename: LinkRename | undefined;
+  private historyReplay = false;
   /** F-23: objects whose statement currently has a parse error. */
   private errorIds = new Set<string>();
   private detach: Array<() => void> = [];
@@ -606,6 +611,7 @@ export class CanvasController {
       viewport: this.t,
       routes: Object.fromEntries(this.routes),
       ...(this.warnings.size > 0 ? { routeWarnings: Object.fromEntries(this.warnings) } : {}),
+      ...(this.pendingLinkRename === undefined ? {} : { linkRename: this.pendingLinkRename }),
     };
   }
 
@@ -957,11 +963,15 @@ export class CanvasController {
     patch: Partial<
       Pick<
         DiagramLink,
-        'type' | 'label' | 'dashed' | 'bidir' | 'head' | 'tail' | 'line' | 'route' | 'width' | 'sparks' | 'speed' | 'allowOverlap'
+        'id' | 'type' | 'label' | 'dashed' | 'bidir' | 'head' | 'tail' | 'line' | 'route' | 'width' | 'sparks' | 'speed' | 'allowOverlap'
         | 'fromAnchor' | 'toAnchor'
       >
     >,
   ): void {
+    if (patch.id !== undefined && patch.id !== id) {
+      this.renameLink(id, patch.id, patch);
+      return;
+    }
     const before = this.state.links;
     const after = before.map((l) => (l.id === id ? { ...l, ...patch } : l));
     if (listEq(before, after)) return;
@@ -982,6 +992,58 @@ export class CanvasController {
     );
     this.recomputeRoutes();
     this.render();
+  }
+
+  /** Rename an explicit id and publish the operation with its canvas patch. */
+  private renameLink(from: string, to: string, patch: Partial<DiagramLink>): void {
+    if (from.startsWith('#') || !/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(to) ||
+      this.state.links.some((link) => link.id === to)) return;
+    const before = this.state.links;
+    const after = before.map((link) => link.id === from ? { ...link, ...patch, id: to } : link);
+    const apply = (links: DiagramLink[], linkRename: LinkRename): void => {
+      this.state = { ...this.state, links };
+      if (this.selLinks.delete(linkRename.from)) this.selLinks.add(linkRename.to);
+      this.pendingLinkRename = linkRename;
+      if (this.historyReplay) return; // undoCommand publishes the final snapshot
+      this.recomputeRoutes();
+      this.render();
+    };
+    apply(after, { from, to });
+    this.undo.push({
+      label: s('edit link'),
+      undo: () => apply(before, { from: to, to: from }),
+      redo: () => apply(after, { from, to }),
+      coalesce: () => null,
+    });
+  }
+
+  /**
+   * Adopt ids assigned by a flow-source operation before its debounced full
+   * document apply. These are explicit operations, not endpoint or position
+   * inference. Code history owns the edit, so this projection adds no command
+   * and emits no competing canvas edit.
+   */
+  adoptLinkIds(renames: readonly LinkRename[]): void {
+    if (renames.length === 0) return;
+    const operations = new Map(renames.map((rename) => [rename.from, rename.to]));
+    const occupied = new Set(this.state.links.filter((link) => !operations.has(link.id)).map((link) => link.id));
+    const targets = new Set<string>();
+    for (const target of operations.values()) {
+      if (occupied.has(target) || targets.has(target)) return;
+      targets.add(target);
+    }
+    let changed = false;
+    const links = this.state.links.map((link) => {
+      const id = operations.get(link.id);
+      if (id === undefined || id === link.id) return link;
+      changed = true;
+      return { ...link, id };
+    });
+    if (!changed) return;
+    this.state = { ...this.state, links };
+    this.selLinks = new Set([...this.selLinks].map((id) => operations.get(id) ?? id));
+    this.recomputeRoutes();
+    this.render(false);
   }
 
   deleteSelection(): void {
@@ -1395,7 +1457,9 @@ export class CanvasController {
   }
 
   private emit(): void {
-    this.onState?.(this.snapshot);
+    const snapshot = this.snapshot;
+    this.pendingLinkRename = undefined;
+    this.onState?.(snapshot);
   }
 
   private paintIdleOverlay(): void {
@@ -1634,20 +1698,26 @@ export class CanvasController {
 
   /** F-24: undo one canvas command (used by the history affordance too). */
   undoCommand(): boolean {
+    this.historyReplay = true;
     const label = this.undo.undo();
+    this.historyReplay = false;
     if (label === null) return false;
+    const renamed = this.pendingLinkRename !== undefined;
     this.applyState(this.state);
-    this.emit();
+    if (!renamed) this.emit();
     this.onHistory?.(s('undo {label}', { label }));
     return true;
   }
 
   /** F-24: redo one canvas command. */
   redoCommand(): boolean {
+    this.historyReplay = true;
     const label = this.undo.redo();
+    this.historyReplay = false;
     if (label === null) return false;
+    const renamed = this.pendingLinkRename !== undefined;
     this.applyState(this.state);
-    this.emit();
+    if (!renamed) this.emit();
     this.onHistory?.(s('redo {label}', { label }));
     return true;
   }

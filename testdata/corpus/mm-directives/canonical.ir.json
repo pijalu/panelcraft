@@ -1,15 +1,14 @@
 {
-  "irVersion": 13,
+  "irVersion": 14,
   "formatVersion": "1.0",
   "level": "container",
-  "direction": "LR",
   "objects": [
     {
       "kind": "container",
       "id": "a",
       "name": "Web",
       "pos": {
-        "line": 5,
+        "line": 4,
         "col": 1
       }
     },
@@ -18,7 +17,7 @@
       "id": "b",
       "name": "API",
       "pos": {
-        "line": 6,
+        "line": 5,
         "col": 1
       }
     }
@@ -28,9 +27,19 @@
       "from": "a",
       "to": "b",
       "pos": {
-        "line": 8,
+        "line": 7,
         "col": 1
       }
     }
-  ]
+  ],
+  "layout": {
+    "directive": {
+      "mode": "auto",
+      "dir": "LR"
+    },
+    "pos": {
+      "line": 9,
+      "col": 1
+    }
+  }
 }

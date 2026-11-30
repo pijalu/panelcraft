@@ -139,6 +139,11 @@ describe('canvas ⇄ file (M3 mapping)', () => {
     expect(st.links).toEqual([{ id: 'L1', from: 'api', to: 'db', type: 'uses', label: 'reads' }]);
   });
 
+    it('uses canonical line texture when a flattened dashed flag is stale', () => {
+      const canvas = state({ links: [{ id: 'L1', from: 'api', to: 'db', line: 'solid', dashed: true }] });
+      expect(parsePDL(stateToPcd(canvas)).doc?.links[0]?.style?.line).toBe('solid');
+    });
+
   it('stored top-level layout positions overlay the grid', () => {
     const text = stateToPcd(state()) + '\nposition api (500, 10)\n';
     const st = pcdToState(text);
@@ -180,10 +185,12 @@ describe('canvas ⇄ file (M3 mapping)', () => {
 describe('canvas writes merge into the document (F-01)', () => {
   const RICH = `pcd 1.0
 title "Payments"
-direction LR
 
 system api "API" {
   tag public
+  style {
+    fill #ff0000
+  }
 }
 
 datastore db "DB"
@@ -198,10 +205,6 @@ flow "Checkout" as f1 {
 
 layout saved
 position api (120, 240)
-
-style api {
-  fill #ff0000
-}
 `;
 
   it('a simulated drag/rename keeps flow, layout, style and link semantics', () => {
@@ -217,7 +220,8 @@ style api {
     expect(text).toContain('flow "Checkout" as f1');
     expect(text).toContain('layout saved');
     expect(text).toContain('position api (120, 240)');
-    expect(text).toContain('style api {');
+    expect(text).toContain('style {');
+    expect(text).toContain('fill #ff0000');
     expect(text).toContain('waypoint (10, 20)');
     expect(text).toContain('api -requests-> db : "reads" as L1');
     // and the merged text still re-parses to the same model

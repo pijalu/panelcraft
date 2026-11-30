@@ -12,7 +12,7 @@ import (
 )
 
 // IRVersion is the schema version (bump on any change; forward-only).
-const IRVersion = 13
+const IRVersion = 14
 
 // Pos is a 1-based source position (line, col).
 type Pos struct {
@@ -40,7 +40,6 @@ type StyleBlock struct {
 	Text   string    `json:"text,omitempty"`
 	Icon   string    `json:"icon,omitempty"`
 	Shape  string    `json:"shape,omitempty"`
-	Dashed bool      `json:"dashed,omitempty"`
 	Head   string    `json:"head,omitempty"`
 	Tail   string    `json:"tail,omitempty"`
 	Line   string    `json:"line,omitempty"`
@@ -160,10 +159,8 @@ type Camera struct {
 type Step struct {
 	Type     string   `json:"type"`
 	Text     *string  `json:"text,omitempty"`     // intro/info/conclusion
-	From     string   `json:"from,omitempty"`     // msg
-	To       string   `json:"to,omitempty"`       // msg
-	Label    *string  `json:"label,omitempty"`    // msg/alt/par
-	LinkRef  string   `json:"linkRef,omitempty"`  // msg
+	Label    *string  `json:"label,omitempty"`    // msg override/alt/par
+	LinkRef  string   `json:"linkRef,omitempty"`  // msg: required for this step kind
 	Flip     bool     `json:"flip,omitempty"`     // msg
 	Target   string   `json:"target,omitempty"`   // process
 	Branches []Branch `json:"branches,omitempty"` // alt
@@ -184,11 +181,10 @@ type Step struct {
 
 // Flow is a flow statement (§6).
 type Flow struct {
-	ID          string  `json:"id,omitempty"`
-	Title       *string `json:"title,omitempty"`
+	ID    string  `json:"id,omitempty"`
+	Title *string `json:"title,omitempty"`
+	// Description is Markdown notes; newlines select canonical block printing.
 	Description *string `json:"description,omitempty"`
-	// DescriptionLines is the multiline form; one entry per authored source line.
-	DescriptionLines []string `json:"descriptionLines,omitempty"`
 	// Presentation shows the flow notes in the non-modal presentation aside.
 	Presentation bool     `json:"presentation,omitempty"`
 	Steps        []Step   `json:"steps,omitempty"`
@@ -221,14 +217,6 @@ type LayoutState struct {
 	Pos        Pos              `json:"pos"`
 }
 
-// StyleStmt is a top-level style override statement (§7.3).
-type StyleStmt struct {
-	Target   string      `json:"target"`
-	Style    *StyleBlock `json:"style,omitempty"`
-	Comments []string    `json:"comments,omitempty"`
-	Pos      Pos         `json:"pos"`
-}
-
 // Doc is one parsed .pcd file.
 //
 // Presence semantics (D-M1-22): the TS canonical serializer emits a field
@@ -241,7 +229,6 @@ type Doc struct {
 	FormatVersion string       `json:"formatVersion"`
 	Title         *string      `json:"title,omitempty"`
 	Level         string       `json:"level,omitempty"`
-	Direction     string       `json:"direction,omitempty"`
 	Theme         string       `json:"theme,omitempty"`
 	Comments      []string     `json:"comments,omitempty"`
 	Imports       []ImportStmt `json:"imports,omitempty"`
@@ -250,7 +237,6 @@ type Doc struct {
 	Links         []Link       `json:"links,omitempty"`
 	Flows         []Flow       `json:"flows,omitempty"`
 	Layout        *LayoutState `json:"layout,omitempty"`
-	Styles        []StyleStmt  `json:"styles,omitempty"`
 }
 
 // Marshal serializes the doc to canonical IR JSON (2-space indent, no HTML

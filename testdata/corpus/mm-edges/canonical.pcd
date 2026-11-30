@@ -1,6 +1,5 @@
 pcd 1.0
 level container
-direction LR
 
 container a "a"
 container b "b"
@@ -22,3 +21,5 @@ e -> g
 h -> j
 i -> j
 k -> l
+
+layout auto LR

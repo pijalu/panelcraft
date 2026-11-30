@@ -39,9 +39,14 @@ export function stepTitle(step: FlowStep, names: Names, doc?: Doc): string {
 }
 
 /** Actor/link summary shown on the row, independent of the title. */
-export function stepSummary(step: FlowStep, names: Names): string {
+export function stepSummary(step: FlowStep, names: Names, doc?: Doc): string {
   if (step.type === 'msg') {
-    const pair = `${nameOf(names, step.from)} → ${nameOf(names, step.to)}`;
+    const target = doc === undefined ? null : resolveMsgLink(doc, step);
+    if (target?.status !== 'ok') return step.linkRef;
+    const [from, to] = step.flip === true
+      ? [target.link.to, target.link.from]
+      : [target.link.from, target.link.to];
+    const pair = `${nameOf(names, from)} → ${nameOf(names, to)}`;
     return step.flip === true ? `${pair} (flipped)` : pair;
   }
   if (step.type === 'process') return nameOf(names, step.target);
@@ -52,26 +57,37 @@ export function stepSummary(step: FlowStep, names: Names): string {
 }
 
 /** Shapes the step points at that the diagram does not define. */
-export function stepProblems(step: FlowStep, names: Names): string[] {
-  const ids =
-    step.type === 'msg' ? [step.from, step.to] : step.type === 'process' ? [step.target] : [];
+export function stepProblems(step: FlowStep, names: Names, doc?: Doc): string[] {
+  if (step.type === 'msg' && doc !== undefined) {
+    const target = resolveMsgLink(doc, step);
+    if (target?.status !== 'ok') {
+      return [s('The shape {id} is not in this diagram.', { id: step.linkRef })];
+    }
+  }
+  const target = step.type === 'msg' && doc !== undefined ? resolveMsgLink(doc, step) : null;
+  const ids = target?.status === 'ok'
+    ? [target.link.from, target.link.to]
+    : step.type === 'process' ? [step.target] : [];
   return ids
     .filter((id) => !names.has(id))
     .map((id) => s('The shape {id} is not in this diagram.', { id: nameOf(names, id) }));
 }
 
 /** Canvas ids a step refers to (used for the canvas highlight). */
-export function participantsOf(step: FlowStep): string[] {
-  if (step.type === 'msg') return [step.from, step.to].filter((id) => id !== '');
+export function participantsOf(step: FlowStep, doc?: Doc): string[] {
+  if (step.type === 'msg') {
+    const target = doc === undefined ? null : resolveMsgLink(doc, step);
+    return target?.status === 'ok' ? [target.link.from, target.link.to] : [];
+  }
   if (step.type === 'process') return step.target === '' ? [] : [step.target];
   return [];
 }
 
 /** Canvas ids to highlight for the step at `path` (null clears the fade). */
-export function highlightFor(flow: Flow | null, path: number[]): string[] | null {
+export function highlightFor(flow: Flow | null, path: number[], doc?: Doc): string[] | null {
   const step = flow === null ? null : getAt(flow, path);
   if (step === null) return null;
-  const ids = participantsOf(step);
+  const ids = participantsOf(step, doc);
   return ids.length === 0 ? null : ids;
 }
 

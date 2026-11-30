@@ -107,13 +107,60 @@ test.describe('virtual default flow (item 10)', () => {
     const flowBody = text.slice(text.indexOf('flow '));
     expect(text.match(/^flow /gm) ?? []).toHaveLength(1);
     // Connector labels stay on the diagram and are inherited by the step.
-    expect(flowBody).toContain('shop -> pay');
+    expect(flowBody).toContain('L2');
     expect(flowBody).not.toContain('buys');
-    expect(text).toContain('customer -> shop : "buys"');
+    expect(text).toContain('customer -> shop : "buys" as L1');
+    expect(text).toContain('shop -> pay : "charges" as L2');
 
     // Undo restores the derived state; the file is authoritative afterwards.
     await page.keyboard.press('ControlOrMeta+z');
     await expect(page.getByTestId('flow-row-default')).toHaveText('Default flow');
+  });
+
+  test('stable ids and label overrides survive source editing, undo and reload', async ({ page }) => {
+    await page.goto('/');
+    await openWorkspacePanels(page, ['code', 'flows']);
+    await seedDoc(page, `pcd 1.0
+
+person user "Shopper"
+system shop "Shop"
+
+user -> shop : "first"
+user -> shop : "second" as L1
+`);
+
+    // Existing L1 is not renumbered; the anonymous parallel connector takes the
+    // first unused positive id when the Default flow becomes a custom flow.
+    await page.getByTestId('flow-add').click();
+    await expect(page.getByTestId('flow-row-flow1')).toBeVisible();
+    const source = page.locator('.cm-content');
+    await expect(source).toContainText('user -> shop : "first" as L2');
+    await expect(source).toContainText('user -> shop : "second" as L1');
+
+    await page.getByTestId('step-0').click();
+    await page.getByTestId('insp-label').fill('first override');
+    await expect(source).toContainText('L2 : "first override"');
+    await page.getByTestId('step-1').click();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(source).not.toContainText('L2 : "first override"');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(source).toContainText('L2 : "first override"');
+
+    const edited = (await docText(page)).replace('L2 : "first override"', 'L2 : "source override"');
+    expect(edited).toContain('L2 : "source override"');
+    await seedDoc(page, edited);
+    await expect(source).toContainText('L2 : "source override"');
+    await page.reload();
+    await expect(source).toContainText('user -> shop : "first" as L2');
+    await expect(source).toContainText('user -> shop : "second" as L1');
+    await expect(source).toContainText('L2 : "source override"');
+    await openWorkspacePanels(page, ['flows']);
+    await page.getByTestId('flow-row-flow1').click();
+    await page.getByTestId('step-0').click();
+    await expect(page.getByTestId('insp-label')).toHaveValue('source override');
+    await capture(page, 'single-owner-dsl-light');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await capture(page, 'single-owner-dsl-dark');
   });
 
   test('a document without connections still gets an element-backed default flow', async ({ page }) => {

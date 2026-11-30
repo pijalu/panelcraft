@@ -301,8 +301,13 @@ export function useCanvasController(
     const text = stateToPcd({ objects: s.objects, links: s.links });
     if (text === lastCanvasTextRef.current) return;
     lastCanvasTextRef.current = text;
-    if (docSource === undefined) manager.saveCanvas(path, { objects: s.objects, links: s.links });
-    else docSource.saveCanvas({ objects: s.objects, links: s.links });
+    const state = {
+      objects: s.objects,
+      links: s.links,
+      ...(s.linkRename === undefined ? {} : { linkRename: s.linkRename }),
+    };
+    if (docSource === undefined) manager.saveCanvas(path, state);
+    else docSource.saveCanvas(state);
   };
   onCtrlStateRef.current = onCtrlState;
 

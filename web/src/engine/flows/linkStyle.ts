@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // One resolution and edit path for the animation shared by every flow step that
-// names a connector. A step stores an endpoint pair or a link reference, never
-// its own busyness; the values live in the link's style block. Unknown or
-// ambiguous references stop the edit instead of guessing which link to change.
+// names a connector. A step stores only its link reference, never its own
+// busyness; the values live in the link's style block. Unknown references stop
+// the edit instead of guessing which link to change.
 import type { Doc, Link, StyleBlock } from '../model/types';
 import { resolveMsg } from './plan';
 
 /** The subset of a message step needed to identify its connector. */
 export interface MsgStepLike {
-  from: string;
-  to: string;
-  label?: string;
-  linkRef?: string;
-  flip?: boolean;
+  linkRef: string;
 }
 
 /** PDL bounds from FILE-FORMAT §7.3; both spark editors use these numbers. */
@@ -35,34 +31,17 @@ export interface LinkStylePatch {
 
 export type LinkStyleTarget =
   | { status: 'ok'; link: Link; index: number }
-  | { status: 'unresolved-ref'; ref: string }
-  | { status: 'ambiguous'; count: number }
-  | { status: 'missing' };
-
-/** Direction-insensitive fallback used only when no explicit reference exists. */
-function endpointMatch(link: Link, step: MsgStepLike): boolean {
-  return (
-    (link.from === step.from && link.to === step.to) ||
-    (link.from === step.to && link.to === step.from)
-  );
-}
+  | { status: 'unresolved-ref'; ref: string };
 
 /**
- * Resolve the connector a message step animates. An authored reference wins and
- * is never replaced by a fallback when it is invalid; without one, a unique
- * direction-insensitive endpoint match is accepted and several matches stop.
+ * Resolve the connector a message step animates by its explicit reference.
+ * Invalid references never fall back to an endpoint-pair lookup.
  */
 export function resolveMsgLink(doc: Doc, step: MsgStepLike): LinkStyleTarget {
-  if (step.linkRef !== undefined) {
-    const found = resolveMsg(doc, step);
-    return found === null
-      ? { status: 'unresolved-ref', ref: step.linkRef }
-      : { status: 'ok', ...found };
-  }
-  const matches = doc.links.flatMap((link, index) => endpointMatch(link, step) ? [index] : []);
-  if (matches.length > 1) return { status: 'ambiguous', count: matches.length };
   const found = resolveMsg(doc, step);
-  return found === null ? { status: 'missing' } : { status: 'ok', ...found };
+  return found === null
+    ? { status: 'unresolved-ref', ref: step.linkRef }
+    : { status: 'ok', ...found };
 }
 
 function validPatch(patch: LinkStylePatch): boolean {

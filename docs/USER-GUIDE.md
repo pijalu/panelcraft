@@ -344,8 +344,11 @@ system shop "Webshop" {
    customise only this flow, or clear it to inherit again. Selecting a step clears the canvas
    selection, and pressing the diagram clears the step — one panel, one subject.
 4. **Add steps**: **Add message**, **Add process**, **Add note** and the advanced entry for
-   `alt`, `par` and `goto`. A message's endpoints are chosen from the diagram's own shapes in the
-   step's Properties (never typed ids), and a message's × hides that connection from this flow
+   `alt`, `par` and `goto`. A message selects one of the diagram's connectors in the
+   step's Properties (never typed endpoints). Its stable connector id is recorded in
+   PDL; materialising an anonymous connector assigns a collision-free `L<n>` id, and
+   later structured renames update every nested message reference. A message's × hides
+   that connection from this flow
    without changing the canvas. **Hidden connections** lists those links and **Show** appends a
    step for the original connection again. A step that points at a shape the file does not
    define shows the problem on its row *and* in its Properties; repair it and the warning
@@ -480,9 +483,10 @@ at link time.
 ## 7. File format
 
 Normative grammar: [docs/FILE-FORMAT.md](FILE-FORMAT.md). A `.pcd` file is
-UTF-8 text: header (`pcd 1.0`, title, level, direction), objects with kind/id/
-name/attributes, links (`a -> b : "label"`), flows, views, styles. Comments
-start with `#`.
+UTF-8 text: header (`pcd 1.0`, title, level), objects with kind/id/
+name/attributes, links (`a -> b : "label" as L1`), flows, layout state, and inline
+object/link styles. Automatic layout direction belongs to `layout auto LR|TB|RL|BT`.
+Comments start with `#`.
 
 ## 8. Agent workflow (PDL first)
 
@@ -515,12 +519,12 @@ title "Checkout"
 person shopper "Shopper"
 system shop "Shop"
 
-shopper -> shop : "places order"
+shopper -> shop : "places order" as L1
 
 flow "Order arrives" as order {
   description "How one order reaches the shop"
   intro "Shopper checks out" delay 800
-  shopper -> shop : "places order" presentation {
+  L1 presentation {
     description "the order leaves the browser"
     camera hold
   }

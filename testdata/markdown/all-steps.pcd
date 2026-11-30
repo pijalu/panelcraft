@@ -6,26 +6,26 @@ system b "Wéb · Shop"
 container c "API \"core\""
 
 a -> b : "places order" as ab
-b -> c
-a -> c : "falls back"
+b -> c as bc
+a -> c : "falls back" as ac
 
 flow "Café walkthrough ⚡" as order {
   description "How an order reaches the shop"
   intro "Welcome" delay 800
-  a -> b : "order" presentation {
+  ab : "order" presentation {
     description "the order leaves the shopper"
     camera hold
   }
   process c "settles" presentation {
     camera focus (420, 180) zoom 1.5
   }
-  a -> c : "fallback"
+  ac : "fallback"
   alt "express?" {
-    "yes" { a -> c : "rush" }
-    "no" { b -> c flip }
+    "yes" { ac : "rush" }
+    "no" { bc flip }
   }
   par "fan out" {
-    { a -> b : "notify" flip }
+    { ab : "notify" flip }
     { info "by the way" }
   }
   info "mild note"

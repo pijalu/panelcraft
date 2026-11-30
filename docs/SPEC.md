@@ -184,10 +184,11 @@ play mode, exports PNG/SVG for docs.
 IcePanel-style visual storytelling over the static diagram.
 
 * **FR-F1** Multiple named flows per diagram; flow editor: ordered step list, drag to
-  reorder, per-step title + description. A flow carries its own one-line `description`,
-  an optional atomic multiline Markdown `descriptionLines` block and a `presentation`
-  flag for showing those notes during playback; each step may carry its own `description`.
-  All of them live in the file (IR v8/v13), never in a UI-only store.
+  reorder, per-step title + description. A flow has one `description` string for its
+  notes: the quoted form is one line and the multiline Markdown block joins its `text`
+  lines with newlines. A `presentation` flag controls showing those notes during
+  playback; each step may carry its own `description`. All of them live in the file
+  (IR v8/v14), never in a UI-only store.
   The step list shows the flow — order, type, title, participants, play and
   duplicate — and the selected step's properties (type and description, camera,
   playback, the connector animation its link shares, advanced fields) are edited
@@ -204,8 +205,14 @@ IcePanel-style visual storytelling over the static diagram.
   and selects an independent **Custom flow** as one undoable command, while Default remains
   available and follows later diagram changes. **New flow** likewise snapshots the current
   elements without changing object or connection membership.
-  Message and process steps reference their connector or object instead of copying its content:
-  connector labels and object descriptions are inherited during editing, playback and Markdown
+  Message and process steps reference their connector or object instead of copying its content.
+  Authored messages use only the connector's stable explicit id, with optional per-step
+  label and `flip`; endpoint-pair and positional fallbacks are invalid. Materialising an
+  anonymous connector into a custom flow assigns the first unused positive `L<n>` id.
+  Renaming that id updates every nested message reference in the same undoable operation;
+  deleting the connector prunes only its message steps. Temporary `#<index>` references
+  exist solely in the in-memory Default flow projection and never print to PDL.
+  Connector labels and object descriptions are inherited during editing, playback and Markdown
   export. Mermaid export inherits connector labels and line styles; step descriptions remain a
   declared Mermaid drop. An explicit step label, note or description is a per-flow override;
   clearing it restores inheritance. Step order, grouping, camera, dwell and advance remain
@@ -400,8 +407,9 @@ flat. Grammar and diagnostics: [FILE-FORMAT.md](FILE-FORMAT.md) §3.2, §3.3, §
 * Native format **PDL (PanelCraft Diagram Language)**, extension `.pcd`, UTF-8,
   **own grammar inspired by mermaid** — deliberately *not* required to be valid mermaid
   (D7). One coherent syntax for structure *and* semantics: typed nodes, typed links,
-  plus first-class `flow`, `layout`, `import`, `style`, `tag` directives — no comment-block
-  workarounds.
+  plus first-class `flow`, `layout`, `import`, and `tag` directives — no comment-block
+  workarounds. Layout direction belongs only to `layout auto`; style blocks and link
+  header labels live on their owning link/object. Messages use stable connector ids.
 * Mermaid enters/leaves the tool exclusively through converters:
   * import: mermaid → PDL (lossless for supported subset, diagnostics otherwise);
   * export: PDL → mermaid (lossy, declared feature drop).
@@ -425,18 +433,20 @@ Object    { id, kind(person|system|system_ext|container|component|datastore|queu
                      | { kind: 'embedded', path, doc: Doc },
             source?{ language?, lines[] } }                            ← IR v12
 Link      { id, from, to, type, label, direction(uni|bi), style{}, waypoints[] }
-Flow      { id, title, description?, descriptionLines?[], presentation?, steps[] }  ← IR v13
+Flow      { id, title, description?, presentation?, steps[] }              ← IR v14
 Step      { type(intro|msg|process|alt|par|goto|info|conclusion), description?,
             camera?{ mode(auto|hold|focus), x?, y?, zoom?, durationMs? }, delayMs?,
-            payload (per type: from/to/linkRef | on | branches[](label,steps[]) | branches[](steps[]) |
+            payload (per type: msg{linkRef,label?,flip?} | process{on} |
+                     branches[](label,steps[]) | branches[](steps[]) |
                      target{file?,flow,return} | text) }
 Layout    { directive?(auto:Dir|saved), positions[{id,x,y}], pins[], hidden[], hiddenTags[] }
 ```
 
-Rules: ids are stable strings (`[a-z][a-z0-9_]*`, unique per file); link endpoints must
-resolve to objects or imported aliases; flows reference link ids for `msg` steps
-(mermaid-imported edges get auto ids `L1..Ln` recorded in `links:` so flows survive
-round-trips). `drilldown` is a parent-only relation to a workspace-relative `.pcd`
+Rules: ids are stable strings (`[a-zA-Z][a-zA-Z0-9_-]*`, unique within their object,
+link, or flow namespace); link endpoints must resolve to objects or imported aliases.
+Flows reference explicit link ids for `msg` steps (custom-flow materialisation and
+mermaid sequence import allocate collision-free `L1..Ln` ids and record them on links,
+so flows survive round-trips). `drilldown` is a parent-only relation to a workspace-relative `.pcd`
 file; `source` is line-oriented text the document owns. Named views were removed;
 Neither is a link and neither is persisted outside the file.
 

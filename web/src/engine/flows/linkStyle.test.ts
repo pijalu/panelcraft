@@ -49,28 +49,28 @@ describe('shared link animation bounds', () => {
 
 describe('patchMsgLinkStyle', () => {
   it('patches the link named by linkRef, even when its direction is reversed', () => {
-    const doc = docWith('b -> a as ab', 'a -> b : "order" as ab');
+    const doc = docWith('b -> a as ab', 'ab : "order" flip');
     expect(patchMsgLinkStyle(doc, msgStep(doc), { sparks: 4, speed: 2 })).toBe(true);
     expect(doc.links[0]?.style?.sparks).toBe(4);
     expect(doc.links[0]?.style?.speed).toBe(2);
   });
 
-  it('falls back to a direction-insensitive endpoint match when no ref is authored', () => {
-    const doc = docWith('b -> a as ab', 'a -> b : "order"');
-    expect(resolveMsgLink(doc, msgStep(doc)).status).toBe('ok');
-    expect(patchMsgLinkStyle(doc, msgStep(doc), { sparks: 3 })).toBe(true);
-    expect(doc.links[0]?.style?.sparks).toBe(3);
+  it('never falls back to an endpoint-pair match for an unknown reference', () => {
+    const doc = docWith('b -> a as ab', 'ghost : "order"');
+    expect(resolveMsgLink(doc, msgStep(doc)).status).toBe('unresolved-ref');
+    expect(patchMsgLinkStyle(doc, msgStep(doc), { sparks: 3 })).toBe(false);
+    expect(doc.links[0]?.style?.sparks).toBeUndefined();
   });
 
   it('clears a printed default when a field is set back to null', () => {
-    const doc = docWith('a -> b as ab {\n  style {\n    sparks 2\n    speed 2\n  }\n}', 'a -> b : "order"');
+    const doc = docWith('a -> b as ab {\n  style {\n    sparks 2\n    speed 2\n  }\n}', 'ab : "order"');
     expect(patchMsgLinkStyle(doc, msgStep(doc), { sparks: null, speed: null })).toBe(true);
     expect(doc.links[0]?.style?.sparks).toBeUndefined();
     expect(doc.links[0]?.style?.speed).toBeUndefined();
   });
 
   it('rejects out-of-bounds and non-integer values without touching the link', () => {
-    const doc = docWith('a -> b as ab', 'a -> b : "order"');
+    const doc = docWith('a -> b as ab', 'ab : "order"');
     expect(patchMsgLinkStyle(doc, msgStep(doc), { sparks: 9 })).toBe(false);
     expect(patchMsgLinkStyle(doc, msgStep(doc), { speed: 0.1 })).toBe(false);
     expect(patchMsgLinkStyle(doc, msgStep(doc), { sparks: 1.5 })).toBe(false);
@@ -78,24 +78,24 @@ describe('patchMsgLinkStyle', () => {
   });
 
   it('refuses an invalid linkRef instead of editing the first plausible link', () => {
-    const doc = docWith('a -> b as ab {\n  style {\n    sparks 2\n  }\n}', 'a -> b : "order" as ghost');
+    const doc = docWith('a -> b as ab {\n  style {\n    sparks 2\n  }\n}', 'ghost : "order"');
     const target = resolveMsgLink(doc, msgStep(doc));
     expect(target.status).toBe('unresolved-ref');
     expect(patchMsgLinkStyle(doc, msgStep(doc), { sparks: 8 })).toBe(false);
     expect(doc.links[0]?.style?.sparks).toBe(2);
   });
 
-  it('refuses an ambiguous endpoint match instead of guessing a connector', () => {
-    const doc = docWith('a -> b as L1\nb -> a as L2', 'a -> b : "order"');
-    expect(resolveMsgLink(doc, msgStep(doc)).status).toBe('ambiguous');
-    expect(patchMsgLinkStyle(doc, msgStep(doc), { sparks: 8 })).toBe(false);
+  it('edits only the explicitly referenced parallel connector', () => {
+    const doc = docWith('a -> b as L1\nb -> a as L2', 'L2 : "order"');
+    expect(resolveMsgLink(doc, msgStep(doc)).status).toBe('ok');
+    expect(patchMsgLinkStyle(doc, msgStep(doc), { sparks: 8 })).toBe(true);
     expect(doc.links[0]?.style?.sparks).toBeUndefined();
-    expect(doc.links[1]?.style?.sparks).toBeUndefined();
+    expect(doc.links[1]?.style?.sparks).toBe(8);
   });
 
   it('reports a missing connector without editing any link', () => {
-    const doc = docWith('a -> b as ab', 'b -> b : "order"');
-    expect(resolveMsgLink(doc, msgStep(doc)).status).toBe('missing');
+    const doc = docWith('a -> b as ab', 'ghost : "order"');
+    expect(resolveMsgLink(doc, msgStep(doc)).status).toBe('unresolved-ref');
     expect(patchMsgLinkStyle(doc, msgStep(doc), { sparks: 8 })).toBe(false);
   });
 });

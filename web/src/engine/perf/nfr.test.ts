@@ -17,7 +17,7 @@ import type { Scene, SceneLink } from '../render/scenegraph';
 
 /** Emit a PDL source with `n` objects and roughly `n` links (valid grammar). */
 function syntheticPdl(n: number): string {
-  const lines: string[] = ['pcd 1.0', `title "Perf ${n}"`, 'level container', 'direction LR', ''];
+  const lines: string[] = ['pcd 1.0', `title "Perf ${n}"`, 'level container', 'layout auto LR', ''];
   const kinds = ['system', 'container', 'datastore', 'queue', 'system_ext'];
   for (let i = 0; i < n; i++) {
     const k = kinds[i % kinds.length];

@@ -2,7 +2,6 @@ pcd 1.0
 # SPDX-License-Identifier: GPL-3.0-only
 title "PanelCraft web module graph"
 level component
-direction LR
 theme dark
 
 container app "App shell" {

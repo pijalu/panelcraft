@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { renderHook, act } from '@testing-library/preact';
 import { flowSessionText, useFlowSession } from './flowSession';
+import { ensureLinkIds } from './flowDoc';
+import type { LinkRename } from '../../engine/model/linkOps';
 
 const DOC = `pcd 1.0
 
@@ -45,6 +47,16 @@ describe('useFlowSession', () => {
     expect(written[1]).toContain('second');
     // Both edits survive: the first is the base of the second.
     expect(written[1]).not.toContain('first');
+  });
+
+  it('publishes explicit transient renames when a flow materialises anonymous links', () => {
+    const source = 'pcd 1.0\nperson a "Ada"\nsystem b "Web"\na -> b : "calls"\n';
+    const writes: Array<{ text: string; renames: LinkRename[] | undefined }> = [];
+    const { result } = renderHook(() => useFlowSession(source, 1, (text, renames) => writes.push({ text, renames })));
+    act(() => result.current.apply(ensureLinkIds));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.renames).toEqual([{ from: '#0', to: 'L1' }]);
+    expect(writes[0]?.text).toContain('a -> b : "calls" as L1');
   });
 
   it('adopts the file again when the workspace emits a new version', () => {

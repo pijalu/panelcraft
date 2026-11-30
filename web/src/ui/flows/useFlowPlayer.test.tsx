@@ -21,9 +21,9 @@ a -> b as ab
 
 flow "Main" as main {
   intro "start"
-  a -> b : "order"
+  ab : "order"
   alt "how?" {
-    "fast" { a -> b : "rush" }
+    "fast" { ab : "rush" }
     "slow" { process b }
   }
   conclusion "done"
@@ -428,7 +428,7 @@ a -> b as ab
 
 flow "Walk" as walk {
   intro "start"
-  a -> b : "order" presentation {
+  ab : "order" presentation {
     description "the order reaches the shop"
     camera focus (420, 180) zoom 1.5 duration 0
   }

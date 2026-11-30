@@ -6,8 +6,7 @@
 // module is unit-testable in isolation and deterministic (handover protocol c/d).
 //
 // Semantics implemented here:
-// - msg steps resolve to an existing link via direction-insensitive pair match;
-//   `as RefId` disambiguates, `flip` reverses the travel direction (FR-F2).
+// - msg steps resolve one connector by its stable id; `flip` reverses travel.
 // - alt expands to a chooser beat + the CHOSEN branch's beats (default first);
 //   the choice is a playback-time concern, never stored (FILE-FORMAT §6).
 // - par becomes ONE beat whose lanes are concurrent sub-beats (same index).
@@ -17,13 +16,10 @@
 //   Link ids use the canvas-side id rule (canvasLinkId) so the executor can
 //   address rendered elements directly.
 import type { CameraSpec, Doc, Flow, FlowStep, Link, Obj } from '../model/types';
+import { canvasLinkId } from '../model/linkOps';
+export { canvasLinkId };
 import { MOTION } from '../anim/timings';
 
-/** Canvas-side link id: explicit id or the from-to-index fallback (workspace
- * docToState uses the same rule — single source of truth for anim targeting). */
-export function canvasLinkId(l: Pick<Link, 'from' | 'to' | 'id'>, i: number): string {
-  return l.id ?? `${l.from}-${l.to}-${i}`;
-}
 
 export interface BeatLink {
   /** canvas-side link id (data-id of the rendered g.pc-link) */
@@ -130,10 +126,8 @@ export interface PlaybackPlan {
 // --- step machine -----------------------------------------------------------
 
 interface MsgStepLike {
-  from: string;
-  to: string;
+  linkRef: string;
   label?: string;
-  linkRef?: string;
   flip?: boolean;
 }
 
@@ -144,24 +138,14 @@ interface ResolveCtx {
   resolveFlow?: FlowResolver;
 }
 
-/** Direction-insensitive pair match; `as RefId` wins; first match otherwise. */
+/** Resolve only an explicit link id; #n belongs exclusively to virtual Default flows. */
 export function resolveMsg(doc: Doc, s: MsgStepLike): { link: Link; index: number } | null {
-  const pick = (i: number): { link: Link; index: number } | null => {
-    const link = doc.links[i];
-    return link === undefined ? null : { link, index: i };
-  };
-  if (s.linkRef !== undefined) {
-    // Virtual default flows use #<index> only to distinguish anonymous parallel
-    // links. The grammar cannot author '#', and custom copies replace it by id.
-    const virtual = /^#(\d+)$/.exec(s.linkRef);
-    if (virtual !== null) return pick(Number(virtual[1]));
-    return pick(doc.links.findIndex((l) => l.id === s.linkRef));
-  }
-  return pick(
-    doc.links.findIndex(
-      (l) => (l.from === s.from && l.to === s.to) || (l.from === s.to && l.to === s.from),
-    ),
-  );
+  const virtual = /^#(\d+)$/.exec(s.linkRef);
+  const index = virtual === null
+    ? doc.links.findIndex((link) => link.id === s.linkRef)
+    : Number(virtual[1]);
+  const link = doc.links[index];
+  return link === undefined ? null : { link, index };
 }
 
 const nameOf = (doc: Doc, id: string): string =>
@@ -170,8 +154,12 @@ const nameOf = (doc: Doc, id: string): string =>
 /** Order-preserving dedupe (camera id lists). */
 const unique = (ids: string[]): string[] => [...new Set(ids)];
 
-const msgTitle = (doc: Doc, s: MsgStepLike): string =>
-  s.label ?? resolveMsg(doc, s)?.link.label ?? `${nameOf(doc, s.from)} → ${nameOf(doc, s.to)}`;
+const msgTitle = (doc: Doc, s: MsgStepLike): string => {
+  if (s.label !== undefined) return s.label;
+  const link = resolveMsg(doc, s)?.link;
+  if (link === undefined) return s.linkRef;
+  return link.label ?? `${nameOf(doc, link.from)} → ${nameOf(doc, link.to)}`;
+};
 
 function beatLink(doc: Doc, s: MsgStepLike): BeatLink | null {
   const r = resolveMsg(doc, s);
@@ -179,8 +167,8 @@ function beatLink(doc: Doc, s: MsgStepLike): BeatLink | null {
   const flipped = s.flip === true;
   return {
     linkId: canvasLinkId(r.link, r.index),
-    from: flipped ? s.to : s.from,
-    to: flipped ? s.from : s.to,
+    from: flipped ? r.link.to : r.link.from,
+    to: flipped ? r.link.from : r.link.to,
     flipped,
     ...(r.link.style?.sparks === undefined ? {} : { sparks: r.link.style.sparks }),
     ...(r.link.style?.speed === undefined ? {} : { speed: r.link.style.speed }),
@@ -210,19 +198,21 @@ function stepBeats(s: FlowStep, ctx: ResolveCtx, index: number, next: { i: numbe
 }
 
 const msgBeat = (s: MsgStepLike & { type: 'msg' }, ctx: ResolveCtx, index: number): Beat[] => {
+  const target = resolveMsg(ctx.doc, s);
   const link = beatLink(ctx.doc, s);
+  const actors = target === null ? [] : [target.link.from, target.link.to];
   return [
     {
       index,
       delayMs: ctx.delayMs,
       kind: 'msg',
       title: msgTitle(ctx.doc, s),
-      actors: [s.from, s.to],
+      actors,
       links: link === null ? [] : [link],
       dim: [],
       camera: { mode: 'auto' },
       // both actors plus the connector (its rendered group carries the label)
-      cameraIds: unique([s.from, s.to, ...(link === null ? [] : [link.linkId])]),
+      cameraIds: unique([...actors, ...(link === null ? [] : [link.linkId])]),
     },
   ];
 };

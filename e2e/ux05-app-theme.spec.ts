@@ -92,10 +92,10 @@ const FLOW_DOC = `pcd 1.0
 theme dark
 person ada "Ada"
 system web "Web"
-ada -> web : "request"
+ada -> web : "request" as aw
 flow "Checkout" as main {
   intro "Start"
-  ada -> web : "request"
+  aw : "request"
   conclusion "Done"
 }
 layout saved

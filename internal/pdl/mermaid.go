@@ -86,7 +86,13 @@ func (c *mermaidCtx) attach(id string) {
 func (c *mermaidCtx) result(level, title, direction string, flows []ir.Flow) MermaidResult {
 	doc := &ir.Doc{
 		IRVersion: ir.IRVersion, FormatVersion: "1.0", Level: level,
-		Direction: direction, Objects: c.objects, Links: c.links, Flows: flows,
+		Objects: c.objects, Links: c.links, Flows: flows,
+	}
+	if direction != "" {
+		doc.Layout = &ir.LayoutState{
+			Directive: &ir.LayoutDirective{Mode: "auto", Dir: direction},
+			Pos:       ir.Pos{Line: 1, Col: 1},
+		}
 	}
 	if title != "" {
 		doc.Title = &title

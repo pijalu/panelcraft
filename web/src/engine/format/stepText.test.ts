@@ -43,7 +43,7 @@ describe('multiline step text block', () => {
     text ""
     text "Press **here**"
   }
-  a -> b : "order"
+  ab : "order"
   conclusion {
     text "Done"
   }
@@ -132,7 +132,7 @@ describe('multiline step text block', () => {
 describe('multiline step description', () => {
   it('reads a description block inside the presentation block', () => {
     const f = flow(`${HEAD}flow "F" as f {
-  a -> b : "order" presentation {
+  ab : "order" presentation {
     description {
       text "First line"
       text ""
@@ -146,7 +146,7 @@ describe('multiline step description', () => {
 
   it('prints the description block and keeps camera metadata after it', () => {
     const printed = canonical(`${HEAD}flow "F" as f {
-  a -> b : "order" presentation {
+  ab : "order" presentation {
     description {
       text "one"
       text "two"
@@ -160,7 +160,7 @@ describe('multiline step description', () => {
 
   it('keeps a one-line description in the compact form', () => {
     expect(canonical(`${HEAD}flow "F" as f {
-  a -> b : "order" presentation {
+  ab : "order" presentation {
     description "just one line"
   }
 }

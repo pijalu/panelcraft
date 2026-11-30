@@ -1,15 +1,14 @@
 {
-  "irVersion": 13,
+  "irVersion": 14,
   "formatVersion": "1.0",
   "level": "container",
-  "direction": "TB",
   "objects": [
     {
       "kind": "person",
       "id": "u",
       "name": "Alice",
       "pos": {
-        "line": 5,
+        "line": 4,
         "col": 1
       }
     },
@@ -18,7 +17,7 @@
       "id": "web",
       "name": "Web Shop",
       "pos": {
-        "line": 6,
+        "line": 5,
         "col": 1
       }
     },
@@ -27,7 +26,7 @@
       "id": "db",
       "name": "Orders DB",
       "pos": {
-        "line": 7,
+        "line": 6,
         "col": 1
       }
     },
@@ -36,7 +35,7 @@
       "id": "psp",
       "name": "PSP",
       "pos": {
-        "line": 8,
+        "line": 7,
         "col": 1
       }
     },
@@ -45,7 +44,7 @@
       "id": "q",
       "name": "order events",
       "pos": {
-        "line": 9,
+        "line": 8,
         "col": 1
       }
     },
@@ -54,7 +53,7 @@
       "id": "n",
       "name": "fraud?",
       "pos": {
-        "line": 10,
+        "line": 9,
         "col": 1
       }
     }
@@ -64,7 +63,7 @@
       "from": "u",
       "to": "web",
       "pos": {
-        "line": 12,
+        "line": 11,
         "col": 1
       }
     },
@@ -72,7 +71,7 @@
       "from": "web",
       "to": "db",
       "pos": {
-        "line": 13,
+        "line": 12,
         "col": 1
       }
     },
@@ -81,7 +80,7 @@
       "to": "psp",
       "type": "dotted",
       "pos": {
-        "line": 14,
+        "line": 13,
         "col": 1
       }
     },
@@ -90,7 +89,7 @@
       "to": "q",
       "type": "thick",
       "pos": {
-        "line": 15,
+        "line": 14,
         "col": 1
       }
     },
@@ -98,9 +97,19 @@
       "from": "web",
       "to": "n",
       "pos": {
-        "line": 16,
+        "line": 15,
         "col": 1
       }
     }
-  ]
+  ],
+  "layout": {
+    "directive": {
+      "mode": "auto",
+      "dir": "TB"
+    },
+    "pos": {
+      "line": 17,
+      "col": 1
+    }
+  }
 }

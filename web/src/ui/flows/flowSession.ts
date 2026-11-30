@@ -8,7 +8,8 @@ import { parsePDL } from '../../engine/format/parser';
 import { printDoc } from '../../engine/format/printer';
 import type { Doc, Link } from '../../engine/model/types';
 import type { SyncSnapshot } from '../codeview/sync';
-import { retext } from './flowDoc';
+import type { LinkRename } from '../../engine/model/linkOps';
+import { retextResult } from './flowDoc';
 
 /** Parse for an editor; a blank file counts as an empty document. */
 export function parseForEditor(text: string): Doc | null {
@@ -70,7 +71,7 @@ export interface FlowSession {
 export function useFlowSession(
   text: string,
   version: number,
-  onChangeText: (next: string) => void,
+  onChangeText: (next: string, linkRenames: LinkRename[]) => void,
 ): FlowSession {
   const pending = useRef(text);
   const renderedText = useRef(text);
@@ -92,10 +93,10 @@ export function useFlowSession(
   return {
     read: () => pending.current,
     apply: (mutate) => {
-      const next = retext(pending.current, mutate);
+      const next = retextResult(pending.current, mutate);
       if (next === null) return;
-      pending.current = next;
-      write.current(next);
+      pending.current = next.text;
+      write.current(next.text, next.linkRenames);
     },
   };
 }

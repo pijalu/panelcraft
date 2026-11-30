@@ -21,9 +21,9 @@ a -> b as ab
 
 flow "Main" as main {
   intro "start"
-  a -> b : "order"
+  ab : "order"
   alt "how?" {
-    "fast" { a -> b : "rush" }
+    "fast" { ab : "rush" }
     "slow" { process b }
   }
   par "both" {
@@ -183,7 +183,7 @@ describe('FlowPane step editing (M5-WP4)', () => {
     const input = screen.getByTestId('insp-label') as HTMLInputElement;
     expect(input.value).toBe('order');
     fireEvent.input(input, { target: { value: 'place order' } });
-    expect(out()).toContain('a -> b : "place order"');
+    expect(out()).toContain('ab : "place order"');
   });
 
   it('edits an alt branch label in place', () => {
@@ -264,20 +264,17 @@ describe('FlowPane step editing (M5-WP4)', () => {
 describe('FlowPane canvas-assisted editing (FLOW-01)', () => {
   const canvas = { objects: ['b'], link: { id: 'ab', from: 'a', to: 'b' } };
 
-  it('targets a message step from the selected connector and objects', () => {
-    const wrong = DOC.replace('a -> b : "order"', 'b -> a : "order"');
-    const { out } = mount(canvas, { doc: wrong });
+  it('targets a message step through the connector selector only', () => {
+    const withReverse = DOC.replace('a -> b as ab', 'a -> b as ab\nb -> a as ba');
+    const { out } = mount(canvas, { doc: withReverse });
     fireEvent.click(screen.getByTestId('flow-row-main'));
-    fireEvent.click(screen.getByTestId('step-1')); // msg, initially b -> a
-    expect(out()).toContain('b -> a : "order"');
-    // Endpoints come from the diagram's own shapes, never from typed ids: the
-    // panel offers the closed set, and a pick clears a stale connector reference.
-    const to = screen.getByTestId('insp-to') as HTMLSelectElement;
-    expect(Array.from(to.options).map((o) => o.value)).toEqual(['', 'a', 'b']);
-    fireEvent.change(screen.getByTestId('insp-from'), { target: { value: 'a' } });
-    expect(out()).toContain('a -> a : "order"');
-    fireEvent.change(to, { target: { value: 'b' } });
-    expect(out()).toContain('a -> b : "order"');
+    fireEvent.click(screen.getByTestId('step-1'));
+    const connector = screen.getByTestId('insp-link') as HTMLSelectElement;
+    expect(Array.from(connector.options).map((o) => o.value)).toEqual(['', 'ab', 'ba']);
+    expect(screen.queryByTestId('insp-from')).toBeNull();
+    expect(screen.queryByTestId('insp-to')).toBeNull();
+    fireEvent.change(connector, { target: { value: 'ba' } });
+    expect(out()).toContain('ba : "order"');
   });
 
   it('targets a process step from the diagram shapes', () => {
@@ -292,13 +289,12 @@ describe('FlowPane canvas-assisted editing (FLOW-01)', () => {
     const { out } = mount(canvas);
     fireEvent.click(screen.getByTestId('flow-row-main'));
     fireEvent.click(screen.getByTestId('add-msg'));
-    expect(out()).toContain('a -> b');
+    expect(parsePDL(out()).doc?.flows[0]?.steps.at(-1)).toMatchObject({ type: 'msg', linkRef: 'ab' });
     expect(screen.queryByTestId('flow-needs-link')).toBeNull();
   });
 
   it('refuses to add a message step when no connector is selected', () => {
-    // A pair written without a matching link would be a validation error, so
-    // the editor explains the requirement instead of inventing the link.
+    // A message must reference a connector; never invent one to satisfy the step.
     const noLinks = 'pcd 1.0\nsystem a "A"\nsystem b "B"\nflow "F" as f {\n  intro "x"\n}\n';
     let text = noLinks;
     render(<FlowHarness doc={noLinks} onWrite={(t) => { text = t; }} />);
@@ -462,7 +458,7 @@ person a "Ada" { description "Customer actor" }
 system b "Web"
 a -> b : "uses" as ab
 flow "Main" as main {
-  a -> b
+  ab
   process a
 }
 `;
@@ -473,7 +469,7 @@ flow "Main" as main {
     expect(screen.getByTestId('insp-label-inherited').textContent).toContain('Inherited');
     fireEvent.input(screen.getByTestId('insp-label'), { target: { value: 'flow label' } });
     expect(out()).toContain('a -> b : "uses" as ab');
-    expect(out()).toContain('a -> b : "flow label"');
+    expect(out()).toContain('ab : "flow label"');
 
     fireEvent.click(screen.getByTestId('step-1'));
     expect((screen.getByTestId('insp-description') as HTMLTextAreaElement).value).toBe('Customer actor');
@@ -506,7 +502,7 @@ a -> b as ab
 
 flow "Main" as main {
   intro "start"
-  a -> ghost : "oops"
+  ghost : "oops"
 }
 `;
     mountDoc(broken);
@@ -648,18 +644,16 @@ describe('known-value step targets (property hierarchy)', () => {
     expect(screen.getByTestId('insp-target-unresolved').textContent).toContain('ghost');
   });
 
-  it('message endpoints are chosen from the diagram, never typed', () => {
+  it('message connectors are chosen from the diagram, never typed', () => {
     mount();
     fireEvent.click(screen.getByTestId('flow-row-main'));
-    fireEvent.click(screen.getByTestId('step-1')); // msg a -> b
-    const from = screen.getByTestId('insp-from') as HTMLSelectElement;
-    const to = screen.getByTestId('insp-to') as HTMLSelectElement;
-    expect(from.tagName).toBe('SELECT');
-    expect(to.tagName).toBe('SELECT');
-    expect(from.value).toBe('a');
-    expect(to.value).toBe('b');
-    // An unknown id cannot be entered: the domain is the diagram's shapes.
-    expect(Array.from(from.options).map((o) => o.value)).toEqual(['', 'a', 'b']);
+    fireEvent.click(screen.getByTestId('step-1'));
+    const connector = screen.getByTestId('insp-link') as HTMLSelectElement;
+    expect(connector.tagName).toBe('SELECT');
+    expect(connector.value).toBe('ab');
+    expect(Array.from(connector.options).map((o) => o.value)).toEqual(['', 'ab']);
+    expect(screen.queryByTestId('insp-from')).toBeNull();
+    expect(screen.queryByTestId('insp-to')).toBeNull();
   });
 });
 
@@ -702,7 +696,7 @@ a -> b as ab {
 
 flow "Main" as main {
   intro "start"
-  a -> b : "order"
+  ab : "order"
   conclusion "done"
 }
 `;
@@ -756,8 +750,8 @@ describe('StepInspector selected message properties', () => {
 
   it('shows one link style on every step that resolves to that link', () => {
     const shared = STYLE_DOC.replace(
-      '  a -> b : "order"\n',
-      '  a -> b : "order"\n  a -> b : "confirm"\n',
+      '  ab : "order"\n',
+      '  ab : "order"\n  ab : "confirm"\n',
     );
     selectMessage(shared);
     fireEvent.input(screen.getByTestId('insp-sparks'), { target: { value: '5' } });
@@ -773,7 +767,7 @@ describe('StepInspector message link resolution and kind fields', () => {
     const refs = STYLE_DOC.replace(
       'a -> b as ab {\n  style {\n    sparks 2\n    speed 2\n  }\n}',
       'a -> b as L1 {\n  style {\n    sparks 2\n  }\n}\nb -> a as L2 {\n  style {\n    sparks 3\n  }\n}',
-    ).replace('a -> b : "order"', 'a -> b : "order" as L1');
+    ).replace('ab : "order"', 'L1 : "order"');
     mount(undefined, { doc: refs });
     fireEvent.click(screen.getByTestId('flow-row-main'));
     fireEvent.click(screen.getByTestId('step-1'));
@@ -782,12 +776,12 @@ describe('StepInspector message link resolution and kind fields', () => {
     // animates, and switching it reaches the other connector's shared style.
     fireEvent.change(screen.getByTestId('insp-link'), { target: { value: 'L2' } });
     const after = screen.getByTestId('text-out').textContent ?? '';
-    expect(after).toContain('a -> b : "order" as L2');
+    expect(after).toContain('L2 : "order"');
     expect((screen.getByTestId('insp-sparks') as HTMLInputElement).value).toBe('3');
   });
 
   it('disables the spark controls with a reason for an unknown link reference', () => {
-    const broken = STYLE_DOC.replace('a -> b : "order"', 'a -> b : "order" as ghost');
+    const broken = STYLE_DOC.replace('ab : "order"', 'ghost : "order"');
     const before = selectMessage(broken);
     const count = screen.getByTestId('insp-sparks') as HTMLInputElement;
     const speed = screen.getByTestId('insp-speed') as HTMLInputElement;
@@ -798,14 +792,15 @@ describe('StepInspector message link resolution and kind fields', () => {
     expect(screen.getByTestId('text-out').textContent).toBe(before);
   });
 
-  it('disables the spark controls with a reason when the endpoints are ambiguous', () => {
-    const ambiguous = STYLE_DOC.replace(
+  it('resolves parallel connectors by the selected reference, never by endpoints', () => {
+    const parallel = STYLE_DOC.replace(
       'a -> b as ab {\n  style {\n    sparks 2\n    speed 2\n  }\n}',
       'a -> b as L1 {\n  style {\n    sparks 2\n  }\n}\nb -> a as L2',
-    );
-    selectMessage(ambiguous);
-    expect((screen.getByTestId('insp-sparks') as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByTestId('insp-spark-reason').textContent).toContain('Several connectors');
+    ).replace('ab : "order"', 'L2 : "order"');
+    selectMessage(parallel);
+    expect((screen.getByTestId('insp-sparks') as HTMLInputElement).disabled).toBe(false);
+    fireEvent.change(screen.getByTestId('insp-link'), { target: { value: 'L1' } });
+    expect((screen.getByTestId('insp-sparks') as HTMLInputElement).value).toBe('2');
   });
 
   it('edits a derived flow connector style without materialising the flow', () => {

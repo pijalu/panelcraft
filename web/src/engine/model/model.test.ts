@@ -10,7 +10,6 @@ const sample: Doc = {
   formatVersion: '1.0',
   title: 'Checkout',
   level: 'container',
-  direction: 'LR',
   theme: 'dark',
   comments: ['header note'],
   icons: [],
@@ -21,7 +20,7 @@ const sample: Doc = {
       technology: 'React', tags: ['core', 'shop'],
       properties: [{ key: 'owner', value: 'team-commerce' }],
       contains: ['api'], attach: 'erp', icon: 'cloud', z: -2,
-      style: { fill: '#2d6cdf', dashed: true, raw: [{ raw: 'custom line', pos: { line: 9, col: 3 } }] },
+      style: { fill: '#2d6cdf', line: 'dashed', shape: 'cyl', raw: [{ raw: 'custom line', pos: { line: 9, col: 3 } }] },
       attributes: [{ raw: 'experimental "yes"', pos: { line: 10, col: 3 } }],
       comments: ['note'], pos: { line: 7, col: 1 },
     },
@@ -30,7 +29,7 @@ const sample: Doc = {
   links: [
     {
       id: 'L1', from: 'shop', to: 'api', type: 'requests', label: 'POST /checkout',
-      bidir: false, style: { dashed: true }, waypoints: [[120, 300], [0, 0.5]],
+      bidir: false, style: { line: 'dashed' }, waypoints: [[120, 300], [0, 0.5]],
       comments: ['flow'], pos: { line: 12, col: 1 },
     },
     { from: 'user', to: 'shop', bidir: true, pos: { line: 13, col: 1 } },
@@ -40,7 +39,7 @@ const sample: Doc = {
       id: 'happy', title: 'Happy path', pos: { line: 15, col: 1 },
       steps: [
         { type: 'intro', text: 'Customer buys', pos: { line: 16, col: 3 } },
-        { type: 'msg', from: 'user', to: 'shop', label: 'adds to cart', linkRef: 'L1', flip: true, pos: { line: 17, col: 3 } },
+        { type: 'msg', linkRef: 'L1', label: 'adds to cart', flip: true, pos: { line: 17, col: 3 } },
         { type: 'process', target: 'api', text: 'Validates', pos: { line: 18, col: 3 } },
         {
           type: 'alt', label: 'payment method', pos: { line: 19, col: 3 },
@@ -63,7 +62,6 @@ const sample: Doc = {
     pins: ['db'],
     pos: { line: 28, col: 1 },
   },
-  styles: [{ target: 'api', style: { fill: '#2d6cdf', shape: 'cyl' }, pos: { line: 38, col: 1 } }],
 };
 
 describe('serializeDoc (WP1)', () => {

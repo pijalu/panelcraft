@@ -30,7 +30,7 @@ describe('mermaid matrix (F-21)', () => {
 
   it('a maximal document only reports catalogue entries', () => {
     const { doc } = parsePDL(
-      'pcd 1.0\ntitle "T"\ntheme dark\nlevel container\ndirection LR\n\n' +
+      'pcd 1.0\ntitle "T"\ntheme dark\nlevel container\n\n' +
         'import i as "./x.pcd"\n\n' +
         'person a "A" {\n  description "d"\n  properties\n}\n' +
         'system b "B" {\n  technology "Go"\n  property k "v"\n  icon cloud\n  glow "x"\n  z 2\n  style {\n    stroke #fff\n  }\n}\n' +

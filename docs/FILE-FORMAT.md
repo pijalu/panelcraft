@@ -1,7 +1,7 @@
 # PanelCraft Diagram Language (PDL) — File Format Specification
 
 **Extension:** `.pcd` · **Encoding:** UTF-8 (no BOM) · **Format version:** `pcd/1`
-**Status:** Draft v1 (implemented in M1) · **License:** GPL-3.0-only
+**Status:** Draft v1 · **IR schema:** 14 ([ADR 0009](adr/0009-single-owner-dsl.md)) · **License:** GPL-3.0-only
 
 PDL is PanelCraft's native text format. It is **line-oriented and mermaid-inspired**
 (arrow-based links, `id` + `Label` node syntax) but is an **independent grammar**:
@@ -23,7 +23,7 @@ Design goals, in order:
 * Comments: `#` to end of line. Inside quoted strings `#` has no special meaning.
 * Strings: double-quoted `"…"`; escapes `\"` and `\\`; unquoted *words* allowed where a
   single token suffices (`technology Go`), but the canonical printer always emits quotes.
-* Identifiers (ids, aliases, tag names): `[a-z][a-z0-9_-]*`, case-sensitive, max 64 chars.
+* Identifiers (ids, aliases, tag names): `[a-zA-Z][a-zA-Z0-9_-]*`, case-sensitive, max 64 chars.
 * Whitespace: leading indentation is **stylistic only** (blocks are brace-scoped) — the
   parser never infers structure from indentation.
 * Line endings: `\n` (canonical); parser accepts `\r\n`.
@@ -39,7 +39,6 @@ output; parser accepts any order, diagnostics for duplicates):
 pcd 1.0                      ← REQUIRED, first non-comment line ("magic")
 title "Checkout"             ← optional meta (0..n meta directives)
 level container              ← context | container | component | deployment
-direction LR                 ← auto-layout hint: LR | TB | RL | BT
 theme dark                   ← light | dark (render hint only)
 
 import billing as "../billing/system.pcd"    ← 0..n, see §5
@@ -49,7 +48,6 @@ import billing as "../billing/system.pcd"    ← 0..n, see §5
 <links>                      ← 0..n, see §4
 <flows>                      ← 0..n, see §6
 <layout>                     ← 0..1, see §7 (top-level layout state)
-<style-overrides>            ← 0..n, see §7.3
 ```
 
 `pcd 1.0` — if absent or major version > implementation's, the file is rejected with a
@@ -171,8 +169,8 @@ icon brand {
   order, with the canonical line order label → media → data and the payload
   untouched (it is already canonical), so `parse → print → parse` is byte-stable.
 * **Management is a document operation**: renaming a handle rewrites every
-  reference (`icon name` on objects, `style { icon … }`, top-level `style`
-  statements) in one undoable step; removal reports the usages and clears them
+  reference (`icon name` on objects and `icon …` in inline style blocks) in one
+  undoable step; removal reports the usages and clears them
   only when the author confirms. Deleting an icon never leaves a dangling
   reference behind by accident.
 * **Exports**: the payload is local bytes, so SVG/PNG and the CLI renderer carry
@@ -325,15 +323,16 @@ a <- b : "polled by"            reversed direction
 a <-> b                         bidirectional
 ```
 
-* **Link ids**: optional via `as L1`. Auto-assigned at import/canvas-create as `L<n>`
-  (first free number). Printer emits explicit ids **only when referenced** by a flow
-  step (minimal noise) or when non-default type/style demands clarity — deterministic
-  rule, golden-tested.
+* **Link ids**: optional via `as L1` outside custom flows; a custom-flow message
+  requires one. Materialising or extending a custom flow assigns the first unused
+  positive `L<n>` to each anonymous connector and writes that same id to its steps.
+  Mermaid sequence import uses the same allocation. Persisted ids are never
+  recomputed from endpoints or array order, and the printer emits every recorded id.
 * **Multiple links between same pair**: allowed, distinguished by id.
 * Link endpoints must resolve to objects or imported aliases (§5) — semantic validation.
 * **Per-step dwell (F-18)**: a leaf step (`intro`, `info`, `conclusion`, `process`,
   `msg`, `goto`) accepts a trailing `delay <ms>`, e.g.
-  `a -> b : "hi" delay 1200`. It overrides the beat's default auto-advance time for
+  `L1 : "hi" delay 1200`. It overrides the beat's default auto-advance time for
   that step only; the printer emits it only when present, and the IR carries it as
   `delayMs`. `alt`/`par` blocks do not take a delay (their beats follow the branches).
 * **Per-step advance trigger**: a leaf step may also carry `advance click` or
@@ -345,16 +344,18 @@ a <-> b                         bidirectional
 * Block form for link attributes (rare; printer uses it only when needed):
 
 ```
-api -publishes-> events as L7 {
-  label "order created v2"
+api -publishes-> events : "order created v2" as L7 {
   tag critical async           ← repeatable; merges (M6: tag filter fade)
-  style { dashed }
+  style { line dashed }
   anchor from 0.125             ← optional normalized start perimeter anchor (IR v4)
   anchor to 0.875               ← optional normalized end perimeter anchor (IR v4)
   allow overlap                ← optional avoidance opt-out (IR v5; true-only)
   waypoint (120, 300)          ← 0..n, canvas routing hints, view-independent
 }
 ```
+
+The header `: "label"` is the only link-label location; a block `label` line is
+rejected rather than allowing two values to disagree.
 
 * **Endpoint perimeter anchors (CX-01, IR v4)**: `anchor from <n>` and
   `anchor to <n>` each accept `0 <= n < 1`; either may be present independently.
@@ -435,7 +436,6 @@ style {
   line dotted                  ← texture: solid | dashed | dotted
   route curved                 ← geometry: orthogonal | straight | curved (IR v3)
   width 2.5                    ← stroke width in document units
-  dashed                       ← legacy alias of `line dashed`
 }
 ```
 
@@ -485,8 +485,8 @@ Step        := IntroStep | MsgStep | ProcessStep | AltStep | ParStep
              | GotoStep | InfoStep | ConclusionStep
 
 IntroStep       := "intro" StepProse
-MsgStep         := Id LinkTail [Type] LinkHead Id [":" QuotedLabel] ["as" RefId] ["flip"]
-                   // resolves to an existing link between the pair (see below)
+MsgStep         := RefId [":" QuotedLabel] ["flip"]
+                     // references one explicitly named top-level link
 ProcessStep     := "process" Id [StepProse]
 AltStep         := "alt" [QuotedText] "{" (Branch)* "}"
 Branch          := QuotedText "{" Step* "}"          // branch label + its steps
@@ -511,12 +511,13 @@ PresentationLine := "description" StepProse
 
 Rules:
 
-* **Flow description**: the legacy `description "…"` line and the multiline
-  `description { text "…" … }` block are two forms of the same flow attribute.
-  Either may appear at most once and never together (duplicate → `E110`); a block
-  without a `text` line is `E119`. Blank lines are authored as `text ""` and kept
-  verbatim. The source text lives in the IR as `description` or `descriptionLines`;
-  no rendered HTML is stored.
+* **Flow description**: the quoted `description "…"` line and the multiline
+  `description { text "…" … }` block provide single-line and multiline authoring
+  for one flow attribute. Either may appear at most once and never together
+  (duplicate → `E110`); a block without a `text` line is `E119`. Blank lines are
+  authored as `text ""` and kept verbatim. Both forms join into the one IR string
+  `description`, with newline separators; the canonical printer chooses the block
+  only when that string contains a newline. No rendered HTML is stored.
 * **Step prose**: a quoted string escapes only `\` and `"`, so it cannot hold a
   line break. Prose that needs one — the flow's own `intro`/`info`/`conclusion`, a
   `process` note, or a step's `presentation { description … }` — uses the block
@@ -529,9 +530,16 @@ Rules:
 * **Presentation flag**: a bare `presentation` at the top of a flow body (at most
   once) persists **Show during presentation**. It is distinct from a step's
   `presentation { … }` block, which follows a step on its own line.
-* **MsgStep resolution**: the `(from,to)` pair (direction-insensitive) must match ≥1
-  existing link in the file (or via imports). `as RefId` disambiguates; `flip` plays the
-  step reversed (e.g. a response) without altering the underlying link.
+* **MsgStep resolution**: `RefId` must name exactly one explicit link id in the
+  file. There is no endpoint-pair or positional fallback in authored source. The
+  optional step `label` overrides narration for this step only; when absent, the
+  connector label is inherited, including an empty label. `flip` plays the step
+  reversed (e.g. a response) without altering the underlying link.
+* **Connector identity during editing**: the virtual Default flow may use temporary
+  `#<index>` references in memory, never in printed PDL. Materialising a custom
+  flow assigns stable explicit ids as described in §4. A structured connector-id
+  rename rewrites every nested message reference in the same undoable operation;
+  deleting a connector removes those message steps without touching other steps.
 * `alt` branches are OR; playback offers a chooser (default = first branch; choice is a
   playback-time concern, never stored).
 * `par` lanes animate concurrently; visual lane split during those beats.
@@ -566,15 +574,15 @@ Example (see SPEC §7 for semantics):
 ```
 flow "Happy path" as happy {
   intro "Customer buys a cart"
-  user -> shop : "adds to cart"
+  L2 : "adds to cart"
   process api "Validates cart"
   alt "payment method" {
-    "card"    { api -requests-> psp : "charge" }
-    "invoice" { api -requests-> inv : "create invoice" }
+    "card"    { L4 : "charge" }
+    "invoice" { L5 : "create invoice" }
   }
   par {
-    { api -publishes-> events }
-    { api -requests-> mail : "receipt" }
+    { L3 }
+    { L6 : "receipt" }
   }
   info "PCI scope ends at PSP"
   goto refunds
@@ -597,8 +605,11 @@ LayoutStmt := "layout" ("auto" Dir | "saved")
             | "pin" Id                                  // excluded from auto-layout
 ```
 
-* A file with no layout statements uses implicit auto layout in the document
-  direction with everything visible. There is no view selector and no view session.
+* A file with no layout statements uses implicit auto layout in `LR` direction with
+  everything visible. There is no view selector and no view session.
+* `layout auto <LR|TB|RL|BT>` is the only source of automatic layout direction;
+  there is no separate top-level `direction` statement. The canonical printer
+  places the layout section after flows.
 * `layout saved` uses the `position` lines; nodes without a position are auto-placed.
 * `pin`/`hide`/`hide tag` remain document display state; their UI lives in the
   properties panel and application menu, not a removed view bar.
@@ -622,19 +633,22 @@ Group boundaries are compound layout parents, so a link whose endpoint is a `gro
 is drawn from the boundary's computed rectangle but does not steer auto-layout; the
 ranks come from the entity links only. Such a document stays valid and renderable.
 
-### 7.3 Style overrides
+### 7.3 Inline styles
 
 ```
-style Id "{" StyleLine* "}"
+StyleStmt := "style" "{" StyleLine* "}"       // inside an object or link block
 StyleLine := fill ColorHex | stroke ColorHex | text ColorHex | icon Ident
            | shape (rect | round | cyl | queue | person | note)
+           | head Marker | tail Marker | line (solid | dashed | dotted)
+           | route (orthogonal | straight | curved) | width Number
+           | sparks Integer | speed Number | technology QuotedText
 ```
 
 * Colors: `#rgb` / `#rrggbb`. Theme supplies all defaults; `style` is override-only.
-* Style overrides are also valid **inside** object/link blocks (`style { … }` line),
-  canonical printer hoists them to top-level `style` statements? **No** — printer keeps
-  styles where the user put them (stable diffing); hoisting is a formatter option, off
-  by default.
+* Styles live only inside their owning object/link block. There is no top-level
+  `style <id>` statement and no second collection of style targets in the IR.
+* Link texture is written `line dashed`, `line solid`, or `line dotted`; the old
+  bare `dashed` attribute and persisted dashed boolean are rejected/removed.
 
 ## 8. Mermaid import (converter)
 
@@ -669,7 +683,7 @@ nested subgraph ids): warning + skipped, never silent.
 
 ## 9. Mermaid export (lossy, declared)
 
-`PDL → flowchart TD` with:
+`PDL → flowchart <dir>` with:
 
 * Objects → shapes per inverse mapping table; groups → `subgraph`.
 * Links → `-->` with `|label|`; type retained in label prefix when non-`uses`
@@ -682,7 +696,8 @@ nested subgraph ids): warning + skipped, never silent.
 imported from …`), properties, notes detach, icons (built-in and document-declared), endpoint perimeter anchors,
 waypoints, overlap overrides, object stacking order, custom shapes, decomposition
 links (`drilldown`, §3.2) and embedded source (`source`, §3.3) — mermaid has neither
-concept, so both are named in the drop list the export reports.
+concept, so both are named in the drop list the export reports. The automatic layout
+direction maps to Mermaid's `flowchart <LR|TB|RL|BT>` declaration; it is not a drop.
 C4 export mode (`--c4`): emits C4Context/Container statements when kinds fit, else
 fallback flowchart.
 
@@ -690,17 +705,16 @@ fallback flowchart.
 
 | Code | Severity | Rule |
 |---|---|---|
-| P100 | error | duplicate object/flow id |
+| P100 | error | duplicate object, link, or flow id |
 | P101 | error | link/flow-step endpoint resolves to nothing |
 | P102 | error | import cycle |
 | P103 | error | import path escapes workspace |
-| P104 | error | flow msg-step references non-existent link pair (without `as`) |
+| P104 | error | flow message references a non-existent explicit link id |
 | P105 | error | group `contains` unknown id / nested group in group (v1: flat groups) |
 | P106 | error | note `attach` unknown id |
 | P200 | warning | missing import file (renderable without it) |
 | P201 | warning | orphan object (no links, no flow references) |
 | P202 | warning | empty flow / flow without visual steps |
-| P203 | warning | `style` targets non-existent id |
 | P204 | info | position overlaps (reported, not fixed) |
 | P206 | error | duplicate document icon handle |
 | P207 | error | document icon handle collides with a built-in icon |
@@ -725,7 +739,7 @@ Exit codes per SPEC FR-X. All findings carry `line:col` of the offending token.
 
 * Fixed section order (§2), objects in **first-definition order**, links likewise.
 * One attribute per line; 2-space indent per block level.
-* Quotes on all strings; explicit link ids only when referenced (§4 rule).
+* Quotes on all strings; every recorded link id is emitted, referenced or not.
 * Printer is idempotent: `format(format(x)) == format(x)` — golden-tested.
 * Formatter preserves comments by attaching them to the following statement.
 
@@ -741,8 +755,8 @@ Exit codes per SPEC FR-X. All findings carry `line:col` of the offending token.
 ```ebnf
 file        = "pcd" version , { stmt } ;
 version     = number , [ "." number ] ;
-stmt        = meta | import | icon | object | link | flow | layoutstmt | style ;
-meta        = ("title" string) | ("level" ident) | ("direction" ident) | ("theme" ident) ;
+stmt        = meta | import | icon | object | link | flow | layoutstmt ;
+meta        = ("title" string) | ("level" ident) | ("theme" ident) ;
 import      = "import" ident "as" path ;
 icon        = "icon" ident "{" , [ "label" string ] , "media" string , "data" string , "}" ;
 object      = kind ident , [ string ] , [ "{" , { attr } , "}" ] ;
@@ -760,6 +774,8 @@ flow        = "flow" , [ string ] , [ "as" , ident ] , "{" ,
               | "presentation" ] ,
               { step } , "}" ;
 step        = ( intro | msg | process | alt | par | goto | info | conclusion ) , [ delay ] , [ advance ] ;
+msg         = ident , [ ":" , string ] , [ "flip" ] ;
+intro       = "intro" , prose ;
 delay       = "delay" , number ;   (* per-step dwell in ms, F-18 *)
 advance     = "advance" , ( "click" | "end" ) ;  (* click cycles until the next click *)
 alt         = "alt" , [ string ] , "{" , { branch } , "}" ;
@@ -771,7 +787,6 @@ anchor      = "anchor" , ("from" | "to") , number ;   (* normalized 0 <= n < 1 *
 layoutstmt  = ("layout" , ("auto" , ident | "saved"))
             | ("position" , ident , "(" , number , "," , number , ")")
             | ("pin" , ident) | ("hide" , [ "tag" ] , ident) ;
-style       = "style" , ident , "{" , { styleline } , "}" ;
 (* IR v10: `drilldown` and `source` are object attributes — see `attr` above. *)
 ```
 
@@ -787,7 +802,6 @@ from the grammar tests.)
 pcd 1.0
 title "Checkout"
 level container
-direction LR
 
 import common as "../common/actors.pcd"      # provides common.psp
 
@@ -798,13 +812,17 @@ system shop "Webshop" {
   tag core
   property owner "team-commerce"
 }
-container api "Checkout API" { technology "Go" tag core pci }
+container api "Checkout API" {
+  technology "Go"
+  tag core pci
+  style { fill #2d6cdf }
+}
 datastore db "Orders DB" { technology "PostgreSQL" }
 queue events "order.events" { technology "Kafka" }
 system_ext psp "Payment Provider"            # imported in real files; inlined here
 group ctx "Checkout context" { contains api db }
 
-user -> shop : "browses catalog"
+user -> shop : "browses catalog" as L2
 shop -requests-> api : "POST /checkout" as L1
 api -writes-> db
 api -publishes-> events as L3
@@ -812,14 +830,14 @@ api -requests-> psp : "charge card" as L4
 
 flow "Happy path" as happy {
   intro "Customer buys a cart"
-  user -> shop : "adds to cart"
+  L2 : "adds to cart"
   process api "Validates cart"
   alt "payment method" {
-    "card"    { api -> psp : "charge" as L4 }
+    "card"    { L4 : "charge" }
     "invoice" { info "invoicing not in this story" }
   }
   par "fan-out" {
-    { api -> events as L3 : "order created" }
+    { L3 : "order created" }
     { process mailx "send receipt" }        # unknown id `mailx` → P101 (kept for corpus test)
   }
   info "PCI scope ends at PSP"
@@ -829,8 +847,6 @@ flow "Happy path" as happy {
 layout auto LR
 position user (80, 120)
 position api (420, 90)
-
-style api { fill #2d6cdf }
 ```
 
 > The deliberately broken line (`process mailx`) documents that **semantic** validation
@@ -857,9 +873,9 @@ Rulings made while implementing M1 (docs/milestones/M1.md D-M1-*). The grammar i
   attach to the next parsed statement, never dropped (§6).
 
 **Grammar**
-- E-05 Msg-step modifiers `: "label"`, `as Ref`, `flip` are order-free (§14's
-  `as L3 : "label"` is legal; §6's label-first ordering was narrower than
-  intended). The EBNF above is the normative superset.
+- E-05 Message steps are reference-only (IR v14, ADR 0009): `L1`,
+  `L1 : "step label"`, and `L1 : "response" flip`. The link id precedes the optional
+  label and `flip`; there is no `as` modifier or second arrow/endpoints in a flow.
 - E-06 `goto` requires a target (§6's optional Target was a typo); a quoted
   target must be `"path#flowId"`. `return end` is the default and is not stored.
 - E-07 Reversed arrows normalize: `a <- b` stores `from=b, to=a` (plus type);
@@ -889,9 +905,9 @@ Rulings made while implementing M1 (docs/milestones/M1.md D-M1-*). The grammar i
   semantic findings never abort (§10, §14 sample).
 
 **Validation**
-- E-16 P104 covers both msg-step forms: without `as`, an undirected link pair
-  must exist in either direction; with `as`, the referenced link id must exist.
-  P106 applies to any object used as `attach` target. P201 counts links and flow
+- E-16 P104 requires the message's explicit link id to exist; endpoint-pair and
+  positional fallback were removed in IR v14. P106 applies to any object used as
+  `attach` target. P201 counts links and flow
   references only (attached notes still warn — accepted). P202 "visual" steps =
   msg/process/alt/par/goto. Severity split (§10) gates the CLI exit code:
   **exit 1 only for error-severity findings**; warnings/info never fail
@@ -904,7 +920,7 @@ Rulings made while implementing M1 (docs/milestones/M1.md D-M1-*). The grammar i
 
 **Canonical IR JSON**
 - E-19 Key order is fixed (TS builder order = Go struct field order); empty
-  arrays omitted; `true`-only booleans (`bidir`, `flip`, `dashed`); 2-space
+  arrays omitted; `true`-only booleans (`bidir`, `flip`); 2-space
   indent + trailing newline; no HTML escaping in `<`, `>`, `&` (§11).
 
 - E-26 Step prose blocks: `intro`, `info`, `conclusion`, a `process`
@@ -914,16 +930,25 @@ Rulings made while implementing M1 (docs/milestones/M1.md D-M1-*). The grammar i
   is `E120`. The IR stores the joined text in the existing `text`/`description`
   string, so no field was added and old documents round-trip unchanged.
 
-- E-25 Flow notes (IR v13): `description { text "…" … }` is one atomic block with
-  one `text` line per authored Markdown line; an empty block is E119. The optional
-  bare `presentation` flag stores the **Show during presentation** setting. Both
-  are flow attributes printed before steps, in the order description, block, flag.
+- E-25 Flow notes (IR v14): the quoted `description "…"` and block
+  `description { text "…" … }` forms both populate one `description` string; block
+  lines join with `\n`, and `descriptionLines` no longer exists. An empty block is
+  E119. The optional bare `presentation` flag stores the **Show during presentation**
+  setting. Description and flag are flow attributes printed before steps.
   The supported Markdown is a local typed subset — headings, bold, italic, inline
   code, bullet and numbered lists and links — parsed once and reused by the
   presentation aside and the `.md` export; raw HTML is text, images are unsupported,
   and only http(s), mailto and relative URLs become links. Exported notes headings
   are nested one level below a single-flow heading (`#`) and two below the
   all-flows flow heading (`##`).
+
+- E-27 Single-owner DSL (IR v14, ADR 0009): automatic layout direction is owned
+  solely by `layout auto <LR|TB|RL|BT>` (implicit `LR` when absent); top-level
+  `direction` and top-level `style <id>` are rejected. Styles remain inline on their
+  object/link, link labels remain in the link header, and `line dashed|solid|dotted`
+  replaces the bare `dashed` line and boolean. Message steps reference explicit link
+  ids and no longer carry endpoint pairs. These are breaking grammar and IR changes,
+  not compatibility aliases.
 
 **Import converters (§8)**
 - E-20 Converters are best-effort and never silent: presentation directives →

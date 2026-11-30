@@ -26,7 +26,7 @@ position client (60, 320)
 position api (660, 320)
 
 flow "Route" as route {
-  client -> api : "round trip" as L1
+  L1 : "round trip"
 }
 `;
 

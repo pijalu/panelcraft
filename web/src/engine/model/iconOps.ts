@@ -9,7 +9,7 @@
 
 import { ICON_MEDIA_TYPES, decodeIconSvg, isCanonicalBase64, svgIssues } from '../format/iconSvg';
 import { isBuiltinIcon } from './icons';
-import type { Doc, IconDecl, Obj, StyleStmt } from './types';
+import type { Doc, IconDecl, Obj } from './types';
 
 /** PDL identifier + reserved-handle rules for a project icon handle. */
 export const ICON_HANDLE = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
@@ -20,8 +20,6 @@ export interface IconUsage {
   objects: string[];
   /** Objects carrying `style { icon name }`. */
   styleObjects: string[];
-  /** Top-level `style <target> { icon name }` statements. */
-  styles: string[];
 }
 
 export interface IconDocResult {
@@ -38,20 +36,16 @@ export type RemoveResult =
 export function iconUsages(doc: Doc, id: string): IconUsage {
   const objects: string[] = [];
   const styleObjects: string[] = [];
-  const styles: string[] = [];
   for (const o of doc.objects) {
     if (o.icon === id) objects.push(o.id);
     if (o.style?.icon === id) styleObjects.push(o.id);
   }
-  for (const st of doc.styles) {
-    if (st.style.icon === id) styles.push(st.target);
-  }
-  return { objects, styleObjects, styles };
+  return { objects, styleObjects };
 }
 
 /** Total reference count of an icon handle. */
 export const iconUsageCount = (usages: IconUsage): number =>
-  usages.objects.length + usages.styleObjects.length + usages.styles.length;
+  usages.objects.length + usages.styleObjects.length;
 
 /** Handles already taken: built-ins plus the document's own declarations. */
 export function takenHandles(doc: Doc, ignore?: string): Set<string> {
@@ -113,9 +107,6 @@ function withRenamedIcon(o: Obj, from: string, to: string): Obj {
   };
 }
 
-const withRenamedStyle = (st: StyleStmt, from: string, to: string): StyleStmt =>
-  st.style.icon === from ? { ...st, style: { ...st.style, icon: to } } : st;
-
 /**
  * Rename a handle and every reference to it in one transition (atomic: either
  * the declaration and all references move, or nothing does).
@@ -134,7 +125,6 @@ export function renameIcon(doc: Doc, from: string, to: string): IconDocResult {
       ...doc,
       icons,
       objects: doc.objects.map((o) => withRenamedIcon(o, from, to)),
-      styles: doc.styles.map((st) => withRenamedStyle(st, from, to)),
     },
     refs: iconUsageCount(usages),
   };
@@ -154,13 +144,7 @@ function withoutIconRefs(doc: Doc, id: string): Doc {
     }
     return next;
   });
-  const styles = doc.styles.map((st) => {
-    if (st.style.icon !== id) return st;
-    const style = { ...st.style };
-    delete style.icon;
-    return { ...st, style };
-  });
-  return { ...doc, objects, styles };
+  return { ...doc, objects };
 }
 
 /**

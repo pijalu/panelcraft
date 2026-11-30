@@ -1,6 +1,5 @@
 pcd 1.0
 level container
-direction TB
 
 person u "Alice"
 container web "Web Shop"
@@ -14,3 +13,5 @@ web -> db
 web -dotted-> psp
 web -thick-> q
 web -> n
+
+layout auto TB

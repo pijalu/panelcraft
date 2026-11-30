@@ -12,7 +12,7 @@ flow "Checkout" as checkout {
     text ""
     text "The story runs **left to right**."
   }
-  a -> b : "order" presentation {
+  ab : "order" presentation {
     description {
       text "One order, two systems."
       text ""

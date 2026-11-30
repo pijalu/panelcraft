@@ -16,7 +16,7 @@ ada -> web as aw
 
 flow "Checkout" as main {
   intro "Kick off"
-  ada -> web : "send"
+  aw : "send"
   info "queued"
   conclusion "done"
 }

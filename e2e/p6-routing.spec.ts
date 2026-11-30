@@ -13,19 +13,15 @@ system b "API"
 system c "Worker"
 system d "Store"
 
-a -requests-> b as L1 {
-  label "submit request"
+a -requests-> b : "submit request" as L1 {
   waypoint (220, 180)
 }
-c -publishes-> d as L2 {
-  label "audit event"
+c -publishes-> d : "audit event" as L2 {
   style {
     route straight
   }
 }
-a -> d as L3 {
-  label "fallback"
-}
+a -> d : "fallback" as L3
 
 layout saved
 position a (40, 40)

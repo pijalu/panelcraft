@@ -118,36 +118,19 @@ func checkDupIds(doc *ir.Doc, out []Diagnostic) []Diagnostic {
 		flows = append(flows, idEntry{doc.Flows[i].ID, doc.Flows[i].Pos})
 	}
 	dup("flow", flows)
+	links := make([]idEntry, 0, len(doc.Links))
+	for i := range doc.Links {
+		links = append(links, idEntry{doc.Links[i].ID, doc.Links[i].Pos})
+	}
+	dup("link", links)
 	return out
 }
 
 // --- P101 + P104 (endpoints and flow steps) ----------------------------------
 
-// linkPairs: undirected link pairs "a|b" (both directions) for P104 matching.
-func linkPairs(doc *ir.Doc) map[string]bool {
-	s := map[string]bool{}
-	for i := range doc.Links {
-		l := &doc.Links[i]
-		s[l.From+"|"+l.To] = true
-		s[l.To+"|"+l.From] = true
-	}
-	return s
-}
-
-func checkMsgStep(s *ir.Step, s2 ids, pairs map[string]bool, out []Diagnostic) []Diagnostic {
-	for _, end := range []string{s.From, s.To} {
-		if !endpointOk(end, s2) {
-			out = append(out, diag("P101", fmt.Sprintf("endpoint \"%s\" resolves to nothing", end), s.Pos.Line, s.Pos.Col))
-		}
-	}
-	if s.LinkRef != "" {
-		if !s2.links[s.LinkRef] {
-			out = append(out, diag("P104", fmt.Sprintf("msg step references link \"%s\" which does not exist", s.LinkRef), s.Pos.Line, s.Pos.Col))
-		}
-		return out
-	}
-	if !pairs[s.From+"|"+s.To] {
-		out = append(out, diag("P104", fmt.Sprintf("no link between \"%s\" and \"%s\" (draw one or use `as`)", s.From, s.To), s.Pos.Line, s.Pos.Col))
+func checkMsgStep(s *ir.Step, s2 ids, out []Diagnostic) []Diagnostic {
+	if !s2.links[s.LinkRef] {
+		out = append(out, diag("P104", fmt.Sprintf("msg step references link \"%s\" which does not exist", s.LinkRef), s.Pos.Line, s.Pos.Col))
 	}
 	return out
 }
@@ -262,10 +245,10 @@ func isVisualStep(s *ir.Step) bool {
 	return s.Type == "msg" || s.Type == "process" || s.Type == "alt" || s.Type == "par" || s.Type == "goto"
 }
 
-func checkStep(s *ir.Step, s2 ids, pairs map[string]bool, out []Diagnostic) []Diagnostic {
+func checkStep(s *ir.Step, s2 ids, out []Diagnostic) []Diagnostic {
 	switch s.Type {
 	case "msg":
-		out = checkMsgStep(s, s2, pairs, out)
+		out = checkMsgStep(s, s2, out)
 	case "process":
 		if !endpointOk(s.Target, s2) {
 			out = append(out, diag("P101", fmt.Sprintf("process target \"%s\" resolves to nothing", s.Target), s.Pos.Line, s.Pos.Col))
@@ -273,13 +256,13 @@ func checkStep(s *ir.Step, s2 ids, pairs map[string]bool, out []Diagnostic) []Di
 	case "alt":
 		for bi := range s.Branches {
 			for si := range s.Branches[bi].Steps {
-				out = checkStep(&s.Branches[bi].Steps[si], s2, pairs, out)
+				out = checkStep(&s.Branches[bi].Steps[si], s2, out)
 			}
 		}
 	case "par":
 		for li := range s.Lanes {
 			for si := range s.Lanes[li] {
-				out = checkStep(&s.Lanes[li][si], s2, pairs, out)
+				out = checkStep(&s.Lanes[li][si], s2, out)
 			}
 		}
 	}
@@ -287,7 +270,6 @@ func checkStep(s *ir.Step, s2 ids, pairs map[string]bool, out []Diagnostic) []Di
 }
 
 func checkFlowSteps(doc *ir.Doc, s ids, out []Diagnostic) []Diagnostic {
-	pairs := linkPairs(doc)
 	for i := range doc.Links {
 		l := &doc.Links[i]
 		if !endpointOk(l.From, s) || !endpointOk(l.To, s) {
@@ -299,7 +281,7 @@ func checkFlowSteps(doc *ir.Doc, s ids, out []Diagnostic) []Diagnostic {
 	}
 	for fi := range doc.Flows {
 		for si := range doc.Flows[fi].Steps {
-			out = checkStep(&doc.Flows[fi].Steps[si], s, pairs, out)
+			out = checkStep(&doc.Flows[fi].Steps[si], s, out)
 		}
 	}
 	return out
@@ -353,9 +335,6 @@ func checkImports(doc *ir.Doc, file string, src ImportSource, out []Diagnostic) 
 // spec-literal: goto does not count, P201).
 func collectRefs(x *ir.Step, referenced map[string]bool) {
 	switch x.Type {
-	case "msg":
-		referenced[x.From] = true
-		referenced[x.To] = true
 	case "process":
 		referenced[x.Target] = true
 	case "alt":
@@ -426,16 +405,6 @@ func checkFlowsEmpty(doc *ir.Doc, out []Diagnostic) []Diagnostic {
 	return out
 }
 
-func checkStyles(doc *ir.Doc, s ids, out []Diagnostic) []Diagnostic {
-	for i := range doc.Styles {
-		st := &doc.Styles[i]
-		if !endpointOk(st.Target, s) {
-			out = append(out, diagSev("P203", fmt.Sprintf("style targets non-existent id \"%s\"", st.Target), st.Pos.Line, st.Pos.Col, SevWarning))
-		}
-	}
-	return out
-}
-
 func checkOverlaps(doc *ir.Doc, out []Diagnostic) []Diagnostic {
 	if doc.Layout == nil {
 		return out
@@ -490,7 +459,6 @@ func Validate(doc *ir.Doc, opts Options) []Diagnostic {
 	out = checkObjects(doc, s, out)
 	out = checkOrphans(doc, s, out)
 	out = checkFlowsEmpty(doc, out)
-	out = checkStyles(doc, s, out)
 	out = checkOverlaps(doc, out)
 	SortByPosition(out)
 	return out

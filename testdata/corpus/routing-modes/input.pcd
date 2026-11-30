@@ -11,14 +11,11 @@ client -requests-> api as direct {
     route straight
   }
 }
-api -publishes-> worker as curve {
-  label "jobs"
+api -publishes-> worker : "jobs" as curve {
   style {
     route curved
     width 2
   }
   waypoint (300, 180)
 }
-client -> worker as ortho {
-  label "fallback"
-}
+client -> worker : "fallback" as ortho

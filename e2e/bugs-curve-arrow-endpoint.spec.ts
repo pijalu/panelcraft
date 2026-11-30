@@ -15,8 +15,7 @@ const DOC = `pcd 1.0
 person customer "Customer"
 system shop "Shop"
 
-customer -buys-> shop as L1 {
-  label "buys"
+customer -buys-> shop : "buys" as L1 {
   style {
     route curved
   }

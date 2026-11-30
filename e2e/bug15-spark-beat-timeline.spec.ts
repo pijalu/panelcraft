@@ -34,13 +34,13 @@ position ledger (840, 120)
 
 flow "Beats" as beats {
   intro "Start"
-  ada -> shop : "one" as L1
-  shop -> bank : "many" as L2
-  bank -> ledger : "reverse" as L3 flip
-  shop -> ledger : "both" as L4
+  L1 : "one"
+  L2 : "many"
+  L3 : "reverse" flip
+  L4 : "both"
   par "lane pair" {
-    { ada -> shop : "lane one" as L1 }
-    { shop -> bank : "lane two" as L2 }
+    { L1 : "lane one" }
+    { L2 : "lane two" }
   }
   conclusion "Done"
 }

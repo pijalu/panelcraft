@@ -84,7 +84,7 @@ export const FRESH: FlowPlayerState = {
  * current step's one-line description, including on the closing card.
  */
 function notesOf(flow?: Flow): Pick<FlowPlayerState, 'flowDescription' | 'showFlowNotes'> {
-  const source = flow?.descriptionLines?.join('\n') ?? flow?.description ?? '';
+  const source = flow?.description ?? '';
   return {
     flowDescription: source,
     showFlowNotes: flow?.presentation === true && source.trim() !== '',

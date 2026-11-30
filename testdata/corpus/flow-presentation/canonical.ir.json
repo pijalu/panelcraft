@@ -1,16 +1,15 @@
 {
-  "irVersion": 13,
+  "irVersion": 14,
   "formatVersion": "1.0",
   "title": "Presentation metadata",
   "level": "container",
-  "direction": "LR",
   "objects": [
     {
       "kind": "person",
       "id": "user",
       "name": "Shopper",
       "pos": {
-        "line": 6,
+        "line": 5,
         "col": 1
       }
     },
@@ -19,7 +18,7 @@
       "id": "shop",
       "name": "Webshop",
       "pos": {
-        "line": 7,
+        "line": 6,
         "col": 1
       }
     },
@@ -28,7 +27,7 @@
       "id": "api",
       "name": "Checkout API",
       "pos": {
-        "line": 8,
+        "line": 7,
         "col": 1
       }
     },
@@ -37,7 +36,7 @@
       "id": "db",
       "name": "Orders DB",
       "pos": {
-        "line": 9,
+        "line": 8,
         "col": 1
       }
     }
@@ -49,7 +48,7 @@
       "to": "shop",
       "label": "Browses",
       "pos": {
-        "line": 11,
+        "line": 10,
         "col": 1
       }
     },
@@ -59,7 +58,7 @@
       "to": "api",
       "label": "POST /checkout",
       "pos": {
-        "line": 12,
+        "line": 11,
         "col": 1
       }
     },
@@ -68,7 +67,7 @@
       "from": "api",
       "to": "db",
       "pos": {
-        "line": 13,
+        "line": 12,
         "col": 1
       }
     }
@@ -88,14 +87,12 @@
             "durationMs": 300
           },
           "pos": {
-            "line": 17,
+            "line": 16,
             "col": 3
           }
         },
         {
           "type": "msg",
-          "from": "user",
-          "to": "shop",
           "label": "Submit order",
           "linkRef": "L1",
           "delayMs": 2500,
@@ -108,7 +105,7 @@
             "durationMs": 300
           },
           "pos": {
-            "line": 22,
+            "line": 21,
             "col": 3
           }
         },
@@ -121,7 +118,7 @@
             "mode": "hold"
           },
           "pos": {
-            "line": 27,
+            "line": 26,
             "col": 3
           }
         },
@@ -134,8 +131,6 @@
               "steps": [
                 {
                   "type": "msg",
-                  "from": "api",
-                  "to": "db",
                   "label": "store order",
                   "linkRef": "L3",
                   "description": "Card payments are stored with the PSP reference.",
@@ -147,13 +142,13 @@
                     "durationMs": 0
                   },
                   "pos": {
-                    "line": 33,
+                    "line": 32,
                     "col": 7
                   }
                 }
               ],
               "pos": {
-                "line": 32,
+                "line": 31,
                 "col": 5
               }
             },
@@ -165,13 +160,13 @@
                   "text": "invoicing not in this story",
                   "description": "Invoices are out of scope for this flow.",
                   "pos": {
-                    "line": 40,
+                    "line": 39,
                     "col": 7
                   }
                 }
               ],
               "pos": {
-                "line": 39,
+                "line": 38,
                 "col": 5
               }
             }
@@ -181,7 +176,7 @@
             "mode": "auto"
           },
           "pos": {
-            "line": 31,
+            "line": 30,
             "col": 3
           }
         },
@@ -194,7 +189,7 @@
                 "type": "info",
                 "text": "emit order.created",
                 "pos": {
-                  "line": 50,
+                  "line": 49,
                   "col": 7
                 }
               }
@@ -204,7 +199,7 @@
                 "type": "info",
                 "text": "queue receipt",
                 "pos": {
-                  "line": 53,
+                  "line": 52,
                   "col": 7
                 }
               }
@@ -216,7 +211,7 @@
             "durationMs": 0
           },
           "pos": {
-            "line": 48,
+            "line": 47,
             "col": 3
           }
         },
@@ -227,7 +222,7 @@
           "ret": "here",
           "description": "Loop back for the next order.",
           "pos": {
-            "line": 60,
+            "line": 59,
             "col": 3
           }
         },
@@ -241,15 +236,25 @@
             "y": 0
           },
           "pos": {
-            "line": 63,
+            "line": 62,
             "col": 3
           }
         }
       ],
       "pos": {
-        "line": 15,
+        "line": 14,
         "col": 1
       }
     }
-  ]
+  ],
+  "layout": {
+    "directive": {
+      "mode": "auto",
+      "dir": "LR"
+    },
+    "pos": {
+      "line": 68,
+      "col": 1
+    }
+  }
 }

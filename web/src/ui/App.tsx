@@ -723,7 +723,12 @@ function flowEditingArgs(
     // non-empty file with an older canvas projection still awaiting render.
     text: flowSessionText(source.text, code.snapshot),
     version: ws.version,
-    onChangeText: (next) => code.machine.textChanged(next),
+    onChangeText: (next, linkRenames) => {
+      // Flow materialisation owns these id assignments. Adopt them before the
+      // debounced document apply so an immediate drawing edit cannot look like
+      // a connector deletion and prune the new flow's steps.
+      code.changeFlowText(next, linkRenames);
+    },
     setSelection,
     clearCanvasSelection: () => canvas.ctrlRef.current?.setSelection([]),
   };

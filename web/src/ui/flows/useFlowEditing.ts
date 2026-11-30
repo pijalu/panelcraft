@@ -4,13 +4,14 @@
 import { useRef, useState } from 'preact/hooks';
 import { useFlowSession, type FlowSession } from './flowSession';
 import type { FlowSelection } from './flowTypes';
+import type { LinkRename } from '../../engine/model/linkOps';
 
 export interface FlowEditingArgs {
   /** Text of the open file. */
   text: string;
   /** Workspace emit counter; a bump means the file is authoritative again. */
   version: number;
-  onChangeText(next: string): void;
+  onChangeText(next: string, linkRenames: LinkRename[]): void;
   setSelection(next: FlowSelection | null): void;
   /** Drop the canvas selection, so only the chosen step is highlighted. */
   clearCanvasSelection(): void;

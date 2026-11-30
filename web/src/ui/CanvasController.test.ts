@@ -898,6 +898,39 @@ describe('state notifications', () => {
     expect(spy.mock.calls.at(-1)?.[0].links[0]?.line).toBe('dashed');
     c2.destroy();
   });
+
+  it('publishes an explicit link rename and its inverse through undo/redo', () => {
+    const spy = vi.fn();
+    const c2 = new CanvasController(svg, { onState: spy });
+    c2.loadState({
+      objects: [
+        { id: 'a', kind: 'system', name: 'A', x: 100, y: 100, w: 120, h: 60 },
+        { id: 'b', kind: 'system', name: 'B', x: 400, y: 100, w: 120, h: 60 },
+      ],
+      links: [{ id: 'L1', from: 'a', to: 'b' }],
+    });
+    c2.setSelection([], ['L1']);
+    spy.mockClear();
+
+    c2.updateLink('L1', { id: 'orders' });
+    expect(spy.mock.calls.at(-1)?.[0]).toMatchObject({
+      links: [{ id: 'orders' }],
+      selection: { links: ['orders'] },
+      linkRename: { from: 'L1', to: 'orders' },
+    });
+
+    c2.undoCommand();
+    expect(spy.mock.calls.at(-1)?.[0]).toMatchObject({
+      links: [{ id: 'L1' }],
+      linkRename: { from: 'orders', to: 'L1' },
+    });
+    c2.redoCommand();
+    expect(spy.mock.calls.at(-1)?.[0]).toMatchObject({
+      links: [{ id: 'orders' }],
+      linkRename: { from: 'L1', to: 'orders' },
+    });
+    c2.destroy();
+  });
 });
 
 describe('M6 session fade + positions (FR-V1/V2/V3)', () => {

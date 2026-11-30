@@ -19,7 +19,7 @@ system shop "Shop"
 ada -> shop as L1
 
 flow "Checkout" as main {
-  ada -> shop : "order" delay 10000 presentation {
+  L1 : "order" delay 10000 presentation {
     description {
       text "## Why"
       text "One order, two systems."

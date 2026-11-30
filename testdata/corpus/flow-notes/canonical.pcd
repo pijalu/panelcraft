@@ -17,7 +17,7 @@ flow "Checkout" as checkout {
   }
   presentation
   intro "Start"
-  a -> b : "send" presentation {
+  ab : "send" presentation {
     description "The current step, not the flow notes."
   }
 }

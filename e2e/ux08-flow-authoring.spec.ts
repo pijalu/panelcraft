@@ -175,17 +175,17 @@ for (const theme of THEMES) {
     await settle(page);
     await capture(page, `ux08-flow-authoring-nested-${theme}`);
 
-    // Message endpoints are closed lists of the diagram's shapes: a reader picks
-    // a name, never transcribes an id, and the row keeps diagnosing a stale one.
+    // The connector is a closed list of existing links: a reader picks a named
+    // relationship, and the step never transcribes endpoints or a second id.
     await page.getByTestId('step-0').click();
-    const from = page.getByTestId('insp-from');
-    const to = page.getByTestId('insp-to');
-    expect(await from.evaluate((el) => el.tagName)).toBe('SELECT');
-    expect(await to.evaluate((el) => el.tagName)).toBe('SELECT');
-    const chosen = await from.evaluate((el) => (el as HTMLSelectElement).selectedOptions[0]?.textContent ?? '');
+    const link = page.getByTestId('insp-link');
+    expect(await link.evaluate((el) => el.tagName)).toBe('SELECT');
+    const chosen = await link.evaluate((el) => (el as HTMLSelectElement).selectedOptions[0]?.textContent ?? '');
     for (const id of ids) expect(chosen).not.toContain(id);
+    await expect(page.getByTestId('insp-from')).toHaveCount(0);
+    await expect(page.getByTestId('insp-to')).toHaveCount(0);
     await expect(page.getByTestId('step-warn-0')).toHaveCount(0);
-    await capture(page, `ux08-flow-authoring-endpoints-${theme}`);
+    await capture(page, `ux08-flow-authoring-connector-${theme}`);
 
     // Reorder with the same pointer drag/drop interaction used for manual flows.
     await page.getByTestId('step-row-1').dragTo(page.getByTestId('step-row-0'));

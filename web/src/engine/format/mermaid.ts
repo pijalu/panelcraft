@@ -5,7 +5,7 @@
 // never silent (FR-M5). Converter codes: M100 info (ignored directive),
 // M200 warning (unsupported/unknown line).
 import { diag, type Diagnostic } from './diagnostics';
-import { IR_VERSION, type Doc, type Flow, type FlowStep, type Link, type Obj, type StyleBlock } from '../model/types';
+import { IR_VERSION, type Dir, type Doc, type Flow, type FlowStep, type Link, type Obj, type StyleBlock } from '../model/types';
 
 export const M = { ignored: 'M100', unsupported: 'M200' } as const;
 
@@ -265,13 +265,13 @@ const parseStyleAttrs = (raw: string): StyleBlock => {
   for (const part of raw.split(',')) {
     const [key, value] = part.split(':').map((t) => t.trim());
     if (key === undefined || value === undefined) {
-      if (value === undefined && key === 'stroke-dasharray') style.dashed = true;
+      if (value === undefined && key === 'stroke-dasharray') style.line = 'dashed';
       continue;
     }
     if (key === 'fill') style.fill = value;
     else if (key === 'stroke') style.stroke = value;
     else if (key === 'color') style.text = value;
-    else if (key === 'stroke-dasharray') style.dashed = true;
+    else if (key === 'stroke-dasharray') style.line = 'dashed';
   }
   return style;
 };
@@ -350,16 +350,16 @@ const flowLine = (ctx: ConvertCtx, raw: string, lineNo: number): void => {
   }
 };
 
-const DIRS: Record<string, NonNullable<Doc['direction']>> = { TD: 'TB', TB: 'TB', LR: 'LR', RL: 'RL', BT: 'BT' };
+const DIRS: Record<string, Dir> = { TD: 'TB', TB: 'TB', LR: 'LR', RL: 'RL', BT: 'BT' };
 const HEADER_RE = /^(flowchart|graph)(?:\s+([A-Za-z]{1,2}))?\s*$/;
 
 /** Direction from a flowchart/graph header line (undefined = none). */
 const applyDir = (
   ctx: ConvertCtx,
   head: RegExpExecArray,
-  current: Doc['direction'],
+  current: Dir | undefined,
   lineNo: number,
-): Doc['direction'] => {
+): Dir | undefined => {
   const token = head[2];
   const dir = token === undefined ? undefined : DIRS[token];
   if (token !== undefined && dir === undefined) {
@@ -409,7 +409,6 @@ export function fromSequence(src: string): MermaidResult {
     objects: ctx.objects,
     links: ctx.links,
     flows,
-    styles: [],
   };
   return { doc, diagnostics: ctx.diags };
 }
@@ -436,19 +435,18 @@ function seqMessage(ctx: ConvertCtx, steps: FlowStep[], line: string, lineNo: nu
   if (msg === null) return false;
   const [, from, arrow, to, label] = msg;
   const text = label!.trim();
+  const id = `L${ctx.links.length + 1}`;
   steps.push({
     type: 'msg',
-    from: from!,
-    to: to!,
-    ...(text === '' ? {} : { label: text }),
+    linkRef: id,
     pos: { line: lineNo, col: 1 },
   });
   ctx.links.push({
     from: from!,
     to: to!,
-    id: undefined,
+    id,
     label: text || undefined,
-    style: arrow!.startsWith('--') ? { dashed: true } : undefined,
+    style: arrow!.startsWith('--') ? { line: 'dashed' } : undefined,
     pos: { line: lineNo, col: 1 },
   });
   return true;
@@ -460,7 +458,7 @@ export function fromMermaid(src: string): MermaidResult {
     return fromSequence(src); // FR-M3
   }
   const ctx = newCtx();
-  let direction: Doc['direction'] = undefined;
+  let direction: Dir | undefined;
   let inFrontmatter = false;
   const lines = src.split('\n');
   for (let n = 0; n < lines.length; n += 1) {
@@ -488,13 +486,15 @@ export function fromMermaid(src: string): MermaidResult {
     formatVersion: '1.0',
     title: undefined,
     level: 'container',
-    direction,
+    layout: direction === undefined ? undefined : {
+      directive: { mode: 'auto', dir: direction },
+      positions: [], pins: [], hidden: [], hiddenTags: [], pos: { line: 1, col: 1 },
+    },
     icons: [],
     imports: [],
     objects: ctx.objects,
     links: ctx.links,
     flows: [],
-    styles: [],
   };
   return { doc, diagnostics: ctx.diags };
 }

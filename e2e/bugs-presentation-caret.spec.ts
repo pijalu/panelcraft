@@ -20,7 +20,7 @@ ada -> shop as L1
 
 flow "Checkout" as main {
   intro "Start"
-  ada -> shop : "order" presentation {
+  L1 : "order" presentation {
     description {
       text "## Why"
       text "Does some other things"

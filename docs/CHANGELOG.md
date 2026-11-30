@@ -4,6 +4,20 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — breaking: single-owner diagram DSL (IR v14)
+
+- Flow messages now reference a stable connector id (`L1`, optionally with `: "label"`
+  and `flip`) instead of repeating endpoints. Custom-flow materialisation assigns
+  collision-free `L<n>` ids; structured connector rename/delete updates or prunes every
+  nested reference in the same undoable operation. Message labels inherit from their
+  connector unless explicitly overridden.
+- `layout auto LR|TB|RL|BT` solely owns layout direction, object/link style blocks are
+  inline-only, link labels live only in the link header, and `line solid|dashed|dotted`
+  is the sole line-texture representation. Flow notes use one `description` string.
+  Superseded syntax and IR fields are rejected/removed without legacy aliases; see
+  [ADR 0009](adr/0009-single-owner-dsl.md) and the updated
+  [file format](FILE-FORMAT.md).
+
 ## Unreleased — fix: editor chrome and quick placement (drawing-session review)
 
 - The editor transport bar that appears when a flow plays from the Flow Steps

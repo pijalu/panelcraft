@@ -74,7 +74,6 @@ function TextFields({ step, patch }: { step: { text: string }; patch: Patch }) {
 function MsgFields(props: {
   step: Extract<FlowStep, { type: 'msg' }>;
   patch: Patch;
-  objects: InspectorTargets['objects'];
   links: InspectorTargets['links'];
   inheritedLabel?: string;
 }) {
@@ -82,28 +81,12 @@ function MsgFields(props: {
   return (
     <>
       <KnownValueField
-        label={s('From')}
-        testid="insp-from"
-        value={step.from}
-        options={props.objects}
-        noneLabel={s('— none —')}
-        onChange={(from) => patch({ from, linkRef: undefined } as Partial<FlowStep>)}
-      />
-      <KnownValueField
-        label={s('To')}
-        testid="insp-to"
-        value={step.to}
-        options={props.objects}
-        noneLabel={s('— none —')}
-        onChange={(to) => patch({ to, linkRef: undefined } as Partial<FlowStep>)}
-      />
-      <KnownValueField
         label={s('Connector')}
         testid="insp-link"
-        value={step.linkRef ?? ''}
+        value={step.linkRef}
         options={props.links}
-        noneLabel={s('Match the endpoints')}
-        onChange={(id) => patch({ linkRef: id === '' ? undefined : id })}
+        noneLabel={s('— none —')}
+        onChange={(id) => { if (id !== '') patch({ linkRef: id }); }}
       />
       <Field
         label={s('Label')}
@@ -210,14 +193,9 @@ function GotoFields(props: {
 function SparkFields(props: { target: LinkStyleTarget; linkStyle: (p: LinkStylePatch) => void }) {
   const target = props.target;
   const style = target.status === 'ok' ? target.link.style : undefined;
-  const reason =
-    target.status === 'unresolved-ref'
-      ? s('This step points to connector {ref}, which is not in the diagram.', { ref: target.ref })
-      : target.status === 'ambiguous'
-        ? s('Several connectors match these endpoints. Select one on the canvas to set its reference.')
-        : target.status === 'missing'
-          ? s("No connector matches this step's endpoints.")
-          : null;
+  const reason = target.status === 'unresolved-ref'
+    ? s('This step points to connector {ref}, which is not in the diagram.', { ref: target.ref })
+    : null;
   const edit = (key: 'sparks' | 'speed', raw: string, valid: (n: number) => boolean, fallback: number): void => {
     if (target.status !== 'ok') return;
     const value = Number(raw);
@@ -421,7 +399,6 @@ function KindFields(props: {
       return <MsgFields
         step={step}
         patch={a.patch}
-        objects={targets.objects}
         links={targets.links}
         {...(props.inherited?.label === undefined ? {} : { inheritedLabel: props.inherited.label })}
       />;
