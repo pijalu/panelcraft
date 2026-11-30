@@ -456,7 +456,7 @@ function StepDescription(props: {
       label={s('Description')}
       hint={inherited !== undefined
         ? s('Inherited from the element. Edit to override for this flow; clear to inherit.')
-        : s('Shown beside the drawing while presenting. Markdown.')}
+        : s('Shown in a floating popup while presenting. Markdown.')}
       value={step.description ?? inheritedDescription ?? ''}
       onInput={(v) => props.patch({ description: v === '' ? undefined : v })}
       testid="insp-description"

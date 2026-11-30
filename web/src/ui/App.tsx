@@ -57,7 +57,7 @@ import { useDrawer } from './useDrawer';
 import { useShellDialogs } from './useShellDialogs';
 
 import type { FlowPlayerApi } from './flows/useFlowPlayer';
-import { flowNotesVisible, stepExplanationVisible } from './flows/flowController';
+import { flowNotesVisible } from './flows/flowController';
 import type { CodeSyncHandle } from './useCodeSync';
 import type { WorkspaceManager } from '../workspace/workspace';
 import { useStorageControls, type StorageControls } from './useStorageControls';
@@ -1017,7 +1017,7 @@ export function App() {
 
   return (
     <div
-      class={`app-shell${pres.presenting ? ' presenting' : ''}${pres.presenting && flowNotesVisible(player.state) ? ' has-flow-notes' : ''}${pres.presenting && stepExplanationVisible(player.state) ? ' has-step-explanation' : ''}`}
+      class={`app-shell${pres.presenting ? ' presenting' : ''}${pres.presenting && flowNotesVisible(player.state) ? ' has-flow-notes' : ''}`}
       data-presenting={pres.presenting ? 'true' : 'false'}
       data-testid="app-shell" data-workspace-ready={String(ws.ready)}
       data-panels={Object.entries(ui.layout.panels).map(([k, v]) => `${k}:${v}`).join(',')}

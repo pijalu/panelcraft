@@ -104,7 +104,7 @@ test.describe('UX08-WP13 flow presentation', () => {
     await settle(page);
     await page.getByTestId('present-open').click();
     await page.getByTestId('launcher-flow-flow1').click();
-    // The description narrates beside the drawing, not in the transport dock.
+    // The description appears in a floating popup, not in the transport narration.
     await expect(page.getByTestId('step-explanation')).toContainText('the order leaves the shop');
     await expect(page.getByTestId('present-description')).toHaveCount(0);
     await page.keyboard.press('Escape');

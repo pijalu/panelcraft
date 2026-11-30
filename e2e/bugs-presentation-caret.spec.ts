@@ -67,9 +67,9 @@ async function expectNoPresentationCaret(page: Page, state: string): Promise<voi
 
 /** Put the native read-only caret exactly where the supplied capture showed it. */
 async function selectExplanationStart(page: Page): Promise<void> {
-  await page.locator('.present-explanation-title').click({ position: { x: 2, y: 8 } });
+  await page.locator('.present-explanation .pc-md > :first-child').click({ position: { x: 2, y: 8 } });
   await page.evaluate(() => {
-    const title = document.querySelector('.present-explanation-title')!.firstChild!;
+    const title = document.querySelector('.present-explanation .pc-md > *')!.firstChild!;
     const range = document.createRange();
     range.setStart(title, 0);
     range.collapse(true);
@@ -82,7 +82,7 @@ async function selectExplanationStart(page: Page): Promise<void> {
     anchor: window.getSelection()?.anchorNode?.parentElement?.tagName,
     offset: window.getSelection()?.anchorOffset,
   }));
-  expect(selection).toEqual({ collapsed: true, anchor: 'H2', offset: 0 });
+  expect(selection).toEqual({ collapsed: true, anchor: 'H4', offset: 0 });
   await expectNoPresentationCaret(page, 'explanation-start');
 }
 
