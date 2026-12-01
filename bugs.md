@@ -47,37 +47,54 @@ Fix plan and test approach:
 
 # To fix
 
-### Cartoon style should have hand-drawn borders
+### A cyber drawing style, following the cybercore-css look
 
 Observed:
 
-- The `cartoon` drawing style uses regular borders instead of lines that mimic
-  pencil or sketch strokes.
+- Only two drawing styles exist (`technical`, `hand-drawn`), both of which only vary
+  path geometry. Every diagram is drawn with the same plain strokes; there is no
+  neon/terminal treatment.
+- A drawing style can currently express roughness/bowing/passes only, so a style that
+  changes paint (glow, accent stroke, angular corners) cannot be expressed at all.
 
 Expected:
 
-- Objects using the `cartoon` style have visibly hand-drawn, sketch-like border
-  lines on the canvas and in SVG/PNG exports and presentation.
-- The treatment remains deterministic and local to the cartoon style; other
-  drawing styles, object geometry, connector routing and hit testing stay
-  unchanged.
+- A third built-in style, `cyber`, selectable in **General → Rendering** like the
+  others, whose look follows the cybercore-css reference: neon accents, glow, angular
+  (chamfered) corners and a terminal/scanline flavour.
+- The treatment is deterministic, offline and local to the style: no external asset,
+  no webfont, no runtime network call, no CDN. Other styles, document geometry, route
+  geometry and hit testing stay unchanged.
+- Canvas, presentation, SVG export and PNG export all show the same treatment, in
+  light and dark themes.
+- A style package's own JSON schema stays backwards compatible: documents and uploaded
+  packages that parse today must keep parsing and rendering as they do today.
 
-Visual references:
+Visual reference:
 
-- [Hand-drawn border example by SaijoGeorge](https://gist.github.com/SaijoGeorge/4eeff58910c1c0b123d5a69749728b9f)
-- [Sketch border example by CodeMyUI](https://gist.github.com/CodeMyUI/ad83c95b19d9ba3f8298cad1e7206d45)
-  These are visual references only, not runtime dependencies.
+- https://github.com/sebyx07/cybercore-css/ — inspiration only, not a runtime
+  dependency; read for the look (neon accent, glow, angular cuts, mono terminal feel),
+  do not link it in product docs.
 
 Fix plan and test approach:
 
-1. Capture the current cartoon style and identify the shared border-rendering
-   path used by canvas, exports and presentation.
-2. Add a failing rendering regression for deterministic sketch-like cartoon
-   borders, with non-cartoon and geometry controls.
-3. Implement the smallest self-contained SVG stroke treatment; fetch no runtime
-   assets and add no external dependency.
-4. Validate canvas, decoded SVG/PNG downloads and presentation in light and dark
-   themes, review the captures and terminal output, then run all web and separate
-   Go quality gates.
+1. Capture the current rendering of a representative document (person, system,
+   container, datastore, queue, external system, note, labelled connectors, plus a
+   flow) at 100% in light and dark, and record which layers the renderer owns
+   (`scenegraph` objects/links/labels, defs, marker defs) so the new treatment has one
+   place to hook into.
+2. Extend the drawing-style port with an optional paint section (glow, accent stroke,
+   corner treatment, dash) that built-in styles may carry, keeping every existing
+   geometry-only package valid and unchanged. Add the failing tests first: the `cyber`
+   entry resolves and lists, its projection emits the documented attributes, and a
+   geometry-only package still projects exactly as before.
+3. Implement the smallest self-contained SVG treatment: chamfered corners for
+   rectangles, an accent glow filter declared in `defs` (no external filter asset), and
+   the per-element attributes/CSS classes the theme styles. Fetch nothing, embed
+   nothing, add no dependency.
+4. Validate: unit tests (determinism, package compatibility, styling hooks), full web
+   and Go gates run separately, `bash scripts/check-docs.sh`, and Playwright captures of
+   canvas, presentation, decoded SVG/PNG downloads in light and dark. Review the
+   captures against docs/STYLE-GUIDE.md; file and fix what the review finds.
 
 Closed items live in [docs/archive/](docs/archive/).

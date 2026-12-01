@@ -27,9 +27,9 @@
     },
     {
       "name": "drawing-style",
-      "src": "pcd 1.0\ntheme light\ndrawingStyle cartoon\nsystem shop \"Shop\"\n",
-      "doc": "{\n  \"irVersion\": 15,\n  \"formatVersion\": \"1.0\",\n  \"theme\": \"light\",\n  \"drawingStyle\": \"cartoon\",\n  \"objects\": [\n    {\n      \"kind\": \"system\",\n      \"id\": \"shop\",\n      \"name\": \"Shop\",\n      \"pos\": {\n        \"line\": 4,\n        \"col\": 1\n      }\n    }\n  ]\n}",
-      "print": "pcd 1.0\ntheme light\ndrawingStyle cartoon\n\nsystem shop \"Shop\"\n",
+      "src": "pcd 1.0\ntheme light\ndrawingStyle hand-drawn\nsystem shop \"Shop\"\n",
+      "doc": "{\n  \"irVersion\": 15,\n  \"formatVersion\": \"1.0\",\n  \"theme\": \"light\",\n  \"drawingStyle\": \"hand-drawn\",\n  \"objects\": [\n    {\n      \"kind\": \"system\",\n      \"id\": \"shop\",\n      \"name\": \"Shop\",\n      \"pos\": {\n        \"line\": 4,\n        \"col\": 1\n      }\n    }\n  ]\n}",
+      "print": "pcd 1.0\ntheme light\ndrawingStyle hand-drawn\n\nsystem shop \"Shop\"\n",
       "parseDiags": [],
       "validateDiags": [
         {
@@ -51,9 +51,9 @@
     },
     {
       "name": "drawing-style-duplicate",
-      "src": "pcd 1.0\ndrawingStyle cartoon\ndrawingStyle pencil\n",
-      "doc": "{\n  \"irVersion\": 15,\n  \"formatVersion\": \"1.0\",\n  \"drawingStyle\": \"cartoon\"\n}",
-      "print": "pcd 1.0\ndrawingStyle cartoon\n",
+      "src": "pcd 1.0\ndrawingStyle hand-drawn\ndrawingStyle pencil\n",
+      "doc": "{\n  \"irVersion\": 15,\n  \"formatVersion\": \"1.0\",\n  \"drawingStyle\": \"hand-drawn\"\n}",
+      "print": "pcd 1.0\ndrawingStyle hand-drawn\n",
       "parseDiags": [
         {
           "code": "W100",
@@ -67,13 +67,13 @@
     },
     {
       "name": "drawing-style-invalid",
-      "src": "pcd 1.0\ndrawingStyle \"cartoon\"\n",
+      "src": "pcd 1.0\ndrawingStyle \"hand-drawn\"\n",
       "doc": null,
       "print": null,
       "parseDiags": [
         {
           "code": "E100",
-          "message": "expected ident, got 'cartoon'",
+          "message": "expected ident, got 'hand-drawn'",
           "line": 2,
           "col": 14,
           "severity": "error"

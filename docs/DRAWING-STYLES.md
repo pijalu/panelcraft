@@ -6,14 +6,14 @@ color theme and from object/link style overrides. The native declaration is:
 
 ```pcd
 pcd 1.0
-drawingStyle cartoon
+drawingStyle hand-drawn
 system shop "Webshop"
 ```
 
 `drawingStyle <id>` is optional, accepts one ordinary PDL identifier, and uses the
 first-wins/`W100` duplicate rule of the other metadata directives. Canonical output
 places it after `theme` and before imports. IR schema 15 stores it as
-`"drawingStyle": "cartoon"` after `theme`. An absent declaration remains absent
+`"drawingStyle": "hand-drawn"` after `theme`. An absent declaration remains absent
 through parsing, editing, printing and saving. Mermaid conversion declares drawing
 style as a feature drop.
 
@@ -22,9 +22,18 @@ style as a feature drop.
 - **Technical** (`technical`) is the precise historical renderer. It is also the
   drawing produced by an absent declaration, but absence is not an explicit
   Technical choice and is never printed merely because a panel opened.
-- **Cartoon** (`cartoon`) uses deterministic, hand-drawn outlines for shapes,
+- **Hand drawn** (`hand-drawn`) uses deterministic, hand-drawn outlines for shapes,
   built-in glyphs, connectors, arrow markers and connector-label backgrounds.
   Text, icons, fills and semantic colors retain their existing meaning.
+
+The hand-drawn treatment is three things, all local to the path geometry. Straight
+runs are cut into short pieces (about 22 document units) that are each bowed a
+little, so a long border wobbles along its whole length instead of drifting once in
+the middle. Rounded corners are sampled along their real arc, so they stay round
+instead of turning into a bevel. A second pass is the same outline drawn again,
+shifted by a seeded fraction of a unit, because two identical strokes on top of each
+other only look like one darker line. Endpoints, corners and arrow tips that the
+scene placed stay where the scene put them, which is what keeps routes attached.
 
 Resolution returns both the requested id and the definition actually used. An
 unknown custom id remains in source, selects a labelled unavailable item in the
@@ -34,7 +43,7 @@ requested id to `technical`. The CLI instead rejects an unavailable custom id wi
 an actionable error, because a command-line render must explicitly supply its
 custom package rather than silently produce a different drawing.
 
-The renderer depends on a drawing-style port, not on a Cartoon conditional. It
+The renderer depends on a drawing-style port, not on a built-in-style conditional. It
 passes each vector primitive and a stable seed derived from document object/link
 identity and primitive index. Technical returns the original specification.
 Other definitions return deterministic SVG path specifications. Scene object
@@ -67,13 +76,16 @@ never JavaScript. A complete example:
 All four primitive records are required so a package's treatment is explicit and
 previewable. Each record contains only:
 
-- `roughness`: finite number from 0 through 4 document units of seeded variation;
-- `bowing`: finite number from 0 through 4 document units of curve variation; and
+- `roughness`: finite number from 0 through 4 document units of seeded variation
+  of the drawn vertices (a corner moves by at most this many document units);
+- `bowing`: finite number from 0 through 4 document units of curve variation on
+  each drawn piece (the middle of a run bends by at most this many units); and
 - `passes`: integer 1 or 2. A second pass is an unfilled, pointer-transparent
-  outline, not another interactive primitive.
+  outline shifted by three quarters of `roughness`, not another interactive
+  primitive.
 
 `schemaVersion` must be the number 1. `id` follows the PDL identifier rule and may
-not reuse `technical`, `cartoon` or an installed custom id. `name` is 1–80 Unicode
+not reuse `technical`, `hand-drawn` or an installed custom id. `name` is 1–80 Unicode
 characters; `description` is optional and limited to 240 characters. Unknown keys,
 non-plain objects, arrays in object positions, non-finite numbers, dangerous
 URL/markup strings, and executable fields are rejected rather than interpreted.

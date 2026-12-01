@@ -28,7 +28,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(rendering).toBeVisible();
     await expect(rendering).toHaveValue('');
     await expect(rendering.locator('option[value="technical"]')).toHaveText('Technical');
-    await expect(rendering.locator('option[value="cartoon"]')).toHaveText('Cartoon');
+    await expect(rendering.locator('option[value="hand-drawn"]')).toHaveText('Hand drawn');
     expect(await documentText(page)).toBe(sourceBefore);
   });
 }

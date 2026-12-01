@@ -114,7 +114,7 @@ describe('declared feature drop (FR-M4)', () => {
       'pcd 1.0',
       'title "T"',
       'theme dark',
-      'drawingStyle cartoon',
+      'drawingStyle hand-drawn',
       'level container',
       'person u "U" {',
       '  icon user',

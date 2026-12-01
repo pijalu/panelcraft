@@ -35,38 +35,38 @@ async function ready(page: Page, source = DOC, theme: 'light' | 'dark' = 'light'
   await expect(page.getByTestId('section-general')).toBeVisible();
 }
 
-test('Cartoon selection is undoable and reaches canvas, presentation, SVG and PNG', async ({ page }) => {
+test('Hand drawn selection is undoable and reaches canvas, presentation, SVG and PNG', async ({ page }) => {
   await ready(page);
   const before = await documentText(page);
   const canvas = page.getByTestId('canvas');
   const technicalPath = await canvas.locator('.pc-obj .pc-shape').first().getAttribute('d');
-  await page.getByTestId('general-rendering').selectOption('cartoon');
-  await expect(canvas).toHaveAttribute('data-drawing-style', 'cartoon');
+  await page.getByTestId('general-rendering').selectOption('hand-drawn');
+  await expect(canvas).toHaveAttribute('data-drawing-style', 'hand-drawn');
   await expect(canvas.locator('.pc-obj .pc-style-pass').first()).toBeVisible();
-  await expect.poll(() => documentText(page)).toContain('drawingStyle cartoon');
+  await expect.poll(() => documentText(page)).toContain('drawingStyle hand-drawn');
   // Programmatic property commits share CodeMirror's isolated undo history.
   await page.locator('.cm-content').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => documentText(page).then(normalise)).not.toContain('drawingStyle');
   await expect(canvas).not.toHaveAttribute('data-drawing-style');
-  await page.getByTestId('general-rendering').selectOption('cartoon');
-  await expect.poll(() => documentText(page)).toContain('drawingStyle cartoon');
-  const cartoonPath = await canvas.locator('.pc-obj .pc-shape').first().getAttribute('d');
-  expect(cartoonPath).not.toBe(technicalPath);
-  await capture(page, 'drawing-style-cartoon-light', { golden: false });
+  await page.getByTestId('general-rendering').selectOption('hand-drawn');
+  await expect.poll(() => documentText(page)).toContain('drawingStyle hand-drawn');
+  const sketchedPath = await canvas.locator('.pc-obj .pc-shape').first().getAttribute('d');
+  expect(sketchedPath).not.toBe(technicalPath);
+  await capture(page, 'drawing-style-hand-drawn-light', { golden: false });
 
   await chooseAppMenu(page, 'app-menu-present');
   await expect(page.getByTestId('present-launcher')).toBeVisible();
   await page.getByTestId('launcher-flow-default').click();
   await expect(page.getByTestId('app-shell')).toHaveAttribute('data-presenting', 'true');
-  await expect(canvas).toHaveAttribute('data-drawing-style', 'cartoon');
+  await expect(canvas).toHaveAttribute('data-drawing-style', 'hand-drawn');
   await page.getByTestId('present-exit').click();
 
   const svgDownload = page.waitForEvent('download');
   await chooseExport(page, 'svg');
   const svgPath = await (await svgDownload).path();
   const svg = await readFile(svgPath!, 'utf8');
-  expect(svg).toContain('data-drawing-style="cartoon"');
+  expect(svg).toContain('data-drawing-style="hand-drawn"');
   expect(svg).toContain('pc-style-pass');
   expect(svg).not.toContain('NaN');
 
@@ -80,13 +80,13 @@ test('Cartoon selection is undoable and reaches canvas, presentation, SVG and PN
   await expect.poll(() => documentText(page).then(normalise)).toBe(normalise(before));
 });
 
-test('Cartoon stays readable in dark mode and selection-specific inspectors retain ownership', async ({ page }) => {
+test('Hand drawn stays readable in dark mode and selection-specific inspectors retain ownership', async ({ page }) => {
   await ready(page, DOC, 'dark');
   const canvas = page.getByTestId('canvas');
-  await page.getByTestId('general-rendering').selectOption('cartoon');
-  await expect(canvas).toHaveAttribute('data-drawing-style', 'cartoon');
-  await expect.poll(() => documentText(page)).toContain('drawingStyle cartoon');
-  await capture(page, 'drawing-style-cartoon-dark', { golden: false });
+  await page.getByTestId('general-rendering').selectOption('hand-drawn');
+  await expect(canvas).toHaveAttribute('data-drawing-style', 'hand-drawn');
+  await expect.poll(() => documentText(page)).toContain('drawingStyle hand-drawn');
+  await capture(page, 'drawing-style-hand-drawn-dark', { golden: false });
   await canvas.locator('g.pc-obj[data-id="shop"]').click();
   await expect(page.getByTestId('prop-name')).toBeVisible();
   await expect(page.getByTestId('section-general')).toHaveCount(0);

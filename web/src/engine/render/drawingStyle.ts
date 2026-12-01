@@ -49,16 +49,18 @@ export const TECHNICAL_STYLE: DrawingStylePackage = {
   },
 };
 
-export const CARTOON_STYLE: DrawingStylePackage = {
+export const HAND_DRAWN_STYLE: DrawingStylePackage = {
   schemaVersion: 1,
-  id: 'cartoon',
-  name: 'Cartoon',
+  id: 'hand-drawn',
+  name: 'Hand drawn',
   description: 'A restrained, deterministic hand-drawn treatment.',
+  // Units are document units of variation (see docs/DRAWING-STYLES.md), so these
+  // values are what the eye measures: about one pixel of wobble per unit at 100%.
   primitives: {
-    shape: primitive(1.15, 0.8, 2),
-    connector: primitive(0.9, 0.7, 2),
-    marker: primitive(0.55, 0.35, 1),
-    label: primitive(0.75, 0.45, 1),
+    shape: primitive(3.2, 2.4, 2),
+    connector: primitive(2.2, 2, 2),
+    marker: primitive(0.6, 0.4, 1),
+    label: primitive(1, 0.7, 1),
   },
 };
 
@@ -66,7 +68,7 @@ export const CARTOON_STYLE: DrawingStylePackage = {
 export function createDrawingStyleRegistry(custom: readonly DrawingStylePackage[] = []): DrawingStyleRegistry {
   const styles = new Map<string, DrawingStylePackage>([
     [TECHNICAL_STYLE.id, TECHNICAL_STYLE],
-    [CARTOON_STYLE.id, CARTOON_STYLE],
+    [HAND_DRAWN_STYLE.id, HAND_DRAWN_STYLE],
   ]);
   for (const style of custom) if (!styles.has(style.id)) styles.set(style.id, style);
   return {
@@ -115,10 +117,14 @@ function jitter(p: Point, random: () => number, amount: number): Point {
   return { x: p.x + (random() * 2 - 1) * amount, y: p.y + (random() * 2 - 1) * amount };
 }
 
-/** A straight segment becomes a shallow quadratic with a seeded normal offset. */
-function bentSegment(a: Point, b: Point, random: () => number, spec: DrawingStylePrimitiveSpec): string {
+/** Longest stretch of straight line between two wobbles, in document units. */
+const WOBBLE_STEP = 22;
+
+/** One shallow quadratic between two points, bowed along the segment normal. */
+function bendOne(a: Point, b: Point, random: () => number, spec: DrawingStylePrimitiveSpec): string {
   const length = Math.hypot(b.x - a.x, b.y - a.y);
-  const offset = (random() * 2 - 1) * spec.bowing * Math.min(2.4, Math.max(0.35, length / 70));
+  const amount = spec.bowing * Math.min(1, length / 40);
+  const offset = (random() * 2 - 1) * amount;
   const control = {
     x: (a.x + b.x) / 2 + (length === 0 ? 0 : -(b.y - a.y) / length) * offset,
     y: (a.y + b.y) / 2 + (length === 0 ? 0 : (b.x - a.x) / length) * offset,
@@ -126,20 +132,56 @@ function bentSegment(a: Point, b: Point, random: () => number, spec: DrawingStyl
   return `Q ${number(control.x)} ${number(control.y)} ${number(b.x)} ${number(b.y)}`;
 }
 
-function roundedRect(spec: ElSpec): Point[][] {
+/**
+ * A straight run becomes a chain of bowed pieces, so a long border wobbles along
+ * its whole length instead of drifting once in the middle. Endpoints stay put:
+ * corners and arrow tips remain where the scene put them.
+ */
+function bentSegment(a: Point, b: Point, random: () => number, spec: DrawingStylePrimitiveSpec): string {
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const steps = Math.max(1, Math.min(24, Math.round(length / WOBBLE_STEP)));
+  const output: string[] = [];
+  let previous = a;
+  for (let step = 1; step <= steps; step++) {
+    const t = step / steps;
+    const next = step === steps
+      ? b
+      : jitter({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, random, spec.roughness * 0.35);
+    output.push(bendOne(previous, next, random, spec));
+    previous = next;
+  }
+  return output.join(' ');
+}
+
+interface Corner { cx: number; cy: number; from: number; to: number }
+
+/** Sample a quarter arc so a rounded corner stays round, not a bevel. */
+function arcPoints(corner: Corner, radius: number): Point[] {
+  const steps = Math.max(3, Math.min(12, Math.ceil(radius / 2)));
+  return Array.from({ length: steps + 1 }, (_, index) => {
+    const angle = corner.from + ((corner.to - corner.from) * index) / steps;
+    return { x: corner.cx + Math.cos(angle) * radius, y: corner.cy + Math.sin(angle) * radius };
+  });
+}
+
+function roundedRect(spec: ElSpec): Point[] {
   const x = numeric(spec.attrs.x);
   const y = numeric(spec.attrs.y);
   const w = Math.max(0, numeric(spec.attrs.width));
   const h = Math.max(0, numeric(spec.attrs.height));
   const r = Math.max(0, Math.min(numeric(spec.attrs.rx), w / 2, h / 2));
-  if (r === 0) return [[{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }, { x, y }]];
-  return [
-    [{ x: x + r, y }, { x: x + w - r, y }],
-    [{ x: x + w, y: y + r }, { x: x + w, y: y + h - r }],
-    [{ x: x + w - r, y: y + h }, { x: x + r, y: y + h }],
-    [{ x, y: y + h - r }, { x, y: y + r }],
-    [{ x: x + r, y }],
+  if (r === 0) return [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }, { x, y }];
+  const half = Math.PI / 2;
+  const corners: Corner[] = [
+    { cx: x + r, cy: y + r, from: Math.PI, to: Math.PI + half },
+    { cx: x + w - r, cy: y + r, from: -half, to: 0 },
+    { cx: x + w - r, cy: y + h - r, from: 0, to: half },
+    { cx: x + r, cy: y + h - r, from: half, to: Math.PI },
   ];
+  // Close on the first arc sample: the four corners already cover both runs of
+  // each edge, so the loop needs no extra segment (a leftover corner point used
+  // to cut diagonally across the shape).
+  return [...corners.flatMap((corner) => arcPoints(corner, r)), { x, y: y + r }];
 }
 
 function circlePoints(spec: ElSpec): Point[] {
@@ -161,11 +203,11 @@ function linePoints(spec: ElSpec): Point[] {
 
 function polygonPath(points: Point[], random: () => number, spec: DrawingStylePrimitiveSpec): string {
   if (points.length === 0) return '';
-  const first = jitter(points[0]!, random, spec.roughness * 0.45);
+  const first = jitter(points[0]!, random, spec.roughness * 0.5);
   const output = [point('M', first)];
   let previous = first;
   for (const original of points.slice(1)) {
-    const next = jitter(original, random, spec.roughness * 0.45);
+    const next = jitter(original, random, spec.roughness * 0.5);
     output.push(bentSegment(previous, next, random, spec));
     previous = next;
   }
@@ -203,7 +245,7 @@ function lineSegment(state: PathState, lower: string, relative: boolean, final: 
     : { x: base.x, y: relative ? base.y + value : value };
   const from = state.current;
   state.sourceCurrent = next;
-  state.current = final ? next : jitter(next, random, spec.roughness * 0.45);
+  state.current = final ? next : jitter(next, random, spec.roughness * 0.5);
   state.index++;
   return bentSegment(from, state.current, random, spec);
 }
@@ -211,7 +253,7 @@ function lineSegment(state: PathState, lower: string, relative: boolean, final: 
 function arcSegment(state: PathState, relative: boolean, final: boolean, random: () => number, spec: DrawingStylePrimitiveSpec): string {
   const index = state.index;
   const end = readPoint(state.tokens, index + 5, state.sourceCurrent, relative);
-  const next = final ? end : jitter(end, random, spec.roughness * 0.45);
+  const next = final ? end : jitter(end, random, spec.roughness * 0.5);
   state.sourceCurrent = end;
   state.current = next;
   state.index += 7;
@@ -289,13 +331,22 @@ function paintedSpec(source: ElSpec, d: string): ElSpec {
 function projectedPath(source: ElSpec, random: () => number, spec: DrawingStylePrimitiveSpec, kind: DrawingStylePrimitive): string {
   const original = String(source.attrs.d ?? '');
   if (source.tag === 'path') return sketchPath(original, random, spec, kind === 'connector');
-  const points = source.tag === 'rect' ? roundedRect(source).flat()
+  const points = source.tag === 'rect' ? roundedRect(source)
     : source.tag === 'circle' ? circlePoints(source) : linePoints(source);
   return polygonPath(points, random, spec);
 }
 
-function secondPass(source: ElSpec, first: ElSpec): ElSpec {
+function secondPass(source: ElSpec, first: ElSpec, offset: Point): ElSpec {
   const attrs: ElSpec['attrs'] = { ...first.attrs, fill: 'none', class: `${String(first.attrs.class ?? '')} pc-style-pass`.trim(), 'pointer-events': 'none' };
+  // The re-trace is nudged off the first stroke: two lines drawn exactly on top of
+  // each other only look like one darker stroke, which is why the treatment read as
+  // a regular border before. Glyphs already carry their own placement transform
+  // (icons, cylinder body), so the drift is appended, never written over it.
+  if (offset.x !== 0 || offset.y !== 0) {
+    const drift = `translate(${number(offset.x)} ${number(offset.y)})`;
+    const existing = first.attrs['transform'];
+    attrs['transform'] = existing === undefined ? drift : `${existing} ${drift}`;
+  }
   delete attrs['marker-start'];
   delete attrs['marker-end'];
   if (source.tag === 'path' && String(source.attrs.class ?? '').includes('pc-route')) attrs['data-route-geometry'] = source.attrs.d ?? '';
@@ -319,7 +370,13 @@ export function drawingStyleSpecs(
   for (let pass = 0; pass < spec.passes; pass++) {
     const random = randomSource(`${style.id}:${kind}:${seed}:${pass}`);
     const projected = paintedSpec(source, projectedPath(source, random, spec, kind));
-    paths.push(pass === 0 ? projected : secondPass(source, projected));
+    if (pass === 0) {
+      paths.push(projected);
+      continue;
+    }
+    const drift = spec.roughness * 0.75;
+    const offset = { x: (random() * 2 - 1) * drift, y: (random() * 2 - 1) * drift };
+    paths.push(secondPass(source, projected, offset));
   }
   if (kind === 'connector' && source.attrs.d !== undefined) {
     paths[0] = { ...paths[0]!, attrs: { ...paths[0]!.attrs, 'data-route-geometry': source.attrs.d } };

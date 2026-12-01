@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SceneRenderer, pointsToPath, structuralKey, type Scene } from './scenegraph';
 import type { SceneObject } from './shapes';
-import { CARTOON_STYLE, TECHNICAL_STYLE } from './drawingStyle';
+import { HAND_DRAWN_STYLE, TECHNICAL_STYLE } from './drawingStyle';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -121,8 +121,8 @@ describe('diff-patch (re-render count assertions)', () => {
     r.render(initial);
     const technical = r.elementFor('a')?.querySelector('.pc-shape')?.outerHTML;
     const beforeText = r.elementFor('a')?.textContent;
-    r.setDrawingStyle({ requestedId: 'cartoon', definition: CARTOON_STYLE, fallback: false });
-    expect(svg.getAttribute('data-drawing-style')).toBe('cartoon');
+    r.setDrawingStyle({ requestedId: 'hand-drawn', definition: HAND_DRAWN_STYLE, fallback: false });
+    expect(svg.getAttribute('data-drawing-style')).toBe('hand-drawn');
     expect(svg.querySelector('.pc-obj .pc-style-pass')).not.toBeNull();
     expect(svg.querySelector('.pc-link .pc-style-pass')).not.toBeNull();
     expect(svg.querySelector('.pc-link-label-bg')?.tagName.toLowerCase()).toBe('path');

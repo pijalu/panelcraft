@@ -5,6 +5,19 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Fixed — drawing-style borders are visible sketch strokes
+
+- The hand-drawn drawing style (renamed from Cartoon, `drawingStyle hand-drawn`) now
+  produces outlines the eye can actually read as drawn by hand: long borders wobble
+  along their whole length instead of drifting once in the middle, rounded corners are
+  sampled along their real arc instead of turning into bevels, and the second pass is
+  offset from the first instead of painting on top of it (two identical strokes only
+  looked like one darker line). Files declaring the old `cartoon` id keep the id in
+  source and render with a labelled missing-style warning, as they do for any unknown
+  style. Geometry, routing, hit testing and connector endpoints are unchanged.
+
+Details and evidence: [hand-drawn borders](docs/archive/bugs-hand-drawn-borders.md).
+
 ### Fixed — Files panel names, template start and panel chrome
 
 - File and folder names are trimmed and refused when blank, with the reason shown under the

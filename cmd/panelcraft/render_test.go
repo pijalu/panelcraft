@@ -112,19 +112,19 @@ func TestRenderChromeSVGAndPNG(t *testing.T) {
 func TestRenderChromeDrawingStylePackage(t *testing.T) {
 	chrome := chromeForTest(t)
 	dir := t.TempDir()
-	input := writeFile(t, dir, "styled.pcd", "pcd 1.0\ndrawingStyle cartoon\nsystem shop \"Shop\"\n")
+	input := writeFile(t, dir, "styled.pcd", "pcd 1.0\ndrawingStyle hand-drawn\nsystem shop \"Shop\"\n")
 	out := filepath.Join(dir, "styled.svg")
 	var stdout, stderr strings.Builder
 	if got := runRender([]string{input, "--out", out, "--width", "640", "--chrome", chrome}, &stdout, &stderr); got != 0 {
-		t.Fatalf("render Cartoon exit %d: %s", got, stderr.String())
+		t.Fatalf("render Hand drawn exit %d: %s", got, stderr.String())
 	}
 	raw, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`data-drawing-style="cartoon"`, "pc-style-pass"} {
+	for _, want := range []string{`data-drawing-style="hand-drawn"`, "pc-style-pass"} {
 		if !bytes.Contains(raw, []byte(want)) {
-			t.Fatalf("Cartoon SVG missing %q: %s", want, raw)
+			t.Fatalf("Hand drawn SVG missing %q: %s", want, raw)
 		}
 	}
 

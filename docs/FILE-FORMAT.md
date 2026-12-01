@@ -40,7 +40,7 @@ pcd 1.0                      ← REQUIRED, first non-comment line ("magic")
 title "Checkout"             ← optional meta (0..n meta directives)
 level container              ← context | container | component | deployment
 theme dark                   ← light | dark (render hint only)
-drawingStyle cartoon         ← optional drawing-style id (IR v15)
+drawingStyle hand-drawn      ← optional drawing-style id (IR v15)
 
 import billing as "../billing/system.pcd"    ← 0..n, see §5
 <icons>                      ← 0..n, see §3.1
@@ -54,7 +54,7 @@ import billing as "../billing/system.pcd"    ← 0..n, see §5
 `pcd 1.0` — if absent or major version > implementation's, the file is rejected with a
 version diagnostic (never silently mis-parsed).
 
-`drawingStyle <id>` optionally selects a Technical, Cartoon or separately installed
+`drawingStyle <id>` optionally selects a Technical, Hand drawn or separately installed
 custom drawing treatment. It is independent of `theme`, remains absent unless the
 author chooses it, and preserves an unavailable custom id rather than substituting
 another value in source. The JSON package schema, registry limits, fallback and CLI

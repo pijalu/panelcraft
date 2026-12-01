@@ -81,7 +81,7 @@ function decodePackage(input: string | unknown): unknown {
 function packageId(value: unknown, existing: Iterable<string> | undefined): string {
   const id = text(value, 'id', 64, true)!;
   if (!IDENTIFIER.test(id)) throw new DrawingStylePackageError('id', 'must be an ordinary PDL identifier');
-  const taken = new Set(['technical', 'cartoon', ...(existing ?? [])]);
+  const taken = new Set(['technical', 'hand-drawn', ...(existing ?? [])]);
   if (taken.has(id)) throw new DrawingStylePackageError('id', `style '${id}' is already installed or built in`);
   return id;
 }

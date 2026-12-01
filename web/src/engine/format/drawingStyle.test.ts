@@ -25,7 +25,7 @@ describe('drawingStyle declaration (IR v15)', () => {
   });
 
   it('round-trips built-in and unavailable custom ids without resolution', () => {
-    for (const id of ['technical', 'cartoon', 'customer-pencil']) {
+    for (const id of ['technical', 'hand-drawn', 'customer-pencil']) {
       const doc = parsed(`pcd 1.0\ntheme light\ndrawingStyle ${id}\nsystem shop "Shop"\n`);
       expect(doc.drawingStyle).toBe(id);
       expect(printDoc(doc)).toContain(`theme light\ndrawingStyle ${id}\n`);
@@ -40,14 +40,14 @@ describe('drawingStyle declaration (IR v15)', () => {
   });
 
   it('keeps the first duplicate and reports W100', () => {
-    const result = parsePDL('pcd 1.0\ndrawingStyle cartoon\ndrawingStyle pencil\n');
-    expect(result.doc?.drawingStyle).toBe('cartoon');
+    const result = parsePDL('pcd 1.0\ndrawingStyle hand-drawn\ndrawingStyle pencil\n');
+    expect(result.doc?.drawingStyle).toBe('hand-drawn');
     expect(result.diagnostics.map((d) => d.code)).toEqual(['W100']);
-    expect(printDoc(result.doc!)).toBe('pcd 1.0\ndrawingStyle cartoon\n');
+    expect(printDoc(result.doc!)).toBe('pcd 1.0\ndrawingStyle hand-drawn\n');
   });
 
   it('rejects malformed identifiers instead of silently repairing them', () => {
-    for (const declaration of ['drawingStyle "cartoon"', 'drawingStyle 1bad']) {
+    for (const declaration of ['drawingStyle "hand-drawn"', 'drawingStyle 1bad']) {
       const result = parsePDL(`pcd 1.0\n${declaration}\n`);
       expect(result.doc).toBeNull();
       expect(result.diagnostics.some((d) => d.severity === 'error')).toBe(true);
@@ -56,7 +56,7 @@ describe('drawingStyle declaration (IR v15)', () => {
 
   it('scopes declarations to an embedded document', () => {
     const doc = parsed(`pcd 1.0
-drawingStyle cartoon
+drawingStyle hand-drawn
 system shop "Shop" {
   drilldown embedded "child.pcd" {
     pcd 1.0
@@ -64,7 +64,7 @@ system shop "Shop" {
   }
 }
 `);
-    expect(doc.drawingStyle).toBe('cartoon');
+    expect(doc.drawingStyle).toBe('hand-drawn');
     const child = doc.objects[0]?.drilldown;
     expect(child?.kind === 'embedded' ? child.doc.drawingStyle : undefined).toBe('pencil');
   });

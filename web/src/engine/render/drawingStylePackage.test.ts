@@ -8,7 +8,7 @@ import {
   readDrawingStylePackages,
   writeDrawingStylePackages,
 } from './drawingStylePackage';
-import { CARTOON_STYLE } from './drawingStyle';
+import { HAND_DRAWN_STYLE } from './drawingStyle';
 
 const valid = () => ({
   schemaVersion: 1,
@@ -27,7 +27,7 @@ describe('drawing style package validation', () => {
 
   it.each([
     ['schemaVersion', { ...valid(), schemaVersion: 2 }],
-    ['id', { ...valid(), id: 'cartoon' }],
+    ['id', { ...valid(), id: 'hand-drawn' }],
     ['name', { ...valid(), name: '<img src=x>' }],
     ['primitives.shape.passes', { ...valid(), primitives: { ...valid().primitives, shape: { roughness: 1, bowing: 1, passes: 3 } } }],
     ['primitives.marker', (() => { const value = valid(); delete (value.primitives as Record<string, unknown>).marker; return value; })()],
@@ -56,6 +56,6 @@ describe('drawing style package validation', () => {
   });
 
   it('does not allow an uploaded package to replace a built-in definition', () => {
-    expect(() => parseDrawingStylePackage({ ...valid(), id: CARTOON_STYLE.id })).toThrow(/already installed or built in/);
+    expect(() => parseDrawingStylePackage({ ...valid(), id: HAND_DRAWN_STYLE.id })).toThrow(/already installed or built in/);
   });
 });
