@@ -13,11 +13,20 @@ export interface DrawingStylePrimitiveSpec {
   passes: 1 | 2;
 }
 
+/**
+ * How a style treats the corners of a rectangle. `round` follows the shape's own
+ * radius; `chamfer` cuts a straight 45° corner instead — the angular cut a neon,
+ * circuit-board look is built from. Uploaded packages cannot choose this: schema 1
+ * is geometry-only (see docs/DRAWING-STYLES.md), so it stays a built-in decision.
+ */
+export type DrawingStyleCorners = 'round' | 'chamfer';
+
 export interface DrawingStylePackage {
   schemaVersion: 1;
   id: string;
   name: string;
   description?: string;
+  corners?: DrawingStyleCorners;
   primitives: Record<DrawingStylePrimitive, DrawingStylePrimitiveSpec>;
 }
 
@@ -64,11 +73,29 @@ export const HAND_DRAWN_STYLE: DrawingStylePackage = {
   },
 };
 
+export const CYBER_STYLE: DrawingStylePackage = {
+  schemaVersion: 1,
+  id: 'cyber',
+  name: 'Cyber',
+  description: 'Neon strokes and chamfered corners over a terminal palette.',
+  // Geometry only: straight edges stay exact, only the corners are cut. The neon
+  // stroke, glow and dashes live in the stylesheet, keyed on the style id, so the
+  // same treatment reaches canvas, presentation, SVG and PNG without any asset.
+  corners: 'chamfer',
+  primitives: {
+    shape: primitive(0, 0, 1),
+    connector: primitive(0, 0, 1),
+    marker: primitive(0, 0, 1),
+    label: primitive(0, 0, 1),
+  },
+};
+
 /** Built-ins cannot be replaced by an uploaded package with the same id. */
 export function createDrawingStyleRegistry(custom: readonly DrawingStylePackage[] = []): DrawingStyleRegistry {
   const styles = new Map<string, DrawingStylePackage>([
     [TECHNICAL_STYLE.id, TECHNICAL_STYLE],
     [HAND_DRAWN_STYLE.id, HAND_DRAWN_STYLE],
+    [CYBER_STYLE.id, CYBER_STYLE],
   ]);
   for (const style of custom) if (!styles.has(style.id)) styles.set(style.id, style);
   return {
@@ -155,6 +182,26 @@ function bentSegment(a: Point, b: Point, random: () => number, spec: DrawingStyl
 
 interface Corner { cx: number; cy: number; from: number; to: number }
 
+/**
+ * Chamfered rectangle: every rounded corner becomes one straight 45° cut of the
+ * same size. Nothing is added outside the shape's own bounds, so hit testing, the
+ * selection box and the layout keep describing the rectangle they always did.
+ */
+function chamferedRect(x: number, y: number, w: number, h: number, cut: number): Point[] {
+  const c = Math.min(cut, w / 2, h / 2);
+  return [
+    { x: x + c, y },
+    { x: x + w - c, y },
+    { x: x + w, y: y + c },
+    { x: x + w, y: y + h - c },
+    { x: x + w - c, y: y + h },
+    { x: x + c, y: y + h },
+    { x, y: y + h - c },
+    { x, y: y + c },
+    { x: x + c, y },
+  ];
+}
+
 /** Sample a quarter arc so a rounded corner stays round, not a bevel. */
 function arcPoints(corner: Corner, radius: number): Point[] {
   const steps = Math.max(3, Math.min(12, Math.ceil(radius / 2)));
@@ -164,15 +211,16 @@ function arcPoints(corner: Corner, radius: number): Point[] {
   });
 }
 
-function roundedRect(spec: ElSpec): Point[] {
+function roundedRect(spec: ElSpec, corners: DrawingStyleCorners = 'round'): Point[] {
   const x = numeric(spec.attrs.x);
   const y = numeric(spec.attrs.y);
   const w = Math.max(0, numeric(spec.attrs.width));
   const h = Math.max(0, numeric(spec.attrs.height));
   const r = Math.max(0, Math.min(numeric(spec.attrs.rx), w / 2, h / 2));
   if (r === 0) return [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }, { x, y }];
+  if (corners === 'chamfer') return chamferedRect(x, y, w, h, r);
   const half = Math.PI / 2;
-  const corners: Corner[] = [
+  const arcs: Corner[] = [
     { cx: x + r, cy: y + r, from: Math.PI, to: Math.PI + half },
     { cx: x + w - r, cy: y + r, from: -half, to: 0 },
     { cx: x + w - r, cy: y + h - r, from: 0, to: half },
@@ -181,7 +229,7 @@ function roundedRect(spec: ElSpec): Point[] {
   // Close on the first arc sample: the four corners already cover both runs of
   // each edge, so the loop needs no extra segment (a leftover corner point used
   // to cut diagonally across the shape).
-  return [...corners.flatMap((corner) => arcPoints(corner, r)), { x, y: y + r }];
+  return [...arcs.flatMap((arc) => arcPoints(arc, r)), { x, y: y + r }];
 }
 
 function circlePoints(spec: ElSpec): Point[] {
@@ -328,12 +376,24 @@ function paintedSpec(source: ElSpec, d: string): ElSpec {
   return { tag: 'path', attrs: { ...attrs, d }, ...(source.text === undefined ? {} : { text: source.text }) };
 }
 
-function projectedPath(source: ElSpec, random: () => number, spec: DrawingStylePrimitiveSpec, kind: DrawingStylePrimitive): string {
+function projectedPath(
+  source: ElSpec,
+  random: () => number,
+  spec: DrawingStylePrimitiveSpec,
+  kind: DrawingStylePrimitive,
+  corners: DrawingStyleCorners,
+): string {
   const original = String(source.attrs.d ?? '');
   if (source.tag === 'path') return sketchPath(original, random, spec, kind === 'connector');
-  const points = source.tag === 'rect' ? roundedRect(source)
+  const points = source.tag === 'rect' ? roundedRect(source, corners)
     : source.tag === 'circle' ? circlePoints(source) : linePoints(source);
   return polygonPath(points, random, spec);
+}
+
+/** Corner cuts apply to the shapes a rectangle stands for: object bodies and label
+ * backgrounds. Routes, glyph strokes and arrow markers keep their exact geometry. */
+function cutsCorners(source: ElSpec, kind: DrawingStylePrimitive, style: DrawingStylePackage): boolean {
+  return style.corners === 'chamfer' && source.tag === 'rect' && (kind === 'shape' || kind === 'label');
 }
 
 function secondPass(source: ElSpec, first: ElSpec, offset: Point): ElSpec {
@@ -364,12 +424,16 @@ export function drawingStyleSpecs(
   style: DrawingStylePackage,
 ): ElSpec[] {
   const spec = style.primitives[kind];
-  if (style.id === TECHNICAL_STYLE.id || (spec.roughness === 0 && spec.bowing === 0)) return [source];
+  const chamfer = cutsCorners(source, kind, style);
+  // A style with no variation and no corner treatment is the original geometry,
+  // returned by identity — Technical and the untouched primitives of a paint-only
+  // style like Cyber both take this exit.
+  if (style.id === TECHNICAL_STYLE.id || (spec.roughness === 0 && spec.bowing === 0 && !chamfer)) return [source];
   if (source.tag === 'text' || source.tag === 'image') return [source];
   const paths: ElSpec[] = [];
   for (let pass = 0; pass < spec.passes; pass++) {
     const random = randomSource(`${style.id}:${kind}:${seed}:${pass}`);
-    const projected = paintedSpec(source, projectedPath(source, random, spec, kind));
+    const projected = paintedSpec(source, projectedPath(source, random, spec, kind, style.corners ?? 'round'));
     if (pass === 0) {
       paths.push(projected);
       continue;

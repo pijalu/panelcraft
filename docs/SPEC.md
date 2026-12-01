@@ -335,7 +335,7 @@ Single static binary, no runtime deps, all assets embedded (`go:embed`).
   DevTools Protocol (chromedp, pure Go). Serve embedded app, drive it,
   screenshot/serialize SVG. A custom `drawingStyle` requires an explicitly supplied,
   matching JSON package; unavailable or mismatched packages fail rather than silently
-  substituting Technical. Built-in Technical and Hand drawn need no package. Fails with
+  substituting Technical. Built-in Technical, Hand drawn and Cyber need no package. Fails with
   actionable error if no Chrome found.
 * `panelcraft version`.
 

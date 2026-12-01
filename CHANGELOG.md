@@ -5,6 +5,20 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Added — Cyber drawing style
+
+- **General → Rendering** now offers a third built-in style, `drawingStyle cyber`,
+  following the cybercore-css look: chamfered corners and neon strokes with a glow
+  over the document's own fills and theme. It keeps the per-relation connector hues
+  (reads, requests, publishes) and only lifts them to neon tones, and selection still
+  paints the accent ring. Canvas, presentation, SVG export and PNG export share the
+  treatment; the palette lives in style tokens, so an exported SVG carries its own
+  neon instead of falling back to the viewer's defaults.
+- The style layer gained one built-in-only knob, a corner treatment (`round` or
+  `chamfer`); uploaded JSON packages stay geometry-only and render exactly as before.
+
+Details and evidence: [cyber drawing style](docs/archive/feature-cyber-drawing-style.md).
+
 ### Fixed — drawing-style borders are visible sketch strokes
 
 - The hand-drawn drawing style (renamed from Cartoon, `drawingStyle hand-drawn`) now

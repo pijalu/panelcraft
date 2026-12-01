@@ -24,6 +24,17 @@
   --pc-spark-core: #1d4ed8;
   --pc-spark-glow: #60a5fa;
   --pc-spark-trail: #2563eb;
+  /* Cyber drawing style: a terminal-cyan stroke with a restrained halo. On a light
+     canvas the stroke carries the contrast (4.9:1 on --pc-canvas); the glow is a
+     hint, never a bloom that would smear the outline. */
+  --pc-cyber-stroke: #0e7490;
+  --pc-cyber-glow: rgb(14 116 144 / 35%);
+  --pc-cyber-label-bg: #f0fbfd;
+  /* Relation hues keep their meaning under Cyber; only the tone becomes neon. */
+  --pc-cyber-info: #0d9488;
+  --pc-cyber-accent: #0369a1;
+  --pc-cyber-warn: #c2410c;
+  --pc-cyber-muted: #64748b;
   --pc-text-xs: 11px;
   --pc-text-sm: 12px;
   --pc-text-md: 14px;
@@ -115,6 +126,15 @@
   --pc-spark-core: #dbeafe;
   --pc-spark-glow: #60a5fa;
   --pc-spark-trail: #93c5fd;
+  /* Cyber drawing style on the dark canvas: neon cyan, brighter halo — the look the
+     style is named for, still under the accent so selection stays legible. */
+  --pc-cyber-stroke: #22d3ee;
+  --pc-cyber-glow: rgb(34 211 238 / 55%);
+  --pc-cyber-label-bg: #0b2a30;
+  --pc-cyber-info: #2dd4bf;
+  --pc-cyber-accent: #38bdf8;
+  --pc-cyber-warn: #fb923c;
+  --pc-cyber-muted: #94a3b8;
 
   /* UX08-WP03 chrome tokens — same roles, dark values. */
   --pc-activity-bg: #1b1e23;
@@ -1549,6 +1569,72 @@ body {
    the fill is switched off by class instead (UX08-WP07 vision review). */
 .pc-glyph-outline {
   fill: none;
+}
+
+/* Cyber drawing style — a paint layer keyed on the style id the renderer already
+   publishes on the SVG root. The stylesheet owns the colour, so light/dark themes
+   and the embedded export stylesheet keep working without per-element attributes,
+   and an export carries the same look as the canvas. Selection rules come later in
+   this file and still win at equal specificity. */
+[data-drawing-style='cyber'] .pc-shape,
+[data-drawing-style='cyber'] .pc-glyph-outline {
+  stroke: var(--pc-cyber-stroke);
+  stroke-width: 1.4;
+  filter: drop-shadow(0 0 3px var(--pc-cyber-glow));
+}
+
+[data-drawing-style='cyber'] .pc-glyph {
+  stroke: var(--pc-cyber-stroke);
+}
+
+[data-drawing-style='cyber'] .pc-route {
+  stroke: var(--pc-cyber-stroke);
+  filter: drop-shadow(0 0 2px var(--pc-cyber-glow));
+}
+
+/* A selected link keeps the accent ring (the rule above sits later at equal
+   specificity); the neon glow still applies. */
+[data-drawing-style='cyber'] .pc-link:not(.pc-link-selected) .pc-route {
+  stroke: var(--pc-cyber-stroke);
+}
+
+/* F-12 keeps one hue per relation. Cyber keeps that meaning and only lifts the
+   tone, so a published route still reads differently from a write. */
+[data-drawing-style='cyber'] .pc-link[data-link-type='reads'] .pc-route,
+[data-drawing-style='cyber'] .pc-link[data-link-type='writes'] .pc-route {
+  stroke: var(--pc-cyber-info);
+}
+
+[data-drawing-style='cyber'] .pc-link[data-link-type='requests'] .pc-route,
+[data-drawing-style='cyber'] .pc-link[data-link-type='returns'] .pc-route {
+  stroke: var(--pc-cyber-accent);
+}
+
+[data-drawing-style='cyber'] .pc-link[data-link-type='publishes'] .pc-route,
+[data-drawing-style='cyber'] .pc-link[data-link-type='subscribes'] .pc-route {
+  stroke: var(--pc-cyber-warn);
+}
+
+[data-drawing-style='cyber'] .pc-link[data-link-type='includes'] .pc-route {
+  stroke: var(--pc-cyber-muted);
+}
+
+[data-drawing-style='cyber'] .pc-arrow {
+  fill: var(--pc-cyber-stroke);
+}
+
+/* Open markers draw their head as a stroke, not a fill. */
+[data-drawing-style='cyber'] marker .pc-arrow[fill='none'] {
+  stroke: var(--pc-cyber-stroke);
+}
+
+[data-drawing-style='cyber'] .pc-link-label-bg {
+  fill: var(--pc-cyber-label-bg);
+  stroke: var(--pc-cyber-stroke);
+}
+
+[data-drawing-style='cyber'] .pc-label-title {
+  fill: var(--pc-cyber-stroke);
 }
 
 .pc-label {

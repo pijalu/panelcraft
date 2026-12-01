@@ -103,6 +103,10 @@ const EXPORT_VARS = [
   '--pc-activity-bg', '--pc-input-border', '--pc-text-xs', '--pc-text-sm', '--pc-text-md',
   '--pc-radius-sm', '--pc-radius-md', '--pc-dur-med', '--pc-ease',
   '--pc-spark-core', '--pc-spark-glow', '--pc-spark-trail',
+  // Drawing-style paint tokens: a style is a document choice, so its colours travel
+  // with the exported SVG instead of being lost with the editor stylesheet.
+  '--pc-cyber-stroke', '--pc-cyber-glow', '--pc-cyber-label-bg',
+  '--pc-cyber-info', '--pc-cyber-accent', '--pc-cyber-warn', '--pc-cyber-muted',
 ] as const;
 
 /** Canvas drawing rules only; editor chrome and its root tokens stay out. */

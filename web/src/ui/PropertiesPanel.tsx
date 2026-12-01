@@ -669,7 +669,7 @@ function GeneralFields({ general, sections, onToggleSection }: {
             {resolved.fallback && <option value={requested} disabled>{s('{id} — unavailable (Technical fallback)', { id: requested })}</option>}
           </select>
         </Field>
-        <svg class="general-style-preview" data-testid="general-rendering-preview" viewBox="0 0 122 36" role="img" aria-label={s('{name} preview', { name: resolved.definition.name })}>
+        <svg class="general-style-preview" data-testid="general-rendering-preview" data-drawing-style={resolved.definition.id} viewBox="0 0 122 36" role="img" aria-label={s('{name} preview', { name: resolved.definition.name })}>
           {preview.map((spec, index) => spec.tag === 'path'
             ? <path key={index} d={String(spec.attrs.d ?? '')} class={String(spec.attrs.class ?? 'pc-shape')} fill={spec.attrs.fill === 'none' ? 'none' : undefined} />
             : <rect key={index} x={3} y={3} width={116} height={30} rx={5} class="pc-shape" />)}

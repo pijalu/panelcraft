@@ -3,6 +3,7 @@
 // deterministic SVG projections of unchanged scene geometry.
 import { describe, expect, it, vi } from 'vitest';
 import {
+  CYBER_STYLE,
   HAND_DRAWN_STYLE,
   TECHNICAL_STYLE,
   createDrawingStyleRegistry,
@@ -27,7 +28,7 @@ const packageOf = (id: string): DrawingStylePackage => ({
 describe('drawing style registry', () => {
   it('ships Technical and Hand drawn without imposing a declaration', () => {
     const registry = createDrawingStyleRegistry();
-    expect(registry.list().map((style) => style.id)).toEqual(['technical', 'hand-drawn']);
+    expect(registry.list().map((style) => style.id)).toEqual(['technical', 'hand-drawn', 'cyber']);
     expect(registry.resolve(undefined)).toMatchObject({ requestedId: '', definition: TECHNICAL_STYLE, fallback: false });
     expect(registry.resolve('hand-drawn')).toMatchObject({ requestedId: 'hand-drawn', definition: HAND_DRAWN_STYLE, fallback: false });
   });
@@ -175,5 +176,40 @@ describe('hand-drawn borders read as hand-drawn strokes', () => {
     const [first, second] = drawingStyleSpecs(glyph, 'glyph:icon', 'shape', HAND_DRAWN_STYLE);
     expect(first?.attrs['transform']).toBe('translate(12 8) scale(0.5)');
     expect(String(second?.attrs['transform'])).toMatch(/^translate\(12 8\) scale\(0\.5\) translate\(-?[\d.]+ -?[\d.]+\)$/);
+  });
+});
+
+describe('cyber style', () => {
+  it('cuts rounded corners into chamfers instead of drawing them round', () => {
+    const d = String(drawingStyleSpecs(rectangle, 'object:shop', 'shape', CYBER_STYLE)[0]?.attrs['d']);
+    const samples = flatten(d);
+    // A chamfer is a straight cut across the corner: its samples sit further from
+    // the arc centre than the arc itself would, and the corner is angular.
+    const corner = samples.filter((p) => p.x < 9 && p.y < 9);
+    expect(corner.length).toBeGreaterThan(1);
+    const nearest = Math.min(...corner.map((p) => Math.hypot(p.x - 8, p.y - 8)));
+    expect(nearest).toBeLessThan(5.7);
+    // Every sample is still inside the rectangle's own bounds: geometry is cut,
+    // never grown.
+    expect(Math.min(...samples.map((p) => p.x))).toBeGreaterThanOrEqual(-1);
+    expect(Math.max(...samples.map((p) => p.x))).toBeLessThanOrEqual(121);
+    expect(Math.min(...samples.map((p) => p.y))).toBeGreaterThanOrEqual(-1);
+    expect(Math.max(...samples.map((p) => p.y))).toBeLessThanOrEqual(61);
+  });
+
+  it('leaves every non-corner primitive at its exact geometry', () => {
+    const route: ElSpec = { tag: 'path', attrs: { d: 'M 0 0 L 80 0 L 80 60', class: 'pc-route' } };
+    expect(drawingStyleSpecs(route, 'link:l1', 'connector', CYBER_STYLE)).toEqual([route]);
+    const circle: ElSpec = { tag: 'circle', attrs: { cx: 20, cy: 20, r: 8, class: 'pc-glyph' } };
+    expect(drawingStyleSpecs(circle, 'glyph:circle', 'shape', CYBER_STYLE)).toEqual([circle]);
+  });
+
+  it('is deterministic and marked with its own class-free geometry', () => {
+    const a = drawingStyleSpecs(rectangle, 'object:shop', 'shape', CYBER_STYLE);
+    const b = drawingStyleSpecs(rectangle, 'object:shop', 'shape', CYBER_STYLE);
+    expect(a).toEqual(b);
+    expect(a).toHaveLength(1);
+    const text: ElSpec = { tag: 'text', attrs: { x: 4, y: 8 }, text: 'Shop' };
+    expect(drawingStyleSpecs(text, 'label', 'shape', CYBER_STYLE)).toEqual([text]);
   });
 });

@@ -54,7 +54,7 @@ import billing as "../billing/system.pcd"    ← 0..n, see §5
 `pcd 1.0` — if absent or major version > implementation's, the file is rejected with a
 version diagnostic (never silently mis-parsed).
 
-`drawingStyle <id>` optionally selects a Technical, Hand drawn or separately installed
+`drawingStyle <id>` optionally selects a Technical, Hand drawn, Cyber or separately installed
 custom drawing treatment. It is independent of `theme`, remains absent unless the
 author chooses it, and preserves an unavailable custom id rather than substituting
 another value in source. The JSON package schema, registry limits, fallback and CLI

@@ -94,6 +94,48 @@ test('Hand drawn stays readable in dark mode and selection-specific inspectors r
   await expect(page.getByTestId('section-general')).toBeVisible();
 });
 
+test('Cyber cuts corners, paints neon and survives SVG export, PNG export and presentation', async ({ page }) => {
+  await ready(page, DOC, 'dark');
+  const canvas = page.getByTestId('canvas');
+  const shape = canvas.locator('.pc-obj .pc-shape').first();
+  const technicalPath = await shape.getAttribute('d');
+  await page.getByTestId('general-rendering').selectOption('cyber');
+  await expect(canvas).toHaveAttribute('data-drawing-style', 'cyber');
+  await expect.poll(() => documentText(page)).toContain('drawingStyle cyber');
+  // The geometry is cut, not wobbled: a chamfered body is a different path with a
+  // single pass, and the paint arrives through the style's own tokens.
+  expect(await shape.getAttribute('d')).not.toBe(technicalPath);
+  await expect(canvas.locator('.pc-obj .pc-style-pass')).toHaveCount(0);
+  const paint = await shape.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { stroke: style.stroke, filter: style.filter };
+  });
+  expect(paint.stroke).toBe('rgb(34, 211, 238)');
+  expect(paint.filter).toContain('drop-shadow');
+  await capture(page, 'drawing-style-cyber-dark', { golden: false });
+
+  const svgDownload = page.waitForEvent('download');
+  await chooseExport(page, 'svg');
+  const svg = await readFile((await (await svgDownload).path())!, 'utf8');
+  expect(svg).toContain('data-drawing-style="cyber"');
+  // The exported file must carry its own palette: the embedded rules reference
+  // these tokens, so a viewer without the app still sees neon instead of black.
+  expect(svg).toContain('--pc-cyber-stroke');
+  expect(svg).toContain('drop-shadow');
+  expect(svg).not.toContain('NaN');
+
+  const pngDownload = page.waitForEvent('download');
+  await chooseExport(page, 'png');
+  const png = await readFile((await (await pngDownload).path())!);
+  expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+
+  await chooseAppMenu(page, 'app-menu-present');
+  await expect(page.getByTestId('present-launcher')).toBeVisible();
+  await page.getByTestId('launcher-flow-default').click();
+  await expect(page.getByTestId('app-shell')).toHaveAttribute('data-presenting', 'true');
+  await expect(canvas).toHaveAttribute('data-drawing-style', 'cyber');
+});
+
 test('custom JSON uploads persist locally without changing the document until selected', async ({ page }) => {
   await ready(page);
   const before = await documentText(page);

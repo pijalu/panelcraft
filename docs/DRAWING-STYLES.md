@@ -35,6 +35,13 @@ shifted by a seeded fraction of a unit, because two identical strokes on top of 
 other only look like one darker line. Endpoints, corners and arrow tips that the
 scene placed stay where the scene put them, which is what keeps routes attached.
 
+- **Cyber** (`cyber`) follows the cybercore-css look: chamfered corners and neon
+  strokes with a glow, over the document's own fills and theme. It changes no
+  geometry other than the corner cut — routes, glyph strokes and arrow markers keep
+  their exact shape — and it keeps the per-relation route hues, only lifting them to
+  neon tones. Its colours are style tokens (`--pc-cyber-*`), so canvas, presentation
+  and the embedded export stylesheet paint the same neon in light and dark.
+
 Resolution returns both the requested id and the definition actually used. An
 unknown custom id remains in source, selects a labelled unavailable item in the
 General properties panel, and produces a visible warning. Canvas, presentation,
@@ -52,6 +59,13 @@ remain the technical geometry. The original connector path is retained in
 `data-route-geometry` when a styled path is painted. No random source, animation,
 remote font or runtime asset is involved; pan, zoom, rerender and export reuse the
 same generated paths.
+
+Two layers make up a built-in style: the primitive records below (path geometry) and,
+for a built-in only, an optional corner treatment (`round` or `chamfer`). Paint such
+as Cyber's neon stroke and glow is CSS keyed on the style id the renderer publishes on
+the SVG root; nothing is fetched and no filter asset is embedded. Uploaded packages
+have no corner or paint field — schema 1 is geometry-only, so a document that uses a
+custom package renders exactly as it did before.
 
 ## JSON package schema, version 1
 
@@ -85,7 +99,7 @@ previewable. Each record contains only:
   primitive.
 
 `schemaVersion` must be the number 1. `id` follows the PDL identifier rule and may
-not reuse `technical`, `hand-drawn` or an installed custom id. `name` is 1–80 Unicode
+not reuse `technical`, `hand-drawn`, `cyber` or an installed custom id. `name` is 1–80 Unicode
 characters; `description` is optional and limited to 240 characters. Unknown keys,
 non-plain objects, arrays in object positions, non-finite numbers, dangerous
 URL/markup strings, and executable fields are rejected rather than interpreted.

@@ -28,6 +28,7 @@ describe('drawing style package validation', () => {
   it.each([
     ['schemaVersion', { ...valid(), schemaVersion: 2 }],
     ['id', { ...valid(), id: 'hand-drawn' }],
+    ['id', { ...valid(), id: 'cyber' }],
     ['name', { ...valid(), name: '<img src=x>' }],
     ['primitives.shape.passes', { ...valid(), primitives: { ...valid().primitives, shape: { roughness: 1, bowing: 1, passes: 3 } } }],
     ['primitives.marker', (() => { const value = valid(); delete (value.primitives as Record<string, unknown>).marker; return value; })()],
