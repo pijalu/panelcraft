@@ -113,15 +113,15 @@ function pixel(png: PNG, x: number, y: number): number[] {
   return Array.from(png.data.subarray(offset, offset + 4));
 }
 
-async function expectShapePixelMatchesCanvas(page: Page, png: PNG): Promise<void> {
-  const canvas = page.getByTestId('canvas');
-  const canvasBox = await canvas.boundingBox();
-  const shapeBox = await canvas.locator('g.pc-obj[data-id="shop"] .pc-shape').boundingBox();
-  if (!canvasBox || !shapeBox) throw new Error('canvas or shape has no painted bounds');
-  const scale = png.width / canvasBox.width;
-  const x = (shapeBox.x - canvasBox.x + 12) * scale;
-  const y = (shapeBox.y - canvasBox.y + 12) * scale;
-  const fill = await canvas.locator('g.pc-obj[data-id="shop"] .pc-shape').evaluate((el) => getComputedStyle(el).fill);
+async function expectShapePixelMatchesExport(page: Page, exportPage: Page, png: PNG): Promise<void> {
+  const rootBox = await exportPage.locator('svg').first().boundingBox();
+  const shapeBox = await exportPage.locator('g.pc-obj[data-id="shop"] .pc-shape').boundingBox();
+  if (!rootBox || !shapeBox) throw new Error('exported root or shape has no painted bounds');
+  const scale = png.width / rootBox.width;
+  const x = (shapeBox.x - rootBox.x + 12) * scale;
+  const y = (shapeBox.y - rootBox.y + 12) * scale;
+  const fill = await page.getByTestId('canvas').locator('g.pc-obj[data-id="shop"] .pc-shape')
+    .evaluate((el) => getComputedStyle(el).fill);
   expect(pixel(png, x, y), 'decoded shape fill must match the source canvas').toEqual([...channels(fill), 255]);
   expect(pixel(png, 0, 0)[3], 'decoded canvas background must be opaque').toBe(255);
 }
@@ -139,11 +139,11 @@ for (const theme of ['light', 'dark'] as const) {
     const png = PNG.sync.read(await readFile(pngPath));
     expect(png.width).toBeGreaterThan(1000);
     expect(png.height).toBeGreaterThan(600);
-    await expectShapePixelMatchesCanvas(page, png);
 
     const svgPage = await page.context().newPage();
     await svgPage.setViewportSize({ width: png.width / 2, height: png.height / 2 });
     await svgPage.goto(`file://${svgPath}`);
+    await expectShapePixelMatchesExport(page, svgPage, png);
     await svgPage.screenshot({ path: resolve(OUT, `browser-${theme}-svg-render.png`) });
     expect(await paintedStyles(svgPage)).toEqual(sourceStyles);
     await expect(svgPage.locator('style')).toHaveCount(1);
@@ -153,7 +153,8 @@ for (const theme of ['light', 'dark'] as const) {
     const root = svgPage.locator('svg').first();
     await expect(root).toHaveAttribute('width', String(png.width / 2));
     await expect(root).toHaveAttribute('height', String(png.height / 2));
-    await expect(root).toHaveAttribute('viewBox', `0 0 ${png.width / 2} ${png.height / 2}`);
+    await expect(root).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+    expect(await root.locator('.pc-world').getAttribute('transform')).toBeNull();
     await svgPage.close();
   });
 }

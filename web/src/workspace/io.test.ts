@@ -244,6 +244,43 @@ describe('svg sanitize + export (FR-W4, N6)', () => {
   });
 });
 
+describe('svg export framing', () => {
+  it('frames every painted layer independently of the camera', () => {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('width', '640');
+    svg.setAttribute('height', '400');
+    const world = document.createElementNS(NS, 'g');
+    world.setAttribute('class', 'pc-world');
+    world.setAttribute('transform', 'translate(900 -400) scale(3)');
+    svg.appendChild(world);
+    const layers = [
+      ['pc-layer-objects', { x: 100, y: 50, width: 200, height: 100 }],
+      ['pc-layer-links', { x: 80, y: 140, width: 280, height: 40 }],
+      ['pc-layer-labels', { x: 140, y: 20, width: 60, height: 20 }],
+    ] as const;
+    for (const [className, box] of layers) {
+      const layer = document.createElementNS(NS, 'g');
+      layer.setAttribute('class', className);
+      Object.defineProperty(layer, 'getBBox', { value: () => box });
+      world.appendChild(layer);
+    }
+
+    const first = exportSvg(svg as unknown as SVGSVGElement);
+    world.setAttribute('transform', 'translate(-1200 700) scale(0.25)');
+    const second = exportSvg(svg as unknown as SVGSVGElement);
+    expect(second).toBe(first);
+
+    const exported = new DOMParser().parseFromString(second, 'image/svg+xml').documentElement;
+    expect(exported.getAttribute('width')).toBe('640');
+    expect(exported.getAttribute('height')).toBe('400');
+    expect(exported.getAttribute('viewBox')).toBe('48 -12 344 224');
+    expect(exported.getAttribute('preserveAspectRatio')).toBe('xMidYMid meet');
+    expect(exported.querySelector('.pc-world')?.getAttribute('transform')).toBeNull();
+    expect(world.getAttribute('transform')).toBe('translate(-1200 700) scale(0.25)');
+  });
+});
+
 describe('png export guard (FR-W4)', () => {
   it('throws a clean error without OffscreenCanvas (jsdom)', async () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg') as unknown as SVGSVGElement;

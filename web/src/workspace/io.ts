@@ -12,6 +12,7 @@ import { parsePDL } from '../engine/format/parser';
 import { printDoc } from '../engine/format/printer';
 import { fromMermaid, M } from '../engine/format/mermaid';
 import { docToMermaid, type MermaidExportResult as MermaidExport } from '../engine/format/mermaidExport';
+import { unionRects, type Rect } from '../engine/render/viewport';
 
 export { docToMermaid } from '../engine/format/mermaidExport';
 
@@ -130,13 +131,45 @@ function exportSize(svg: SVGSVGElement): { width: number; height: number } {
   return { width, height };
 }
 
+const EXPORT_PADDING = 32;
+
+function layerBounds(layer: SVGGElement): Rect | null {
+  if (typeof layer.getBBox !== 'function') return null;
+  const box = layer.getBBox();
+  if (![box.x, box.y, box.width, box.height].every(Number.isFinite)) return null;
+  return { x: box.x, y: box.y, w: box.width, h: box.height };
+}
+
+/** Diagram-space paint bounds; editor grid, handles and camera are excluded. */
+function paintedBounds(svg: SVGSVGElement): Rect | null {
+  const layers = Array.from(svg.querySelectorAll<SVGGElement>(
+    '.pc-layer-objects, .pc-layer-links, .pc-layer-labels',
+  ));
+  const boxes = layers.map(layerBounds).filter((box): box is Rect => box !== null);
+  if (boxes.length === 0 || boxes.every((box) => box.w === 0 && box.h === 0)) return null;
+  return unionRects(boxes);
+}
+
 /** Clone the live canvas into a styled, intrinsically sized standalone SVG. */
 export function exportSvg(svg: SVGSVGElement): string {
   const { width, height } = exportSize(svg);
+  // Chromium reports zero boxes on detached SVG, so measure before cloning.
+  const bounds = paintedBounds(svg);
   const source = svg.cloneNode(true) as SVGSVGElement;
   source.setAttribute('width', String(width));
   source.setAttribute('height', String(height));
-  source.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  if (bounds) {
+    source.setAttribute('viewBox', [
+      bounds.x - EXPORT_PADDING,
+      bounds.y - EXPORT_PADDING,
+      bounds.w + EXPORT_PADDING * 2,
+      bounds.h + EXPORT_PADDING * 2,
+    ].join(' '));
+    source.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    source.querySelector('.pc-world')?.removeAttribute('transform');
+  } else {
+    source.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  }
   source.setAttribute('style', svgExportStyle(width, height));
   const style = document.createElementNS(SVG_NS, 'style');
   style.textContent = embeddedStyles();
@@ -253,12 +286,9 @@ export async function exportPng(svg: SVGSVGElement, scale = 2): Promise<PngExpor
   }
   const width = svg.width.baseVal.value || 800;
   const height = svg.height.baseVal.value || 600;
-  // Raster sources need an intrinsic pixel size; do not rely on the live
-  // canvas' percentage sizing or mutate its SVG serialization.
-  const source = svg.cloneNode(true) as SVGSVGElement;
-  source.setAttribute('width', String(width));
-  source.setAttribute('height', String(height));
-  const text = exportSvg(source);
+  // exportSvg measures the live painted layers before making its own clone.
+  // Raster sizing stays independent of the canvas' percentage CSS sizing.
+  const text = exportSvg(svg);
   const svgBlob = new Blob([text], { type: 'image/svg+xml' });
   const bitmap = await decodeRasterSource(svgBlob);
   const canvas = new OffscreenCanvas(Math.ceil(width * scale), Math.ceil(height * scale)) as OffscreenCanvas;
