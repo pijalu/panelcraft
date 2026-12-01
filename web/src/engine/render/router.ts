@@ -821,9 +821,26 @@ function avoidRouteConflicts(base: Polyline, input: RouteInput): Polyline {
 }
 
 function routeAuto(input: RouteInput): Polyline {
-  const ends = routeEndpoints(input);
-  const base = ends.explicit ? routeAnchoredAuto(input, ends) : routeLegacyAuto(input);
-  return avoidRouteConflicts(base, input);
+  // An obstacle that contains an endpoint cannot be avoided: every route starts
+  // or ends inside it. Do not let that unavoidable overlap displace the direct
+  // channels or select a longer detour. The original input remains available to
+  // crossingEntities, so the controller still reports the residual crossing.
+  const obstacles = (input.obstacles ?? []).filter((obstacle) =>
+    !containsRect(obstacle, input.from) && !containsRect(obstacle, input.to));
+  const hadContaining = obstacles.length !== (input.obstacles ?? []).length;
+  const routable = hadContaining ? { ...input, obstacles } : input;
+  const ends = routeEndpoints(routable);
+  const base = ends.explicit ? routeAnchoredAuto(routable, ends) : routeLegacyAuto(routable);
+  // With no intervening obstacle left, a containing-only field has no clear
+  // entity-avoidance candidate. Keep the direct minimum-conflict fallback
+  // instead of inventing a connector detour that still crosses the same field.
+  if (!ends.explicit && hadContaining && obstacles.length === 0) return base;
+  return avoidRouteConflicts(base, routable);
+}
+
+function containsRect(outer: Rect, inner: Rect): boolean {
+  return inner.x >= outer.x && inner.y >= outer.y &&
+    inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
 }
 
 /** Index with invariant check — polylines are internal, ≥2 points by contract. */
