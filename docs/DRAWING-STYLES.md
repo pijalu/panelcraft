@@ -24,7 +24,7 @@ style as a feature drop.
   Technical choice and is never printed merely because a panel opened.
 - **Hand drawn** (`hand-drawn`) uses deterministic, hand-drawn outlines for shapes,
   built-in glyphs, connectors, arrow markers and connector-label backgrounds.
-  Text, icons, fills and semantic colors retain their existing meaning.
+  Text, fills and semantic colors retain their existing meaning.
 
 The hand-drawn treatment is three things, all local to the path geometry. Straight
 runs are cut into short pieces (about 22 document units) that are each bowed a
@@ -41,6 +41,18 @@ scene placed stay where the scene put them, which is what keeps routes attached.
   their exact shape — and it keeps the per-relation route hues, only lifting them to
   neon tones. Its colours are style tokens (`--pc-cyber-*`), so canvas, presentation
   and the embedded export stylesheet paint the same neon in light and dark.
+
+Variation is proportional to the run it perturbs, never absolute: a wobble may use at
+most about an eighth of the piece it bends. A 400-unit border therefore draws at the
+package's full roughness, while a four-unit icon stroke moves by well under half a
+unit. Absolute document units would be right for the border and wrong for the icon,
+where a couple of units is a fifth of the symbol and closes its counters.
+
+Symbols — icons and built-in glyph marks such as a person's head or a datastore's lid
+— have their own `glyph` record and are drawn from it: one pass, low roughness, no
+re-trace. A hand-drawn diagram keeps its sketchy bodies and still shows an icon you
+can name at 16 px. A style that defines no `glyph` record keeps using `shape` for
+symbols, which is also how packages written before the record existed behave.
 
 Resolution returns both the requested id and the definition actually used. An
 unknown custom id remains in source, selects a labelled unavailable item in the
@@ -60,12 +72,13 @@ remain the technical geometry. The original connector path is retained in
 remote font or runtime asset is involved; pan, zoom, rerender and export reuse the
 same generated paths.
 
-Two layers make up a built-in style: the primitive records below (path geometry) and,
-for a built-in only, an optional corner treatment (`round` or `chamfer`). Paint such
-as Cyber's neon stroke and glow is CSS keyed on the style id the renderer publishes on
-the SVG root; nothing is fetched and no filter asset is embedded. Uploaded packages
-have no corner or paint field — schema 1 is geometry-only, so a document that uses a
-custom package renders exactly as it did before.
+Two layers make up a built-in style: the primitive records below (path geometry), an
+optional `glyph` record for symbols, and, for a built-in only, an optional corner
+treatment (`round` or `chamfer`). Paint such as Cyber's neon stroke and glow is CSS
+keyed on the style id the renderer publishes on the SVG root; nothing is fetched and
+no filter asset is embedded. Uploaded packages have no corner or paint field — schema
+1 remains geometry-only, so a document that uses a custom package renders exactly as
+it did before.
 
 ## JSON package schema, version 1
 
@@ -83,15 +96,18 @@ never JavaScript. A complete example:
     "connector": { "roughness": 1, "bowing": 0.8, "passes": 2 },
     "marker": { "roughness": 0.6, "bowing": 0.3, "passes": 1 },
     "label": { "roughness": 0.5, "bowing": 0.2, "passes": 1 }
-  }
+  },
+  "glyph": { "roughness": 0.4, "bowing": 0.3, "passes": 1 }
 }
 ```
 
 All four primitive records are required so a package's treatment is explicit and
-previewable. Each record contains only:
+previewable. `glyph` is optional and governs icons and built-in glyph marks: leave it
+out and symbols keep the `shape` treatment. Each record contains only:
 
 - `roughness`: finite number from 0 through 4 document units of seeded variation
-  of the drawn vertices (a corner moves by at most this many document units);
+  of the drawn vertices (a corner moves by at most this many document units, and
+  never by more than about an eighth of the piece it sits in);
 - `bowing`: finite number from 0 through 4 document units of curve variation on
   each drawn piece (the middle of a run bends by at most this many units); and
 - `passes`: integer 1 or 2. A second pass is an unfilled, pointer-transparent

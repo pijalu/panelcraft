@@ -7,6 +7,14 @@ import type { ElSpec } from './shapes';
 
 export type DrawingStylePrimitive = 'shape' | 'connector' | 'marker' | 'label';
 
+/**
+ * Everything the renderer can project, including the `glyph` kind that carries
+ * icons and built-in shape marks. `glyph` is deliberately not part of the
+ * required primitive record: it is optional on the package, and a style that
+ * does not define it keeps the shape treatment for symbols.
+ */
+export type DrawingStyleKind = DrawingStylePrimitive | 'glyph';
+
 export interface DrawingStylePrimitiveSpec {
   roughness: number;
   bowing: number;
@@ -28,6 +36,8 @@ export interface DrawingStylePackage {
   description?: string;
   corners?: DrawingStyleCorners;
   primitives: Record<DrawingStylePrimitive, DrawingStylePrimitiveSpec>;
+  /** Optional treatment for icons and built-in glyph marks (defaults to `shape`). */
+  glyph?: DrawingStylePrimitiveSpec;
 }
 
 export interface ResolvedDrawingStyle {
@@ -71,6 +81,11 @@ export const HAND_DRAWN_STYLE: DrawingStylePackage = {
     marker: primitive(0.6, 0.4, 1),
     label: primitive(1, 0.7, 1),
   },
+  // Icons and built-in marks get their own, much quieter treatment: a single
+  // pass with a slight bow. A symbol drawn at 16 units cannot carry the body's
+  // 3.2 units of roughness — the wobble closes its counters and it stops being
+  // readable, which defeats the point of drawing the icon at all.
+  glyph: primitive(0.6, 0.5, 1),
 };
 
 export const CYBER_STYLE: DrawingStylePackage = {
@@ -147,6 +162,22 @@ function jitter(p: Point, random: () => number, amount: number): Point {
 /** Longest stretch of straight line between two wobbles, in document units. */
 const WOBBLE_STEP = 22;
 
+/** Largest share of a run's own length that its wobble may consume. */
+const AMPLITUDE_SHARE = 0.12;
+
+/**
+ * Sketch amplitude capped by the length of the run it perturbs. A package's
+ * roughness is a document-unit value and reads correctly on a 400-unit border,
+ * but the same 3.2 units is a fifth of an icon stroke: the bends collide, the
+ * counters close and the symbol turns into a smudge at 16 px. Capping it by the
+ * run keeps long edges at their full wobble and lets short strokes stay
+ * readable, without either the style author or the renderer special-casing
+ * icons.
+ */
+function amplitude(amount: number, run: number): number {
+  return Math.min(amount, Math.abs(run) * AMPLITUDE_SHARE);
+}
+
 /** One shallow quadratic between two points, bowed along the segment normal. */
 function bendOne(a: Point, b: Point, random: () => number, spec: DrawingStylePrimitiveSpec): string {
   const length = Math.hypot(b.x - a.x, b.y - a.y);
@@ -173,7 +204,7 @@ function bentSegment(a: Point, b: Point, random: () => number, spec: DrawingStyl
     const t = step / steps;
     const next = step === steps
       ? b
-      : jitter({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, random, spec.roughness * 0.35);
+      : jitter({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, random, amplitude(spec.roughness * 0.35, length / steps));
     output.push(bendOne(previous, next, random, spec));
     previous = next;
   }
@@ -249,13 +280,22 @@ function linePoints(spec: ElSpec): Point[] {
   ];
 }
 
+/** Shortest edge meeting a vertex: a wobble may not exceed its own share of it. */
+function runAround(points: Point[], index: number): number {
+  const current = points[index]!;
+  const runs = [points[index - 1], points[index + 1]]
+    .filter((neighbour): neighbour is Point => neighbour !== undefined)
+    .map((neighbour) => Math.hypot(neighbour.x - current.x, neighbour.y - current.y));
+  return runs.length === 0 ? 0 : Math.min(...runs);
+}
+
 function polygonPath(points: Point[], random: () => number, spec: DrawingStylePrimitiveSpec): string {
   if (points.length === 0) return '';
-  const first = jitter(points[0]!, random, spec.roughness * 0.5);
+  const first = jitter(points[0]!, random, amplitude(spec.roughness * 0.5, runAround(points, 0)));
   const output = [point('M', first)];
   let previous = first;
-  for (const original of points.slice(1)) {
-    const next = jitter(original, random, spec.roughness * 0.5);
+  for (const [offset, original] of points.slice(1).entries()) {
+    const next = jitter(original, random, amplitude(spec.roughness * 0.5, runAround(points, offset + 1)));
     output.push(bentSegment(previous, next, random, spec));
     previous = next;
   }
@@ -293,7 +333,7 @@ function lineSegment(state: PathState, lower: string, relative: boolean, final: 
     : { x: base.x, y: relative ? base.y + value : value };
   const from = state.current;
   state.sourceCurrent = next;
-  state.current = final ? next : jitter(next, random, spec.roughness * 0.5);
+  state.current = final ? next : jitter(next, random, amplitude(spec.roughness * 0.5, Math.hypot(next.x - base.x, next.y - base.y)));
   state.index++;
   return bentSegment(from, state.current, random, spec);
 }
@@ -301,7 +341,8 @@ function lineSegment(state: PathState, lower: string, relative: boolean, final: 
 function arcSegment(state: PathState, relative: boolean, final: boolean, random: () => number, spec: DrawingStylePrimitiveSpec): string {
   const index = state.index;
   const end = readPoint(state.tokens, index + 5, state.sourceCurrent, relative);
-  const next = final ? end : jitter(end, random, spec.roughness * 0.5);
+  const chord = Math.hypot(end.x - state.current.x, end.y - state.current.y);
+  const next = final ? end : jitter(end, random, amplitude(spec.roughness * 0.5, chord));
   state.sourceCurrent = end;
   state.current = next;
   state.index += 7;
@@ -309,9 +350,13 @@ function arcSegment(state: PathState, relative: boolean, final: boolean, random:
 }
 
 function movedPoints(points: Point[], lower: string, state: PathState, final: boolean, random: () => number, spec: DrawingStylePrimitiveSpec): Point[] {
+  // A curve is perturbed as a whole: its own chord is the run the wobble has to
+  // fit into, so a tiny control polygon stays a tiny, readable curve.
+  const end = points[points.length - 1]!;
+  const chord = Math.hypot(end.x - state.current.x, end.y - state.current.y);
   return points.map((p, index) => {
     if ((state.first && lower === 'm') || (final && index === points.length - 1)) return p;
-    return jitter(p, random, spec.roughness * (index === points.length - 1 ? 0.45 : 0.7));
+    return jitter(p, random, amplitude(spec.roughness * (index === points.length - 1 ? 0.45 : 0.7), chord));
   });
 }
 
@@ -380,7 +425,7 @@ function projectedPath(
   source: ElSpec,
   random: () => number,
   spec: DrawingStylePrimitiveSpec,
-  kind: DrawingStylePrimitive,
+  kind: DrawingStyleKind,
   corners: DrawingStyleCorners,
 ): string {
   const original = String(source.attrs.d ?? '');
@@ -392,7 +437,7 @@ function projectedPath(
 
 /** Corner cuts apply to the shapes a rectangle stands for: object bodies and label
  * backgrounds. Routes, glyph strokes and arrow markers keep their exact geometry. */
-function cutsCorners(source: ElSpec, kind: DrawingStylePrimitive, style: DrawingStylePackage): boolean {
+function cutsCorners(source: ElSpec, kind: DrawingStyleKind, style: DrawingStylePackage): boolean {
   return style.corners === 'chamfer' && source.tag === 'rect' && (kind === 'shape' || kind === 'label');
 }
 
@@ -414,16 +459,26 @@ function secondPass(source: ElSpec, first: ElSpec, offset: Point): ElSpec {
 }
 
 /**
+ * The spec that governs one kind. A package that defines no `glyph` entry keeps
+ * the shape treatment for symbols, which is what every package written before
+ * the glyph kind existed does.
+ */
+function primitiveSpec(style: DrawingStylePackage, kind: DrawingStyleKind): DrawingStylePrimitiveSpec {
+  if (kind === 'glyph') return style.glyph ?? style.primitives.shape;
+  return style.primitives[kind];
+}
+
+/**
  * Project one glyph/route/background. Input specs and scene state are never
  * mutated. Non-vector content is returned by identity for every style.
  */
 export function drawingStyleSpecs(
   source: ElSpec,
   seed: string,
-  kind: DrawingStylePrimitive,
+  kind: DrawingStyleKind,
   style: DrawingStylePackage,
 ): ElSpec[] {
-  const spec = style.primitives[kind];
+  const spec = primitiveSpec(style, kind);
   const chamfer = cutsCorners(source, kind, style);
   // A style with no variation and no corner treatment is the original geometry,
   // returned by identity — Technical and the untouched primitives of a paint-only

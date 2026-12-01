@@ -25,7 +25,7 @@ import { stackObjects } from './stacking';
 import {
   drawingStyleSpecs,
   TECHNICAL_STYLE,
-  type DrawingStylePrimitive,
+  type DrawingStyleKind,
   type ResolvedDrawingStyle,
 } from './drawingStyle';
 
@@ -210,8 +210,18 @@ export class SceneRenderer {
     this.render(this.scene);
   }
 
-  private styledSpecs(spec: ElSpec, seed: string, kind: DrawingStylePrimitive): ElSpec[] {
+  private styledSpecs(spec: ElSpec, seed: string, kind: DrawingStyleKind): ElSpec[] {
     return drawingStyleSpecs(spec, seed, kind, this.drawingStyle.definition);
+  }
+
+  /**
+   * One object's specs arrive as a single list — its body, then its built-in
+   * glyph marks and icon — so the kind is read from the class the spec already
+   * carries. Bodies keep the shape treatment; symbols take the glyph treatment,
+   * which is the quiet one (see drawingStyle.ts).
+   */
+  private static specKind(spec: ElSpec): DrawingStyleKind {
+    return String(spec.attrs.class ?? '').includes('pc-glyph') ? 'glyph' : 'shape';
   }
 
   /** Overlay layer (guides, rubber band, halos) — painted by the controller. */
@@ -369,7 +379,7 @@ export class SceneRenderer {
     g.setAttribute('aria-label', `${obj.kind.replace(/_/g, ' ')} ${obj.name ?? obj.id}`);
     this.applyStyleOverrides(g, obj);
     for (const [index, spec] of shapeGlyphs(obj).entries()) {
-      for (const styled of this.styledSpecs(spec, `object:${obj.id}:${index}`, 'shape')) this.applySpec(g, styled);
+      for (const styled of this.styledSpecs(spec, `object:${obj.id}:${index}`, SceneRenderer.specKind(spec))) this.applySpec(g, styled);
     }
     return g;
   }
@@ -596,7 +606,7 @@ export class SceneRenderer {
     g.setAttribute('aria-label', `${obj.kind.replace(/_/g, ' ')} ${obj.name ?? obj.id}`);
     this.applyStyleOverrides(g, obj);
     for (const [index, spec] of shapeGlyphs(obj).entries()) {
-      for (const styled of this.styledSpecs(spec, `object:${obj.id}:${index}`, 'shape')) this.applySpec(g, styled);
+      for (const styled of this.styledSpecs(spec, `object:${obj.id}:${index}`, SceneRenderer.specKind(spec))) this.applySpec(g, styled);
     }
     this.positionObject(g, obj);
     this.objEntries.set(obj.id, { el: g, obj });

@@ -94,6 +94,61 @@ test('Hand drawn stays readable in dark mode and selection-specific inspectors r
   await expect(page.getByTestId('section-general')).toBeVisible();
 });
 
+const ICON_DOC = `pcd 1.0
+system shop "Shop" {
+  icon server
+}
+system ext "External" {
+  icon database
+}
+shop -> ext : "calls"
+layout saved
+position shop (40, 60)
+position ext (300, 60)
+`;
+
+test('Hand drawn keeps icons readable instead of sketching them into a smudge', async ({ page }) => {
+  await ready(page, ICON_DOC);
+  const canvas = page.getByTestId('canvas');
+  const shop = canvas.locator('g.pc-obj[data-id="shop"]');
+  const exact = await shop.locator('.pc-glyph-icon').first().getAttribute('d');
+  expect(exact).not.toBeNull();
+  await page.getByTestId('general-rendering').selectOption('hand-drawn');
+  await expect(canvas).toHaveAttribute('data-drawing-style', 'hand-drawn');
+  // The sketch treatment reaches the body …
+  await expect(shop.locator('.pc-shape.pc-style-pass')).toHaveCount(1);
+  // … but never doubles an icon stroke, which is what made the symbols unreadable.
+  await expect(shop.locator('.pc-glyph-icon.pc-style-pass')).toHaveCount(0);
+  const sketched = await shop.locator('.pc-glyph-icon').first().getAttribute('d');
+  expect(sketched).not.toBe(exact);
+  // The silhouette stays put: the symbol is re-drawn slightly, never re-shaped.
+  const boxOf = (): Promise<{ x: number; y: number; width: number; height: number }> =>
+    shop.locator('.pc-glyph-icon').first().evaluate((el) => {
+      const box = (el as SVGGraphicsElement).getBBox();
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    });
+  const box = await boxOf();
+  await page.getByTestId('general-rendering').selectOption('');
+  await expect(canvas).not.toHaveAttribute('data-drawing-style');
+  const exactBox = await boxOf();
+  for (const key of ['x', 'y', 'width', 'height'] as const) {
+    expect(Math.abs(box[key] - exactBox[key])).toBeLessThan(1);
+  }
+  await page.getByTestId('general-rendering').selectOption('hand-drawn');
+  await expect(canvas).toHaveAttribute('data-drawing-style', 'hand-drawn');
+  await capture(page, 'drawing-style-hand-drawn-icons-light', { golden: false });
+  // Dark mode too: the review compares both on the same document, because the
+  // icon has to read against two very different backgrounds.
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await capture(page, 'drawing-style-hand-drawn-icons-dark', { golden: false });
+
+  const svgDownload = page.waitForEvent('download');
+  await chooseExport(page, 'svg');
+  const svg = await readFile((await (await svgDownload).path())!, 'utf8');
+  expect(svg).toMatch(/class="pc-glyph-icon"[^>]*d="[^"]+"/);
+  expect(svg).not.toContain('NaN');
+});
+
 test('Cyber cuts corners, paints neon and survives SVG export, PNG export and presentation', async ({ page }) => {
   await ready(page, DOC, 'dark');
   const canvas = page.getByTestId('canvas');

@@ -25,6 +25,20 @@ describe('drawing style package validation', () => {
     expect(parseDrawingStylePackage(JSON.stringify(valid()))).toMatchObject({ id: 'pencil', name: 'Pencil' });
   });
 
+  it('accepts an optional glyph entry so a package can quieten icons', () => {
+    const parsed = parseDrawingStylePackage({ ...valid(), glyph: { roughness: 0.4, bowing: 0.2, passes: 1 } });
+    expect(parsed.glyph).toEqual({ roughness: 0.4, bowing: 0.2, passes: 1 });
+    expect(parseDrawingStylePackage(valid()).glyph).toBeUndefined();
+  });
+
+  it.each([
+    ['glyph.roughness', { ...valid(), glyph: { roughness: 9, bowing: 0.2, passes: 1 } }],
+    ['glyph.passes', { ...valid(), glyph: { roughness: 0.4, bowing: 0.2, passes: 3 } }],
+    ['glyph.script', { ...valid(), glyph: { roughness: 0.4, bowing: 0.2, passes: 1, script: 'alert(1)' } }],
+  ])('rejects an invalid glyph field %s', (field, value) => {
+    expect(() => parseDrawingStylePackage(value)).toThrowError(expect.objectContaining({ field }));
+  });
+
   it.each([
     ['schemaVersion', { ...valid(), schemaVersion: 2 }],
     ['id', { ...valid(), id: 'hand-drawn' }],

@@ -133,6 +133,26 @@ describe('diff-patch (re-render count assertions)', () => {
     expect(r.elementFor('a')?.querySelector('.pc-shape')?.outerHTML).toBe(technical);
   });
 
+  it('keeps an object icon legible: quiet geometry, no re-trace', () => {
+    const s = scene([obj('a', { icon: 'server' })]);
+    r.render(s);
+    const exact = r.elementFor('a')?.querySelector('.pc-glyph-icon')?.getAttribute('d');
+    const body = r.elementFor('a')?.querySelector('.pc-shape')?.getAttribute('d');
+    r.setDrawingStyle({ requestedId: 'hand-drawn', definition: HAND_DRAWN_STYLE, fallback: false });
+    const group = r.elementFor('a');
+    const icon = group?.querySelector('.pc-glyph-icon');
+    expect(icon).not.toBeNull();
+    // The glyph treatment is a single pass: a re-trace at icon scale would double
+    // the strokes and make the symbol unreadable. The body's own second pass is
+    // still there, so the style keeps its sketch look.
+    expect(group?.querySelectorAll('.pc-style-pass.pc-glyph, .pc-style-pass.pc-glyph-icon, .pc-style-pass.pc-glyph-outline')).toHaveLength(0);
+    expect(group?.querySelectorAll('.pc-style-pass')).not.toHaveLength(0);
+    expect(icon?.getAttribute('d')).not.toBe(exact);
+    // The body still gets the sketch treatment, so the style is visible.
+    expect(group?.querySelector('.pc-shape')?.getAttribute('d')).not.toBe(body);
+    expect(group?.querySelector('.pc-shape.pc-style-pass')).not.toBeNull();
+  });
+
   it('identical re-render touches nothing (0 ops)', () => {
     const s = scene([obj('a'), obj('b')]);
     r.render(s);

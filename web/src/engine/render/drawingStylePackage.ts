@@ -9,7 +9,7 @@ export const DRAWING_STYLE_REGISTRY_LIMIT = 32;
 export const DRAWING_STYLE_STORAGE_KEY = 'panelcraft.drawing-styles.v1';
 const PRIMITIVES: readonly DrawingStylePrimitive[] = ['shape', 'connector', 'marker', 'label'];
 const IDENTIFIER = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
-const TOP_LEVEL_KEYS = new Set(['schemaVersion', 'id', 'name', 'description', 'primitives']);
+const TOP_LEVEL_KEYS = new Set(['schemaVersion', 'id', 'name', 'description', 'primitives', 'glyph']);
 const PRIMITIVE_KEYS = new Set(['roughness', 'bowing', 'passes']);
 
 export class DrawingStylePackageError extends Error {
@@ -104,7 +104,10 @@ export function parseDrawingStylePackage(
     if (!Object.hasOwn(source, key)) throw new DrawingStylePackageError(`primitives.${key}`, 'is required');
     primitives[key] = primitive(source[key], `primitives.${key}`);
   }
-  return { schemaVersion: 1, id, name, ...(description === undefined ? {} : { description }), primitives };
+  // Optional, same grammar as a primitive: a package may quieten icons without
+  // losing them. Without the entry the style keeps using `shape` for glyphs.
+  const glyph = object.glyph === undefined ? undefined : primitive(object.glyph, 'glyph');
+  return { schemaVersion: 1, id, name, ...(description === undefined ? {} : { description }), primitives, ...(glyph === undefined ? {} : { glyph }) };
 }
 
 /** Read only valid stored data; a corrupt old entry is ignored, never executed. */

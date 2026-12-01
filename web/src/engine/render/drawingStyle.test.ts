@@ -134,6 +134,24 @@ function flatten(d: string): SamplePoint[] {
   return points;
 }
 
+/** Corner list of an axis-aligned box, used as the reference shape to measure against. */
+function box(width: number, height = width): SamplePoint[] {
+  return [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }, { x: 0, y: 0 }];
+}
+
+/** Furthest a projected path strays from the source polyline it redraws. */
+function deviation(projected: ElSpec, source: SamplePoint[]): number {
+  const segments = source.slice(1).map((point, index) => [source[index]!, point] as const);
+  const toSegment = (p: SamplePoint, a: SamplePoint, b: SamplePoint): number => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const squared = dx * dx + dy * dy;
+    const t = squared === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / squared));
+    return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+  };
+  return Math.max(...flatten(String(projected.attrs['d'])).map((p) => Math.min(...segments.map(([a, b]) => toSegment(p, a, b)))));
+}
+
 describe('hand-drawn borders read as hand-drawn strokes', () => {
   it('wobbles a long edge along its whole length', () => {
     const wide: ElSpec = { tag: 'rect', attrs: { x: 0, y: 0, width: 400, height: 200, rx: 8, class: 'pc-shape' } };
@@ -176,6 +194,63 @@ describe('hand-drawn borders read as hand-drawn strokes', () => {
     const [first, second] = drawingStyleSpecs(glyph, 'glyph:icon', 'shape', HAND_DRAWN_STYLE);
     expect(first?.attrs['transform']).toBe('translate(12 8) scale(0.5)');
     expect(String(second?.attrs['transform'])).toMatch(/^translate\(12 8\) scale\(0\.5\) translate\(-?[\d.]+ -?[\d.]+\)$/);
+  });
+});
+
+describe('symbols stay readable under a sketch style', () => {
+  // A 12-unit glyph: the scale of a real icon, where the body's roughness would
+  // close the counters and leave a smudge.
+  const icon: ElSpec = {
+    tag: 'path',
+    attrs: { d: 'M 2 8 H 6 V 2 H 10 V 8 H 14', class: 'pc-glyph-icon', transform: 'translate(4 2) scale(0.5)' },
+  };
+  const outline: SamplePoint[] = [
+    { x: 2, y: 8 }, { x: 6, y: 8 }, { x: 6, y: 2 }, { x: 10, y: 2 }, { x: 10, y: 8 }, { x: 14, y: 8 },
+  ];
+
+  it('gives symbols a quiet single pass instead of the body treatment', () => {
+    expect(HAND_DRAWN_STYLE.glyph).toMatchObject({ passes: 1 });
+    const styled = drawingStyleSpecs(icon, 'object:shop:2', 'glyph', HAND_DRAWN_STYLE);
+    expect(styled).toHaveLength(1);
+    expect(String(styled[0]?.attrs['class'])).toBe('pc-glyph-icon');
+    expect(deviation(styled[0]!, outline)).toBeLessThan(0.35);
+  });
+
+  it('would smudge the same symbol with the body treatment', () => {
+    const body = drawingStyleSpecs(icon, 'object:shop:2', 'shape', HAND_DRAWN_STYLE);
+    const symbol = drawingStyleSpecs(icon, 'object:shop:2', 'glyph', HAND_DRAWN_STYLE);
+    expect(body).toHaveLength(2);
+    expect(deviation(body[0]!, outline)).toBeGreaterThan(deviation(symbol[0]!, outline));
+  });
+
+  it('falls back to the body treatment when a package defines no glyph entry', () => {
+    const plain = packageOf('pencil');
+    const explicit: DrawingStylePackage = { ...plain, glyph: plain.primitives.shape };
+    expect(drawingStyleSpecs(icon, 'object:shop:2', 'glyph', plain)).toEqual(drawingStyleSpecs(icon, 'object:shop:2', 'glyph', explicit));
+  });
+});
+
+describe('wobble is proportional to the run it perturbs', () => {
+  const scratchy: DrawingStylePackage = {
+    schemaVersion: 1,
+    id: 'scratchy',
+    name: 'Scratchy',
+    primitives: Object.fromEntries(
+      ['shape', 'connector', 'marker', 'label'].map((key) => [key, { roughness: 4, bowing: 4, passes: 1 }]),
+    ) as unknown as DrawingStylePackage['primitives'],
+  };
+
+  it('keeps a four-unit stroke inside half a unit even when the package asks for more', () => {
+    const tiny: ElSpec = { tag: 'path', attrs: { d: 'M 0 0 H 6 V 6 H 0 Z', class: 'pc-glyph' } };
+    expect(deviation(drawingStyleSpecs(tiny, 'glyph:tiny', 'shape', scratchy)[0]!, box(6))).toBeLessThan(1.4);
+  });
+
+  it('still draws a long border as a full-amplitude hand line', () => {
+    const wide: ElSpec = { tag: 'rect', attrs: { x: 0, y: 0, width: 400, height: 200, rx: 0, class: 'pc-shape' } };
+    const samples = flatten(String(drawingStyleSpecs(wide, 'object:wide', 'shape', scratchy)[0]?.attrs['d']))
+      .filter((p) => p.x > 40 && p.x < 360 && p.y < 8);
+    expect(samples.length).toBeGreaterThan(8);
+    expect(Math.max(...samples.map((p) => Math.abs(p.y)))).toBeGreaterThan(1.5);
   });
 });
 

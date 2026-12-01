@@ -5,6 +5,23 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Fixed — Hand drawn keeps icons readable
+
+- The Hand drawn style no longer sketches symbols into a smudge. Icons and built-in
+  glyph marks (a person's head, a datastore's lid) are drawn from their own `glyph`
+  record: one pass, low roughness, no re-trace. The recorded defect was a server icon
+  that arrived as a doubled, closed-up blob at 16 px.
+- Sketch variation is now proportional to the run it perturbs instead of an absolute
+  document-unit value: a wobble may use about an eighth of the piece it bends. Long
+  borders keep the package's full roughness, short strokes stay legible, and an
+  uploaded package can no longer shred a symbol by asking for more variation than the
+  symbol can carry.
+- The optional `glyph` record joins the JSON package schema. A package without it
+  keeps the previous behaviour — symbols use the `shape` treatment — so installed
+  packages and documents render as before.
+
+Details and evidence: [hand-drawn icons](docs/archive/bugs-hand-drawn-icons.md).
+
 ### Added — Cyber drawing style
 
 - **General → Rendering** now offers a third built-in style, `drawingStyle cyber`,
