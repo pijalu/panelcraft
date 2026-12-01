@@ -47,4 +47,37 @@ Fix plan and test approach:
 
 # To fix
 
+### Cartoon style should have hand-drawn borders
+
+Observed:
+
+- The `cartoon` drawing style uses regular borders instead of lines that mimic
+  pencil or sketch strokes.
+
+Expected:
+
+- Objects using the `cartoon` style have visibly hand-drawn, sketch-like border
+  lines on the canvas and in SVG/PNG exports and presentation.
+- The treatment remains deterministic and local to the cartoon style; other
+  drawing styles, object geometry, connector routing and hit testing stay
+  unchanged.
+
+Visual references:
+
+- [Hand-drawn border example by SaijoGeorge](https://gist.github.com/SaijoGeorge/4eeff58910c1c0b123d5a69749728b9f)
+- [Sketch border example by CodeMyUI](https://gist.github.com/CodeMyUI/ad83c95b19d9ba3f8298cad1e7206d45)
+  These are visual references only, not runtime dependencies.
+
+Fix plan and test approach:
+
+1. Capture the current cartoon style and identify the shared border-rendering
+   path used by canvas, exports and presentation.
+2. Add a failing rendering regression for deterministic sketch-like cartoon
+   borders, with non-cartoon and geometry controls.
+3. Implement the smallest self-contained SVG stroke treatment; fetch no runtime
+   assets and add no external dependency.
+4. Validate canvas, decoded SVG/PNG downloads and presentation in light and dark
+   themes, review the captures and terminal output, then run all web and separate
+   Go quality gates.
+
 Closed items live in [docs/archive/](docs/archive/).
