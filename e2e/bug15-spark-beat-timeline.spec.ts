@@ -72,6 +72,10 @@ async function seed(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await seedCode(page, DOC);
   await openFlowSteps(page);
   await expect(page.getByTestId('flow-row-beats')).toBeVisible();
+  // Playback no longer moves the camera: fitting the diagram is the reader's own
+  // action, so the filmstrip asks for it explicitly and the tokens stay on screen.
+  await page.getByTestId('mini-map').focus();
+  await page.keyboard.press('Home');
 }
 
 /** Freeze the beat transport, then seek every layer animation to one instant. */

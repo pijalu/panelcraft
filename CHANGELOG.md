@@ -5,6 +5,20 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Fixed — playback start no longer moves the editor diagram
+
+- Playing a flow from the editor's own transport used to glide the canvas to the
+  beat's framing, so the drawing shrank and shifted the moment the animation began.
+  The automatic framing now belongs to presenting: the editor keeps the viewport the
+  reader set, while presenting still frames each step. A framing the file asked for
+  (`camera auto`, `hold` or `focus` on a step) is a document decision and runs in both
+  modes; the fullscreen Present button reframes the step it takes over.
+- A camera glide now holds its last frame until the committed transform lands. The
+  animation and the commit used to run on two clocks, so the frame between them could
+  paint the previous framing and read as a blink.
+
+Details and evidence: [playback camera](docs/archive/bugs-playback-camera.md).
+
 ### Fixed — Hand drawn keeps icons readable
 
 - The Hand drawn style no longer sketches symbols into a smudge. Icons and built-in

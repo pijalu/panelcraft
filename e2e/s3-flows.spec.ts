@@ -4,7 +4,7 @@
 // sidebar Flows tab, and assert transport, per-beat dim end-states, camera
 // movement, alt-branch choice, ARIA narration — plus light/dark screenshots
 // for the vision review round 2 (STYLE-GUIDE §visual).
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { capture } from './lib/screenshots';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
@@ -34,19 +34,12 @@ flow "Checkout" as main {
 }
 `;
 
-async function expectActorsContained(canvas: Locator, ids: string[]): Promise<void> {
-  await expect.poll(async () => {
-    const frame = await canvas.boundingBox();
-    if (!frame) return false;
-    for (const id of ids) {
-      const box = await canvas.locator(`g.pc-obj[data-id="${id}"]`).boundingBox();
-      if (!box || box.x < frame.x || box.y < frame.y ||
-        box.x + box.width > frame.x + frame.width || box.y + box.height > frame.y + frame.height) {
-        return false;
-      }
-    }
-    return true;
-  }).toBe(true);
+/** The painted world transform, integer-rounded so float noise cannot flake it. */
+async function worldTransform(page: import('@playwright/test').Page): Promise<{ k: number; x: number; y: number }> {
+  return page.getByTestId('canvas').locator('.pc-world').evaluate((el) => {
+    const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+    return { k: Math.round(m.a * 1000) / 1000, x: Math.round(m.e), y: Math.round(m.f) };
+  });
 }
 
 test('S3: 6-step flow playback — transport, alt chooser, par concurrency, dim, camera', async ({ page }) => {
@@ -67,6 +60,7 @@ test('S3: 6-step flow playback — transport, alt chooser, par concurrency, dim,
 
   // ---- open the Flows tab and start playback --------------------------------
   await openFlowSteps(page);
+  const viewBefore = await worldTransform(page);
   await expect(page.getByTestId('flow-row-main')).toBeVisible({ timeout: 5000 });
   await page.getByTestId('flow-play-main').click();
 
@@ -92,10 +86,10 @@ test('S3: 6-step flow playback — transport, alt chooser, par concurrency, dim,
   await expect(canvas.locator('g.pc-link[data-id="wd"]')).toHaveClass(/pc-dim/);
   await expect(canvas.locator('g.pc-obj[data-id="ada"]')).not.toHaveClass(/pc-dim/);
   await expect(canvas.locator('g.pc-obj[data-id="web"]')).not.toHaveClass(/pc-dim/);
-  // camera glided to the actors — the world transform is no longer identity
-  const t = await canvas.locator('.pc-world').getAttribute('transform');
-  expect(t).not.toBe('translate(0 0) scale(1)');
-  await expectActorsContained(canvas, ['ada', 'web']);
+  // Playback animates the diagram, not the camera: the viewport the reader framed
+  // stays put. Step framing belongs to presenting (see bug09-transport's framing
+  // test, which asserts participants stay contained while the camera works).
+  expect(await worldTransform(page)).toEqual(viewBefore);
 
   // ---- beat 3: alt chooser parks playback (FR-F1) ---------------------------
   await page.getByTestId('pb-step-fwd').click();
@@ -127,7 +121,6 @@ test('S3: 6-step flow playback — transport, alt chooser, par concurrency, dim,
   // ---- beat 6: msg notify — ada remains as recent narrative context ---------
   await page.getByTestId('pb-step-fwd').click();
   await expect(narration).toHaveText('notify');
-  await expectActorsContained(canvas, ['web', 'db']);
   const ada = canvas.locator('g.pc-obj[data-id="ada"]');
   await expect(ada).toHaveClass(/pc-dim-history/);
   await expect(ada).not.toHaveClass(/(?:^|\s)pc-dim(?:\s|$)/);

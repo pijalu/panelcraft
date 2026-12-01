@@ -236,6 +236,11 @@ IcePanel-style visual storytelling over the static diagram.
   override the automatic camera with `camera auto` (explicit default), `camera hold` (keep
   the previous framing) or `camera focus (x, y) [zoom n]` in document coordinates, with an
   optional `duration 0–300 ms` travel time; without metadata the camera behaves as before.
+  The automatic framing belongs to presenting: playback started from the editor's own
+  transport animates the diagram and leaves the viewport exactly where the reader put it,
+  so a step never moves the drawing out from under the person editing it. A framing the
+  file asked for (`camera auto`, `hold` or `focus` on the step) always runs in both modes,
+  and entering presentation from a playing flow reframes the current step.
 * **FR-F5** Reduced-motion: respect `prefers-reduced-motion` → crossfade instead of
   movement.
 * **FR-F6** Flow validation: steps reference existing objects/links; dangling refs are

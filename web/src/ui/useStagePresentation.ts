@@ -29,7 +29,9 @@ export function useStagePresentation(deps: StagePresentationDeps): StagePresenta
   const begin = useCallback(
     (flowKey: string) => {
       if (deps.activePath === null) return;
-      deps.player.start(deps.activePath, flowKey);
+      // Presenting asks for the cinematic framing: each beat shows its own part of
+      // the diagram. The editor's own transport never does (see FlowRunner).
+      deps.player.start(deps.activePath, flowKey, { cinematic: true });
       pres.start();
       // The present shell widens the canvas, so the beat's framing has to be
       // recomputed after that layout lands (next frame).
@@ -60,6 +62,12 @@ export function useStagePresentation(deps: StagePresentationDeps): StagePresenta
   const start = (): void => {
     anchor.present(deps.player.state.flowId);
     pres.start();
+    // The flow began in the editor, where framing stays quiet; presenting takes
+    // the viewport over and reframes the current beat for the wider canvas.
+    deps.player.enterCinematic();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => deps.player.refit());
+    }
   };
   return { ...pres, start, launcher };
 }

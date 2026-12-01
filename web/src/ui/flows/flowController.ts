@@ -137,6 +137,8 @@ export class FlowRunner {
   private choices: Record<string, number> = {};
   private timer: number | null = null;
   private rects: FlowRects = { rectOf: () => null };
+  /** Presentation framing is a device of the presentation, not of the editor. */
+  private cinematic = false;
   /** Where to start again when Play follows a natural end (the frame stack is
    * empty by then). Cleared on exit so an idle runner cannot restart itself. */
   private origin: { file: string; flowKey: string } | null = null;
@@ -180,7 +182,7 @@ export class FlowRunner {
     this.io.camera.focus(
       beat.cameraIds.map((id) => this.rects.rectOf(id)).filter((r): r is Rect => r !== null),
       this.io.currentViewport(),
-      beat.camera,
+      this.frameIntent(beat),
     );
     this.io.publish({
       narration: beat.title,
@@ -317,14 +319,32 @@ export class FlowRunner {
     this.io.camera.focus(
       beat.cameraIds.map((id) => this.rects.rectOf(id)).filter((r): r is Rect => r !== null),
       this.io.currentViewport(),
-      beat.camera,
+      this.frameIntent(beat),
     );
   }
 
-  start(file: string, flowKey: string): void {
+  /**
+   * The framing a beat is allowed to apply. A default framing exists to present a
+   * story, so it only runs while presenting; playing a flow in the editor keeps the
+   * viewport the reader set. A framing the file asked for is a document decision
+   * and always runs, in both modes.
+   */
+  private frameIntent(beat: Beat): BeatCamera {
+    if (this.cinematic || beat.cameraAuthored === true) return beat.camera;
+    return { mode: 'hold' };
+  }
+
+  /** Enter presentation framing for the flow already playing, and refit it. */
+  enterCinematic(): void {
+    this.cinematic = true;
+    this.refit();
+  }
+
+  start(file: string, flowKey: string, options: { cinematic?: boolean } = {}): void {
     this.cancelTimer();
     this.io.animator.stop();
     this.origin = { file, flowKey };
+    this.cinematic = options.cinematic === true;
     this.stack = [];
     this.choices = {};
     this.io.camera.save(this.io.currentViewport());

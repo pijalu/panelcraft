@@ -129,14 +129,13 @@ export class CameraController {
     this.glide = this.deps.player.animate(
       this.deps.el,
       [{ transform: toCss(from) }, { transform: toCss(to) }],
-      { durationMs, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+      // A held last frame is what keeps the painted view at the target once the
+      // animation clock runs out. Without it the CSS transform disappears while
+      // the commit is still waiting on a timer, so the diagram paints at its old
+      // transform for a frame or two and appears to blink back and forth.
+      { durationMs, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' },
     );
-    this.timer = this.deps.clock.delay(() => {
-      this.glide = null;
-      this.destination = null;
-      this.timer = null;
-      this.deps.apply(to);
-    }, durationMs);
+    this.timer = this.deps.clock.delay(() => this.commitGlide(to), durationMs);
   }
 
   /** Immediate apply (no animation) — reduced motion / programmatic jumps. */
@@ -167,14 +166,23 @@ export class CameraController {
     this.glide = this.deps.player.animate(
       this.deps.el,
       [{ transform: toCss(from) }, { transform: toCss(saved) }],
-      { durationMs: this.motion.cameraMs, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+      { durationMs: this.motion.cameraMs, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' },
     );
-    this.timer = this.deps.clock.delay(() => {
-      this.glide = null;
-      this.destination = null;
-      this.timer = null;
-      this.deps.apply(saved);
-    }, this.motion.cameraMs);
+    this.timer = this.deps.clock.delay(() => this.commitGlide(saved), this.motion.cameraMs);
+  }
+
+  /**
+   * Land a finished glide. The authoritative transform is committed first and the
+   * held animation frame released afterwards, in one task, so no paint can happen
+   * between them: reversing the order would show the previous framing for a frame.
+   */
+  private commitGlide(to: Transform): void {
+    const glide = this.glide;
+    this.glide = null;
+    this.destination = null;
+    this.timer = null;
+    this.deps.apply(to);
+    glide?.cancel();
   }
 
   private painted(current: Transform): Transform {

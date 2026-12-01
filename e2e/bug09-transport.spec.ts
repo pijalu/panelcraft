@@ -247,6 +247,13 @@ const worldScale = async (page: Page): Promise<number> => {
 /** Presentation zoom ceiling from web/src/engine/anim/camera.ts. */
 const PRESENT_ZOOM_MAX = 1.25;
 
+/** The painted world transform, integer-rounded so float noise cannot flake it. */
+const worldTransform = (page: Page): Promise<{ k: number; x: number; y: number }> =>
+  canvas(page).locator('.pc-world').evaluate((el) => {
+    const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+    return { k: Math.round(m.a * 1000) / 1000, x: Math.round(m.e), y: Math.round(m.f) };
+  });
+
 /** Bounding box of a scene object in page coordinates. */
 async function objectBox(page: Page, id: string): Promise<{ x: number; y: number; width: number; height: number }> {
   return (await canvas(page).locator(`g.pc-obj[data-id="${id}"]`).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
@@ -263,6 +270,29 @@ function inside(inner: { x: number; y: number; width: number; height: number }, 
 }
 
 test.describe('presentation framing (item 9)', () => {
+  test('playback inside the editor leaves the viewport alone', async ({ page }) => {
+    // Reported as "on animation start the drawing moves and blinks": pressing Play
+    // in the editor used to glide the canvas to the beat's framing, taking the
+    // diagram out from under the reader who was working on it. Default framing is
+    // a presentation device; only a framing the file asked for may move the editor
+    // view, and presenting still frames every step.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await seed(page);
+    const before = await worldTransform(page);
+    await page.getByTestId('flow-play-main').click();
+    await expect(page.getByTestId('playbar')).toBeVisible();
+    await page.waitForTimeout(150);
+    expect(await worldTransform(page)).toEqual(before);
+    await page.waitForTimeout(450);
+    expect(await worldTransform(page)).toEqual(before);
+    await capture(page, 'item9-editor-playback-light');
+
+    // Presenting is where the camera belongs: the same flow frames its beat.
+    await page.getByTestId('pb-present').click();
+    await expect(page.getByTestId('present-dock')).toBeVisible();
+    await expect.poll(async () => worldTransform(page), { timeout: 5000 }).not.toEqual(before);
+  });
+
   test('caps the automatic zoom and keeps the diagram around the participants', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await seed(page, NEAR_DOC);

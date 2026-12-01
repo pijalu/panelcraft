@@ -12,6 +12,7 @@ import { applyRect, unionRects, ZOOM_MIN } from '../render/viewport';
 interface CamCall {
   kf: Record<string, string | number>[];
   durationMs: number;
+  fill?: 'none' | 'forwards';
 }
 
 const mkDeps = (
@@ -21,10 +22,12 @@ const mkDeps = (
 ) => {
   const calls: CamCall[] = [];
   let cancelled = 0;
+  /** Order of side effects: a commit must land before the held frame is dropped. */
+  const events: string[] = [];
   const player: AnimPlayer = {
     animate: (_el, kf, opts): AnimHandle => {
-      calls.push({ kf: [...kf], durationMs: opts.durationMs });
-      return { cancel: () => cancelled++ };
+      calls.push({ kf: [...kf], durationMs: opts.durationMs, fill: opts.fill });
+      return { cancel: () => { cancelled++; events.push('cancel'); } };
     },
   };
   const timers = new Map<number, { fn: () => void; at: number }>();
@@ -49,11 +52,12 @@ const mkDeps = (
   const applied: Transform[] = [];
   const apply = (t: Transform): void => {
     applied.push(t);
+    events.push('apply');
   };
   const current = (): Transform => applied.at(-1) ?? { x: 0, y: 0, k: 1 };
   const el = {} as Element;
   const cam = new CameraController({ el, apply, view: () => view, player, clock, reducedMotion, read });
-  return { cam, calls, applied, tick, cancelled: () => cancelled, current };
+  return { cam, calls, applied, tick, events, cancelled: () => cancelled, current };
 };
 
 const R_A = { x: 0, y: 0, w: 120, h: 80 };
@@ -264,5 +268,36 @@ describe('CameraController presentation intents (UX08-WP13)', () => {
     const u = unionRects([R_A, R_B]) as NonNullable<ReturnType<typeof unionRects>>;
     const sr = applyRect(fx.current(), u);
     expect(sr.x + sr.w).toBeLessThanOrEqual(800.1);
+  });
+});
+
+describe('a camera move never shows the previous framing mid-flight', () => {
+  it('holds the last keyframe so the animation cannot end before the commit', () => {
+    // Without a held last frame the CSS transform is dropped the moment the
+    // animation clock reaches the duration, while the commit still waits on a
+    // timer. Those disagree by a frame or two, and the diagram snaps back to the
+    // old framing and forward again — the blink reported on playback start.
+    const fx = mkDeps();
+    fx.cam.focus([R_A, R_B], { x: 0, y: 0, k: 1 });
+    expect(fx.calls[0]?.fill).toBe('forwards');
+  });
+
+  it('commits the target before the held frame is dropped', () => {
+    const fx = mkDeps();
+    fx.cam.focus([R_A, R_B], { x: 0, y: 0, k: 1 });
+    fx.tick(MOTION.cameraMs);
+    expect(fx.applied).toHaveLength(1);
+    expect(fx.events).toEqual(['apply', 'cancel']);
+  });
+
+  it('restores the pre-play viewport the same way', () => {
+    const fx = mkDeps();
+    const saved: Transform = { x: -20, y: 8, k: 0.8 };
+    fx.cam.save(saved);
+    fx.cam.restoreSaved({ x: 0, y: 0, k: 1 });
+    expect(fx.calls[0]?.fill).toBe('forwards');
+    fx.tick(MOTION.cameraMs);
+    expect(fx.current()).toEqual(saved);
+    expect(fx.events).toEqual(['apply', 'cancel']);
   });
 });

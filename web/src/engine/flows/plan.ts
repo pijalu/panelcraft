@@ -70,6 +70,13 @@ export interface Beat {
   description?: string;
   /** camera intent for this beat (UX08-WP13) */
   camera: BeatCamera;
+  /**
+   * True when the file asked for this framing (`presentation { camera … }`). A
+   * default framing is a presentation device: while a flow plays inside the
+   * editor the reader is looking at their own diagram, so only an authored move
+   * is allowed to take the view off where they left it.
+   */
+  cameraAuthored?: boolean;
   /** object/link ids to fit for auto/overview (empty = no camera work) */
   cameraIds: string[];
   /** focus object ids: camera target + emphasis ring (FR-F4) */
@@ -398,7 +405,10 @@ function beatsForStep(s: FlowStep, ctx: ResolveCtx, index: number, next: { i: nu
     if (s.delayMs !== undefined) b.delayMs = s.delayMs;
     if (s.advance !== undefined) b.advance = s.advance;
     if (s.description !== undefined) b.description = s.description;
-    if (s.camera !== undefined) b.camera = cameraOverride(s.camera);
+    if (s.camera !== undefined) {
+      b.camera = cameraOverride(s.camera);
+      b.cameraAuthored = true;
+    }
     // an explicit hold means "no camera work" — drop the default target ids
     if (b.camera.mode === 'hold') b.cameraIds = [];
   }

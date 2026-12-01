@@ -29,7 +29,9 @@ export interface FlowPlayerDeps {
 
 export interface FlowPlayerApi {
   state: FlowPlayerState;
-  start(file: string, flowKey: string): void;
+  /** Start a flow. `cinematic` allows the beat's default framing to move the view;
+   *  presentation asks for it, the editor's own transport does not. */
+  start(file: string, flowKey: string, options?: { cinematic?: boolean }): void;
   exit(): void;
   pause(): void;
   resume(): void;
@@ -44,6 +46,8 @@ export interface FlowPlayerApi {
   choose(branchIndex: number): void;
   /** UX08-WP13: recompute the current beat's framing for the current viewport. */
   refit(): void;
+  /** Take over the viewport for presentation while a flow is already playing. */
+  enterCinematic(): void;
   setRectProvider(r: FlowRects): void;
   /** F-25 (peak-end): export the current canvas as SVG from the closing card. */
   exportSvg?: () => void;
@@ -75,7 +79,7 @@ export function useFlowPlayer(deps: FlowPlayerDeps): FlowPlayerApi {
   // stable-bound (single runner for the component lifetime).
   return {
     state,
-    start: (file, flowKey) => runner.start(file, flowKey),
+    start: (file, flowKey, options) => runner.start(file, flowKey, options),
     exit: () => runner.exit(),
     pause: () => runner.pause(),
     resume: () => runner.resume(),
@@ -86,6 +90,7 @@ export function useFlowPlayer(deps: FlowPlayerDeps): FlowPlayerApi {
     playFrom: (index1) => runner.playFrom(index1),
     choose: (branchIndex) => runner.choose(branchIndex),
     refit: () => runner.refit(),
+    enterCinematic: () => runner.enterCinematic(),
     setRectProvider: (r) => runner.setRectProvider(r),
   };
 }

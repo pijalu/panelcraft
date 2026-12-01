@@ -396,6 +396,23 @@ ${body}
     });
   });
 
+  it('marks a framing the file asked for, while a default framing stays unmarked', () => {
+    // The renderer only moves the editor viewport for an authored framing, so the
+    // flag has to survive the plan: a default overview is a presentation device.
+    expect(beat(withPresentation('    camera auto'), 0).cameraAuthored).toBe(true);
+    const d = parse(`pcd 1.0
+person a "Ada"
+system b "Web"
+a -> b as ab
+flow "F" as f {
+  intro "start"
+  ab : "order"
+}
+`);
+    const beats = buildPlan({ doc: d, flow: firstFlow(d) }).beats;
+    expect(beats.every((b) => b.cameraAuthored === undefined)).toBe(true);
+  });
+
   it('camera hold drops the participants (no camera work for the beat)', () => {
     const b = beat(withPresentation('    camera hold'), 0);
     expect(b.camera).toEqual({ mode: 'hold' });

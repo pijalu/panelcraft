@@ -438,7 +438,7 @@ flow "Walk" as walk {
 }
 `;
 
-const setupWalk = () => {
+const setupWalk = (cinematic = false) => {
   const files = new Map<string, string>([['walk.pcd', DOC_C]]);
   const animator = mkAnimator();
   const camera = mkCamera();
@@ -454,7 +454,7 @@ const setupWalk = () => {
     }),
   );
   act(() => {
-    result.current.start('walk.pcd', 'walk');
+    result.current.start('walk.pcd', 'walk', { cinematic });
   });
   return { result, animator, camera, clk };
 };
@@ -475,9 +475,11 @@ describe('presentation camera + description (UX08-WP13)', () => {
     expect(h.result.current.state.description).toBe(''); // step without prose
   });
 
-  it('hands each beat its resolved camera intent', () => {
+  it('keeps the editor view for a default framing and applies an authored one', () => {
+    // Playing a flow inside the editor must not take the view off the diagram the
+    // reader is working on: the intro's overview fit is a presentation default.
     const h = setupWalk();
-    expect(h.camera.intents[0]).toEqual({ mode: 'overview' });
+    expect(h.camera.intents[0]).toEqual({ mode: 'hold' });
     act(() => {
       h.result.current.stepTo(2);
     });
@@ -492,6 +494,15 @@ describe('presentation camera + description (UX08-WP13)', () => {
       h.result.current.stepTo(3);
     });
     expect(h.camera.intents.at(-1)).toEqual({ mode: 'hold' });
+  });
+
+  it('applies the resolved default framing while presenting', () => {
+    const h = setupWalk(true);
+    expect(h.camera.intents[0]).toEqual({ mode: 'overview' });
+    act(() => {
+      h.result.current.stepTo(2);
+    });
+    expect(h.camera.intents.at(-1)).toMatchObject({ mode: 'focus' });
   });
 
   it('refit re-applies the current framing without touching playback state', () => {
@@ -516,7 +527,7 @@ describe('presentation camera + description (UX08-WP13)', () => {
   });
 
   it('restart re-applies the first beat camera; exit restores the viewport', () => {
-    const h = setupWalk();
+    const h = setupWalk(true);
     act(() => {
       h.result.current.stepTo(3);
     });
