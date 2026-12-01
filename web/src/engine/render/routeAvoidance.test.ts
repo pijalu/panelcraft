@@ -188,6 +188,27 @@ describe('automatic route regression coverage', () => {
     expect(crossingEntities(routed, { ...input, obstacles: [PERSON, blocker] })).toEqual([]);
   });
 
+  it('uses the clear vertical gap in the reopened position instead of looping', () => {
+    const input = reportedInput(box(208, 352, 160, 60));
+    const routed = routeLink(input);
+    const shortest = [
+      { x: 156, y: 295.5 },
+      { x: 156, y: 323.75 },
+      { x: 288, y: 323.75 },
+      { x: 288, y: 352 },
+    ];
+
+    // The horizontal center displacement is larger, but the systems overlap in
+    // x and have a clear vertical gap. Face that gap instead of turning back
+    // through System 1 from a horizontal port.
+    expect(polylineLength(shortest)).toBe(188.5);
+    expect(routed).toEqual(shortest);
+    expect(polylineLength(routed)).toBe(188.5);
+    expect(arrowDirection(routed)).toEqual({ x: 0, y: 1 });
+    expect(crossingEntities(routed, input)).toEqual([CONTAINING_SYSTEM]);
+    expect(routed).toEqual(routeLink({ ...input, obstacles: [PERSON] }));
+  });
+
   it('bounds candidate work for dense route sets', () => {
     const routes = Array.from({ length: 32 }, (_, index) => ({
       id: `L${index}`,

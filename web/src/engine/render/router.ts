@@ -52,16 +52,28 @@ export function portPoint(r: Rect, side: Side): Point {
   }
 }
 
+function intervalsOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
 /**
  * Facing side pair by relative displacement (v1 heuristic): dominant axis of
- * center→center picks the sides.
+ * center→center picks the sides, unless the shapes overlap on that axis and
+ * have a clear gap on the other. Facing the actual gap avoids inward loops.
  */
 export function pickSides(a: Rect, b: Rect): [Side, Side] {
   const dx = b.x + b.w / 2 - (a.x + a.w / 2);
   const dy = b.y + b.h / 2 - (a.y + a.h / 2);
-  if (Math.abs(dx) >= Math.abs(dy)) {
+  const horizontal = Math.abs(dx) >= Math.abs(dy);
+  const xOverlaps = intervalsOverlap(a.x, a.x + a.w, b.x, b.x + b.w);
+  const yOverlaps = intervalsOverlap(a.y, a.y + a.h, b.y, b.y + b.h);
+  if (horizontal && xOverlaps && !yOverlaps) {
+    return dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom'];
+  }
+  if (!horizontal && yOverlaps && !xOverlaps) {
     return dx >= 0 ? ['right', 'left'] : ['left', 'right'];
   }
+  if (horizontal) return dx >= 0 ? ['right', 'left'] : ['left', 'right'];
   return dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom'];
 }
 

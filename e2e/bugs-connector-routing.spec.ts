@@ -31,6 +31,12 @@ const CAPTURE_SOURCE = `${SOURCE}position o5 (173, 336)\n`;
 const NEIGHBOR_ROUTE = 'M 156 136 L 156 235.5';
 const EXACT_ROUTE = 'M 236 265.5 L 423 265.5 L 423 70 L 610 70';
 const CAPTURE_ROUTE = 'M 156 295.5 L 156 315.75 L 253 315.75 L 253 336';
+const REOPENED_SOURCE = `${SOURCE}position o5 (208, 352)\n`;
+const REOPENED_ROUTE = 'M 156 295.5 L 156 323.75 L 288 323.75 L 288 352';
+const JOURNEYS = [
+  { slug: 'capture', label: 'captured', source: CAPTURE_SOURCE, route: CAPTURE_ROUTE, length: 137.5 },
+  { slug: 'reopened', label: 'reopened', source: REOPENED_SOURCE, route: REOPENED_ROUTE, length: 188.5 },
+];
 
 test.beforeAll(async () => {
   await mkdir(OUT, { recursive: true });
@@ -85,40 +91,42 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByTestId('canvas').screenshot({ path: `${OUT}/exact-${theme}-canvas.png` });
   });
 
-  test(`captured geometry reaches canvas, exports and presentation (${theme})`, async ({ page }) => {
-    test.setTimeout(90_000);
-    await seed(page, theme, CAPTURE_SOURCE);
-    await expectMainRoute(page, CAPTURE_ROUTE, 137.5);
-    await page.getByTestId('collapse-code').click();
-    await page.screenshot({ path: `${OUT}/capture-${theme}-shell.png` });
-    await page.getByTestId('canvas').screenshot({ path: `${OUT}/capture-${theme}-canvas.png` });
+  for (const journey of JOURNEYS) {
+    test(`${journey.label} geometry reaches canvas, exports and presentation (${theme})`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await seed(page, theme, journey.source);
+      await expectMainRoute(page, journey.route, journey.length);
+      await page.getByTestId('collapse-code').click();
+      await page.screenshot({ path: `${OUT}/${journey.slug}-${theme}-shell.png` });
+      await page.getByTestId('canvas').screenshot({ path: `${OUT}/${journey.slug}-${theme}-canvas.png` });
 
-    const svgPath = resolve(OUT, `capture-${theme}.svg`);
-    const svg = await downloadCurrent(page, 'svg', `capture-${theme}.svg`);
-    expect(svg.toString()).toContain(CAPTURE_ROUTE);
-    const png = PNG.sync.read(await downloadCurrent(page, 'png', `capture-${theme}.png`));
-    expect(png.width).toBeGreaterThan(0);
-    expect(png.height).toBeGreaterThan(0);
+      const svgPath = resolve(OUT, `${journey.slug}-${theme}.svg`);
+      const svg = await downloadCurrent(page, 'svg', `${journey.slug}-${theme}.svg`);
+      expect(svg.toString()).toContain(journey.route);
+      const png = PNG.sync.read(await downloadCurrent(page, 'png', `${journey.slug}-${theme}.png`));
+      expect(png.width).toBeGreaterThan(0);
+      expect(png.height).toBeGreaterThan(0);
 
-    const exportPage = await page.context().newPage();
-    await exportPage.goto(`file://${svgPath}`);
-    await expect(exportPage.locator('g.pc-link[data-id="l6"] path.pc-route')).toHaveAttribute('d', CAPTURE_ROUTE);
-    await exportPage.screenshot({ path: `${OUT}/capture-${theme}-svg.png` });
-    await exportPage.close();
+      const exportPage = await page.context().newPage();
+      await exportPage.goto(`file://${svgPath}`);
+      await expect(exportPage.locator('g.pc-link[data-id="l6"] path.pc-route')).toHaveAttribute('d', journey.route);
+      await exportPage.screenshot({ path: `${OUT}/${journey.slug}-${theme}-svg.png` });
+      await exportPage.close();
 
-    await page.getByTestId('present-open').click();
-    await expect(page.getByTestId('present-launcher')).toBeVisible();
-    await page.screenshot({ path: `${OUT}/capture-${theme}-launcher.png` });
-    await page.getByTestId('launcher-flow-default').click();
-    await expect(page.getByTestId('app-shell')).toHaveAttribute('data-presenting', 'true');
-    await expectMainRoute(page, CAPTURE_ROUTE, 137.5);
-    await page.screenshot({ path: `${OUT}/capture-${theme}-presentation-1.png` });
-    await page.getByTestId('present-advance').click();
-    await expect(page.getByTestId('present-counter')).toHaveText('3 / 3');
-    await expectMainRoute(page, CAPTURE_ROUTE, 137.5);
-    await page.screenshot({ path: `${OUT}/capture-${theme}-presentation-final.png` });
-    await page.getByTestId('present-exit').click();
-    await expect(page.getByTestId('app-shell')).toHaveAttribute('data-presenting', 'false');
-    await expectMainRoute(page, CAPTURE_ROUTE, 137.5);
-  });
+      await page.getByTestId('present-open').click();
+      await expect(page.getByTestId('present-launcher')).toBeVisible();
+      await page.screenshot({ path: `${OUT}/${journey.slug}-${theme}-launcher.png` });
+      await page.getByTestId('launcher-flow-default').click();
+      await expect(page.getByTestId('app-shell')).toHaveAttribute('data-presenting', 'true');
+      await expectMainRoute(page, journey.route, journey.length);
+      await page.screenshot({ path: `${OUT}/${journey.slug}-${theme}-presentation-1.png` });
+      await page.getByTestId('present-advance').click();
+      await expect(page.getByTestId('present-counter')).toHaveText('3 / 3');
+      await expectMainRoute(page, journey.route, journey.length);
+      await page.screenshot({ path: `${OUT}/${journey.slug}-${theme}-presentation-final.png` });
+      await page.getByTestId('present-exit').click();
+      await expect(page.getByTestId('app-shell')).toHaveAttribute('data-presenting', 'false');
+      await expectMainRoute(page, journey.route, journey.length);
+    });
+  }
 }

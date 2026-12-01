@@ -171,3 +171,98 @@ path. Inactive presentation objects are intentionally faded. Launcher, advance t
 The style-guide checklist and the Law of Prägnanz / Law of Uniform Connectedness
 review found no new defect. The simplified route is easier to follow without
 changing the diagram's semantics, shell spacing, focus behavior or theme tokens.
+
+## Reopened follow-up: face the clear gap between overlapping systems
+
+A second supplied position reproduced a remaining loop with the same document and
+`position o5 (208, 352)`:
+
+```pcd
+pcd 1.0
+
+person o1 "Person 1"
+system_ext o2 "" {
+icon server
+size 400 256
+}
+system o3 "System 1"
+system o5 "System 2"
+
+o1 -> o3 as l4
+o3 -> o5 as l6
+
+position o1 (96, 64)
+position o2 (32, 184)
+position o3 (76, 235.5)
+position o5 (208, 352)
+```
+
+The centers are farther apart horizontally than vertically, so the original
+dominant-center heuristic selected System 1's right port and System 2's left port.
+However, the systems overlap horizontally and have a clear vertical gap. The
+result was a 300.5-unit, six-point path:
+
+```text
+(236,265.5) → (248,265.5) → (248,211.5) →
+(196,211.5) → (196,382) → (208,382)
+```
+
+Its downward leg crossed System 1. Both the new unit regression and the real
+browser test failed before this follow-up fix:
+
+```text
+npx vitest run web/src/engine/render/routeAvoidance.test.ts --coverage.enabled=false -t "reopened position"
+1 failed: expected the four-point bottom-to-top route; received the six-point path above
+
+npx playwright test e2e/bugs-connector-routing.spec.ts -g "reopened geometry"
+2 failed (light and dark): canvas path was the same six-point path
+```
+
+`pickSides` still uses dominant center displacement when the endpoints are
+separated on that axis. It now switches to the other facing pair only when the
+rectangles overlap on the dominant axis and are separated on the other axis. The
+original exact-document and captured geometries therefore retain their routes,
+while this reopened geometry uses the actual vertical gap. Explicit anchors and
+authored waypoints are unchanged.
+
+The resulting route is:
+
+```text
+(156,295.5) → (156,323.75) → (288,323.75) → (288,352)
+```
+
+Its length is **188.5**, exactly `|288−156| + |352−295.5|`. It leaves System 1's
+bottom port, enters System 2's top port with tangent `(0,1)`, crosses neither
+endpoint nor the person, and leaves only the unavoidable containing-system
+overlap in `crossingEntities`. Neighbor `l4` remains unchanged.
+
+Follow-up validation:
+
+- The focused routing file passed **13 tests**; all render tests plus controller
+  route geometry passed **28 files, 343 tests**.
+- `npm run check` — TypeScript, service-worker TypeScript and ESLint passed after
+  extracting the interval-overlap helper to keep side-selection complexity within
+  the repository limit.
+- `npx playwright test e2e/bugs-connector-routing.spec.ts e2e/cx02-overlap.spec.ts`
+  — **8 tests passed** against a fresh production build.
+- `npm test` — **176 files, 1,912 tests passed**; coverage thresholds passed.
+  `router.ts` reached 95.67% statements, 92.06% branches and 100% functions.
+- `npm run test:perf` — **8 tests passed**.
+- `npm run build` — production bundle completed successfully.
+- `npm run e2e` — **321 tests passed** against the fresh production build.
+- `go vet ./...`, `staticcheck ./...` and
+  `gocyclo -over 15 cmd internal web` — passed separately with no diagnostics.
+- `go test -count=1 -race -cover ./...` and `go build ./...` — passed separately.
+- `bash scripts/check-docs.sh`, `bash scripts/check-selfcontained.sh`,
+  `bash scripts/check-jargon.sh HEAD` and `git diff --check` — passed.
+
+The actual `reopened-{light,dark}-{shell,canvas,svg,launcher,presentation-1,presentation-final}.png`
+captures and decoded `reopened-{light,dark}.png` downloads were reviewed under
+`test-results/connector-routing/`. Canvas, SVG, PNG and settled presentation all
+show the same continuous three-segment route with a downward arrow touching the
+target boundary. Light/dark geometry and shell spacing match, connector contrast
+remains legible, and presentation advance to `3 / 3` and exit return the same
+route. The style-guide, Law of Prägnanz and Law of Uniform Connectedness review
+found no new visual defect.
+
+No format, parser, IR, persistence or Go routing code changed in this follow-up.
