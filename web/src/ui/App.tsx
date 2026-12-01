@@ -61,6 +61,7 @@ import { flowNotesVisible } from './flows/flowController';
 import type { CodeSyncHandle } from './useCodeSync';
 import type { WorkspaceManager } from '../workspace/workspace';
 import { useStorageControls, type StorageControls } from './useStorageControls';
+import { useDrawingStyles, type DrawingStylesHandle } from './useDrawingStyles';
 
 /** Single-selection for the properties panel (obj xor link). */
 function selections(snap: Snapshot | null): { obj: ReturnType<typeof findObj>; link: ReturnType<typeof findLink> } {
@@ -529,6 +530,8 @@ function propsSlot(p: {
   drill?: DrilldownHandle;
   doc?: Doc | null;
   onSourceOpen?: (objectId: string) => void;
+  drawingStyles: DrawingStylesHandle;
+  onDrawingStyleChange: (id: string | undefined) => void;
   /** Flow editing surfaces: step or flow properties replace the object fields. */
   flow?: FlowPanelWiring;
 }): ComponentChildren {
@@ -557,6 +560,13 @@ function propsSlot(p: {
       projectIcons={p.projectIcons}
       onManageIcons={p.onManageIcons}
       hierarchy={hierarchy}
+      general={{
+        doc: p.source?.doc ?? null,
+        registry: p.drawingStyles.registry,
+        onChange: p.onDrawingStyleChange,
+        onUpload: p.drawingStyles.upload,
+        uploadMessage: p.drawingStyles.message,
+      }}
     />
   );
 }
@@ -681,6 +691,8 @@ function bodyPanels(
       activePath,
       source,
       linkLabelRef: p.linkLabelRef,
+      drawingStyles: p.drawingStyles,
+      onDrawingStyleChange: p.onDrawingStyleChange,
       projectIcons: p.projectIcons,
       onManageIcons: p.onManageIcons,
       drill: p.drill,
@@ -767,6 +779,8 @@ function AppBody(p: {
   selection: CommandSelection;
   /** Files-panel storage controls (native folder, reconnect, browser switch). */
   storage: StorageControls;
+  drawingStyles: DrawingStylesHandle;
+  onDrawingStyleChange: (id: string | undefined) => void;
 }) {
   const { ws, canvas, code, ui, player, activePath, source } = p;
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -965,6 +979,14 @@ function resyncDocuments(canvas: { resync(): void }, code: { resync(): void }): 
   code.resync();
 }
 
+function commitDrawingStyle(source: DocumentSource, code: CodeSyncHandle, id: string | undefined): void {
+  if (source.doc === null) return;
+  const next = { ...source.doc };
+  if (id === undefined) delete next.drawingStyle;
+  else next.drawingStyle = id;
+  code.commitDoc(next);
+}
+
 /**
  * Native open/reconnect/use-browser lives behind this one seam: components hold
  * no capability chain, and a picked folder is remembered only after the switch.
@@ -991,9 +1013,9 @@ export function App() {
   const { renaming, setRenaming, hover, setHover, illustration, setIllustration,
     flowSelection, setFlowSelection, historyOpen, setHistoryOpen } = useShellUi();
   const { grid, ui } = useShellLayout(ws.manager, ws.ready, ws.version); const { manager } = ws;
-  const { source, embedded, setRef: setDocRef } = useActiveDocument(manager, activePath, ws.version);
+  const { source, embedded, setRef: setDocRef } = useActiveDocument(manager, activePath, ws.version); const drawingStyles = useDrawingStyles();
   const { canvas, inspect, code, icons } = useDocumentPipeline({
-    ws, ui, grid, activePath, source,
+    ws, ui, grid, activePath, source, drawingStyles: drawingStyles.registry,
     onRename: setRenaming, // inline rename request from the canvas
     onGhostOpen: (path) => ws.manager.openFile(path), // F-20
     onHover: setHover, // hover card content
@@ -1020,8 +1042,8 @@ export function App() {
     onFlash: setFlash,
   });
 
-  return (
-    <div
+return (
+  <div
       class={`app-shell${pres.presenting ? ' presenting' : ''}${pres.presenting && flowNotesVisible(player.state) ? ' has-flow-notes' : ''}`}
       data-presenting={pres.presenting ? 'true' : 'false'}
       data-testid="app-shell" data-workspace-ready={String(ws.ready)}
@@ -1070,7 +1092,7 @@ export function App() {
         onSourceOpen={layer.openSource}
         onResetDiagramLayout={onResetDiagramLayout}
         selection={commandSelection}
-        storage={storage}
+        storage={storage} drawingStyles={drawingStyles} onDrawingStyleChange={(id) => commitDrawingStyle(source, code, id)}
       />
       <SourceLayer layer={layer} obj={layer.doc?.objects.find((o) => o.id === layer.sourceId) ?? null} />
       <AppOverlays

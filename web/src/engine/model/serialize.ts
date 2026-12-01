@@ -236,6 +236,7 @@ function docJson(doc: Doc): JSONRecord {
     ['title', doc.title],
     ['level', doc.level],
     ['theme', doc.theme],
+    ['drawingStyle', doc.drawingStyle],
     comments(doc.comments),
     ['imports', arr(doc.imports.map(importStmt))],
     ['icons', arr(doc.icons.map(iconDecl))],

@@ -236,6 +236,16 @@ func (p *parser) statement(doc *ir.Doc) {
 		p.next()
 		p.takeDocComments(doc)
 		p.parseMeta(doc, t.Text)
+	case "drawingStyle":
+		p.next()
+		p.takeDocComments(doc)
+		value := p.ident()
+		if doc.DrawingStyle == "" {
+			doc.DrawingStyle = value
+		} else {
+			p.diags = append(p.diags, diagSev(WDuplicateMeta,
+				"duplicate drawingStyle directive (first kept)", t.Line, t.Col, SevWarning))
+		}
 	case "import":
 		doc.Imports = append(doc.Imports, p.parseImport())
 	case "icon":

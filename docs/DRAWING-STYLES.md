@@ -1,0 +1,110 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+# Drawing styles
+
+Drawing style is a document-level rendering choice, separate from the light/dark
+color theme and from object/link style overrides. The native declaration is:
+
+```pcd
+pcd 1.0
+drawingStyle cartoon
+system shop "Webshop"
+```
+
+`drawingStyle <id>` is optional, accepts one ordinary PDL identifier, and uses the
+first-wins/`W100` duplicate rule of the other metadata directives. Canonical output
+places it after `theme` and before imports. IR schema 15 stores it as
+`"drawingStyle": "cartoon"` after `theme`. An absent declaration remains absent
+through parsing, editing, printing and saving. Mermaid conversion declares drawing
+style as a feature drop.
+
+## Built-in resolution
+
+- **Technical** (`technical`) is the precise historical renderer. It is also the
+  drawing produced by an absent declaration, but absence is not an explicit
+  Technical choice and is never printed merely because a panel opened.
+- **Cartoon** (`cartoon`) uses deterministic, hand-drawn outlines for shapes,
+  built-in glyphs, connectors, arrow markers and connector-label backgrounds.
+  Text, icons, fills and semantic colors retain their existing meaning.
+
+Resolution returns both the requested id and the definition actually used. An
+unknown custom id remains in source, selects a labelled unavailable item in the
+General properties panel, and produces a visible warning. Canvas, presentation,
+SVG and PNG use Technical geometry as a labelled fallback; they never rewrite the
+requested id to `technical`. The CLI instead rejects an unavailable custom id with
+an actionable error, because a command-line render must explicitly supply its
+custom package rather than silently produce a different drawing.
+
+The renderer depends on a drawing-style port, not on a Cartoon conditional. It
+passes each vector primitive and a stable seed derived from document object/link
+identity and primitive index. Technical returns the original specification.
+Other definitions return deterministic SVG path specifications. Scene object
+positions, sizes, routes, label-layout rectangles, selection and hit-test models
+remain the technical geometry. The original connector path is retained in
+`data-route-geometry` when a styled path is painted. No random source, animation,
+remote font or runtime asset is involved; pan, zoom, rerender and export reuse the
+same generated paths.
+
+## JSON package schema, version 1
+
+Uploaded and CLI-supplied custom styles use one UTF-8 JSON object. JSON is data,
+never JavaScript. A complete example:
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "pencil",
+  "name": "Pencil",
+  "description": "Light pencil outlines",
+  "primitives": {
+    "shape": { "roughness": 1.4, "bowing": 1.2, "passes": 2 },
+    "connector": { "roughness": 1, "bowing": 0.8, "passes": 2 },
+    "marker": { "roughness": 0.6, "bowing": 0.3, "passes": 1 },
+    "label": { "roughness": 0.5, "bowing": 0.2, "passes": 1 }
+  }
+}
+```
+
+All four primitive records are required so a package's treatment is explicit and
+previewable. Each record contains only:
+
+- `roughness`: finite number from 0 through 4 document units of seeded variation;
+- `bowing`: finite number from 0 through 4 document units of curve variation; and
+- `passes`: integer 1 or 2. A second pass is an unfilled, pointer-transparent
+  outline, not another interactive primitive.
+
+`schemaVersion` must be the number 1. `id` follows the PDL identifier rule and may
+not reuse `technical`, `cartoon` or an installed custom id. `name` is 1–80 Unicode
+characters; `description` is optional and limited to 240 characters. Unknown keys,
+non-plain objects, arrays in object positions, non-finite numbers, dangerous
+URL/markup strings, and executable fields are rejected rather than interpreted.
+There are no package assets or URL fields in schema 1.
+
+A package is at most 64 KiB as UTF-8. The application registry holds at most 32
+custom packages. Upload parses and validates the entire candidate before one
+storage write and one registry replacement. A malformed, duplicate, oversized or
+unpersistable upload leaves the installed registry and active document unchanged.
+Errors identify the rejected field.
+
+The application registry is shared across that browser origin, not owned by one
+workspace. It persists under the local-storage key
+`panelcraft.drawing-styles.v1`. `.pcd` files contain only the id; ZIP/workspace
+exports neither embed nor enumerate installed packages. Clearing site data can
+remove the registry, in which case existing custom ids use the missing-style
+behavior above.
+
+For CLI rendering, `panelcraft render … --style-package style.json` reads the same
+schema and applies it only when its id matches the document's `drawingStyle`.
+Built-ins need no package. A package is not fetched, installed into the browser
+registry, or written into the output document.
+
+## Properties interaction
+
+With no object, connector or flow-step inspector active, Properties shows a
+**General** section. **Rendering** is a native select with an explicit
+“Automatic (Technical)” empty-value choice, both built-ins, any unavailable
+requested id, and installed custom packages. A local SVG preview demonstrates the
+selected/fallback treatment. **Upload style…** accepts a local JSON file and
+reports success or validation failure without changing the selected document
+style. Choosing an available style commits the optional declaration through the
+same undoable document writer as other property edits. Selection-specific
+inspectors keep their existing behavior; deselecting restores General.

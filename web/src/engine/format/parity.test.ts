@@ -53,6 +53,10 @@ const CASES: Case[] = [
   { name: 'magic-only', src: 'pcd 1.0\n' },
   { name: 'lead-comments', src: '# hello\n// SPDX-License-Identifier: GPL-3.0-only\npcd 1.0\n' },
   { name: 'metas', src: 'pcd 1.0\ntitle "Demo"\nlevel container\ntheme dark\n' },
+  { name: 'drawing-style', src: 'pcd 1.0\ntheme light\ndrawingStyle cartoon\nsystem shop "Shop"\n' },
+  { name: 'drawing-style-custom', src: 'pcd 1.0\ndrawingStyle customer-pencil\n' },
+  { name: 'drawing-style-duplicate', src: 'pcd 1.0\ndrawingStyle cartoon\ndrawingStyle pencil\n' },
+  { name: 'drawing-style-invalid', src: 'pcd 1.0\ndrawingStyle "cartoon"\n' },
   { name: 'duplicate-meta-warns', src: 'pcd 1.0\nlevel container\nlevel context\n' },
   {
     name: 'object-full',

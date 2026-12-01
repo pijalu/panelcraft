@@ -542,6 +542,9 @@ func PrintDoc(doc *ir.Doc) string {
 	if doc.Theme != "" {
 		p.add("theme " + doc.Theme)
 	}
+	if doc.DrawingStyle != "" {
+		p.add("drawingStyle " + doc.DrawingStyle)
+	}
 	printSection(p, doc.Imports, printImport)
 	printSection(p, doc.Icons, printIcon)
 	printSection(p, doc.Objects, printObject)

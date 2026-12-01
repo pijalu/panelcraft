@@ -3,7 +3,7 @@
 // Normative shape: docs/FILE-FORMAT.md §7 + docs/milestones/M1.md decisions.
 // Versioning rule: `irVersion` (int) bumps on any schema change; forward-only.
 
-export const IR_VERSION = 14;
+export const IR_VERSION = 15;
 export const FORMAT_VERSION = '1.0';
 
 /** 1-based source position attached to every statement (FILE-FORMAT §10). */
@@ -284,6 +284,8 @@ export interface Doc {
   title?: string;
   level?: Level;
   theme?: Theme;
+  /** Optional drawing-style id; resolution is deliberately outside the IR. */
+  drawingStyle?: string;
   /** Comments preceding the first meta directive (canonical: after magic line). */
   comments?: Comments;
   imports: ImportStmt[];

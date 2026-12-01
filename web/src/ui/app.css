@@ -901,6 +901,39 @@ body {
   padding: 0 2px 6px;
 }
 
+.general-style-preview {
+  display: block;
+  width: 100%;
+  max-width: 180px;
+  height: 54px;
+  margin: var(--pc-space-1) 0 var(--pc-space-2);
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-radius-sm);
+  background: var(--pc-canvas);
+}
+
+.general-style-preview .pc-shape {
+  fill: var(--pc-shape-fill, var(--pc-surface));
+  stroke: var(--pc-shape-stroke, var(--pc-border));
+}
+
+.general-style-description,
+.general-style-message,
+.general-style-warning {
+  overflow-wrap: anywhere;
+  font-size: var(--pc-text-xs);
+  line-height: 1.4;
+}
+
+.general-style-warning,
+.general-style-message.error {
+  color: var(--pc-warn);
+}
+
+.general-style-message.success {
+  color: var(--pc-ok);
+}
+
 .prop-list {
   display: flex;
   flex-direction: column;

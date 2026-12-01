@@ -205,6 +205,14 @@ class Parser {
           this.takeDocComments(d);
           this.parseMeta(d, kw);
         };
+      case 'drawingStyle':
+        return (d) => {
+          const directive = this.next();
+          this.takeDocComments(d);
+          const value = this.ident(this.expect('ident'));
+          if (d.drawingStyle === undefined) d.drawingStyle = value;
+          else this.diags.push(diag('W100', 'duplicate drawingStyle directive (first kept)', directive.line, directive.col, 'warning'));
+        };
       case 'import': return (d) => d.imports.push(this.parseImport());
       case 'icon': return (d) => d.icons.push(this.parseIcon());
       case 'flow': return (d) => d.flows.push(this.parseFlow());

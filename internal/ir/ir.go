@@ -12,7 +12,7 @@ import (
 )
 
 // IRVersion is the schema version (bump on any change; forward-only).
-const IRVersion = 14
+const IRVersion = 15
 
 // Pos is a 1-based source position (line, col).
 type Pos struct {
@@ -230,6 +230,7 @@ type Doc struct {
 	Title         *string      `json:"title,omitempty"`
 	Level         string       `json:"level,omitempty"`
 	Theme         string       `json:"theme,omitempty"`
+	DrawingStyle  string       `json:"drawingStyle,omitempty"`
 	Comments      []string     `json:"comments,omitempty"`
 	Imports       []ImportStmt `json:"imports,omitempty"`
 	Icons         []IconDecl   `json:"icons,omitempty"`

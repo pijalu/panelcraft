@@ -12,19 +12,22 @@ import { argv } from 'node:process';
 
 const bin = join(process.cwd(), 'node_modules', '.bin', 'vitest');
 
+function accept(files) {
+  return spawnSync(bin, ['run', ...files], {
+    stdio: 'inherit',
+    env: { ...process.env, CORPUS_FIXTURE: '1', EXPORT_FIXTURE: '1' },
+  });
+}
+
 if (argv[1]?.endsWith('corpus-accept.mjs')) {
-  const res = spawnSync(
-    bin,
-    [
-      'run',
-      'web/src/engine/format/corpus.test.ts',
-      'web/src/engine/format/mermaidExport.test.ts',
-      'web/src/engine/format/mermaidSequenceExport.test.ts',
-    ],
-    {
-      stdio: 'inherit',
-      env: { ...process.env, CORPUS_FIXTURE: '1', EXPORT_FIXTURE: '1' },
-    },
-  );
-  process.exit(res.status ?? 1);
+  // New corpus directories need their canonical.pcd before the exporter modules
+  // enumerate cases. A single parallel Vitest invocation can evaluate the export
+  // suites before the corpus writer runs, silently skipping the new export.
+  const corpus = accept(['web/src/engine/format/corpus.test.ts']);
+  if (corpus.status !== 0) process.exit(corpus.status ?? 1);
+  const exports = accept([
+    'web/src/engine/format/mermaidExport.test.ts',
+    'web/src/engine/format/mermaidSequenceExport.test.ts',
+  ]);
+  process.exit(exports.status ?? 1);
 }

@@ -1,7 +1,7 @@
 # PanelCraft Diagram Language (PDL) — File Format Specification
 
 **Extension:** `.pcd` · **Encoding:** UTF-8 (no BOM) · **Format version:** `pcd/1`
-**Status:** Draft v1 · **IR schema:** 14 ([ADR 0009](adr/0009-single-owner-dsl.md)) · **License:** GPL-3.0-only
+**Status:** Draft v1 · **IR schema:** 15 ([ADR 0009](adr/0009-single-owner-dsl.md)) · **License:** GPL-3.0-only
 
 PDL is PanelCraft's native text format. It is **line-oriented and mermaid-inspired**
 (arrow-based links, `id` + `Label` node syntax) but is an **independent grammar**:
@@ -40,6 +40,7 @@ pcd 1.0                      ← REQUIRED, first non-comment line ("magic")
 title "Checkout"             ← optional meta (0..n meta directives)
 level container              ← context | container | component | deployment
 theme dark                   ← light | dark (render hint only)
+drawingStyle cartoon         ← optional drawing-style id (IR v15)
 
 import billing as "../billing/system.pcd"    ← 0..n, see §5
 <icons>                      ← 0..n, see §3.1
@@ -52,6 +53,12 @@ import billing as "../billing/system.pcd"    ← 0..n, see §5
 
 `pcd 1.0` — if absent or major version > implementation's, the file is rejected with a
 version diagnostic (never silently mis-parsed).
+
+`drawingStyle <id>` optionally selects a Technical, Cartoon or separately installed
+custom drawing treatment. It is independent of `theme`, remains absent unless the
+author chooses it, and preserves an unavailable custom id rather than substituting
+another value in source. The JSON package schema, registry limits, fallback and CLI
+rules are normative in [Drawing styles](DRAWING-STYLES.md).
 
 ## 3. Objects
 

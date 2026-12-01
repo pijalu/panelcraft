@@ -396,6 +396,7 @@ export function printDoc(doc: Doc): string {
     ['title', doc.title, true],
     ['level', doc.level, false],
     ['theme', doc.theme, false],
+    ['drawingStyle', doc.drawingStyle, false],
   ];
   for (const [key, val, quoted] of metas) {
     if (val !== undefined) p.add(`${key} ${quoted ? quote(val) : val}`);

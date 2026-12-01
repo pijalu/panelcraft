@@ -22,6 +22,12 @@ import { stubMeasurer, type TextMeasurer } from './measure';
 import { GRID_SIZE } from './snap';
 import type { GridType } from './grid';
 import { stackObjects } from './stacking';
+import {
+  drawingStyleSpecs,
+  TECHNICAL_STYLE,
+  type DrawingStylePrimitive,
+  type ResolvedDrawingStyle,
+} from './drawingStyle';
 
 /**
  * Below this zoom an 8 px grid cell is under 4 screen pixels — the pattern
@@ -92,6 +98,7 @@ interface ObjEntry {
 interface LinkEntry {
   el: SVGGElement;
   path: SVGPathElement;
+  pass?: SVGPathElement;
   title: SVGTitleElement;
   link: SceneLink;
 }
@@ -103,7 +110,8 @@ interface LinkEntry {
  */
 interface LabelEntry {
   g: SVGGElement;
-  bg: SVGRectElement;
+  bg: SVGElement;
+  bgPass?: SVGElement;
   text: SVGTextElement;
   leader: SVGLineElement;
 }
@@ -158,6 +166,10 @@ export class SceneRenderer {
   private labelPlacements: ReturnType<typeof layoutLinkLabels> = new Map();
   private labelEntries = new Map<string, LabelEntry>();
   private measure: TextMeasurer = stubMeasurer;
+  private drawingStyle: ResolvedDrawingStyle = {
+    requestedId: '', definition: TECHNICAL_STYLE, fallback: false,
+  };
+  private scene: Scene = { objects: [], links: [] };
 
   constructor(svg: SVGSVGElement, options: { measure?: TextMeasurer } = {}) {
     this.svg = svg;
@@ -176,6 +188,30 @@ export class SceneRenderer {
     // UX08-WP10: labels sit above both objects and routes.
     this.labelsLayer = this.makeLayer('pc-layer-labels');
     this.overlayLayer = this.makeLayer('pc-layer-overlay');
+  }
+
+  /** Resolve and paint a document style without changing the scene model. */
+  setDrawingStyle(style: ResolvedDrawingStyle): void {
+    if (this.drawingStyle.requestedId === style.requestedId &&
+      this.drawingStyle.definition === style.definition && this.drawingStyle.fallback === style.fallback) return;
+    this.drawingStyle = style;
+    if (style.requestedId) this.svg.setAttribute('data-drawing-style', style.requestedId);
+    else this.svg.removeAttribute('data-drawing-style');
+    if (style.fallback) this.svg.setAttribute('data-drawing-fallback', 'true');
+    else this.svg.removeAttribute('data-drawing-fallback');
+    this.rebuildMarkerDefs();
+    this.objEntries.clear();
+    this.linkEntries.clear();
+    this.labelEntries.clear();
+    this.objectsLayer.replaceChildren();
+    this.linksLayer.replaceChildren();
+    this.labelsLayer.replaceChildren();
+    this.lastOrder = '';
+    this.render(this.scene);
+  }
+
+  private styledSpecs(spec: ElSpec, seed: string, kind: DrawingStylePrimitive): ElSpec[] {
+    return drawingStyleSpecs(spec, seed, kind, this.drawingStyle.definition);
   }
 
   /** Overlay layer (guides, rubber band, halos) — painted by the controller. */
@@ -291,12 +327,19 @@ export class SceneRenderer {
     marker.setAttribute('markerWidth', '7');
     marker.setAttribute('markerHeight', '7');
     marker.setAttribute('orient', 'auto-start-reverse');
-    const spec = MARKER_GLYPHS[shape];
-    const node = this.el(spec.tag) as SVGElement;
-    for (const [k, v] of Object.entries(spec.attrs)) node.setAttribute(k, v);
-    node.setAttribute('class', 'pc-arrow');
-    marker.appendChild(node);
+    const base = MARKER_GLYPHS[shape];
+    const spec: ElSpec = { tag: base.tag as ElSpec['tag'], attrs: { ...base.attrs, class: 'pc-arrow' } };
+    for (const glyph of this.styledSpecs(spec, `marker:${shape}`, 'marker')) {
+      this.applySpec(marker, glyph);
+    }
     return marker;
+  }
+
+  private rebuildMarkerDefs(): void {
+    const defs = this.svg.querySelector('defs');
+    if (!defs) return;
+    for (const marker of [...defs.querySelectorAll('marker[id^="pc-marker-"]')]) marker.remove();
+    for (const shape of ['arrow', 'open', 'diamond', 'circle', 'square'] as const) defs.appendChild(this.makeMarker(shape));
   }
 
   private el(tag: string): Element {
@@ -325,7 +368,9 @@ export class SceneRenderer {
     g.setAttribute('tabindex', '-1');
     g.setAttribute('aria-label', `${obj.kind.replace(/_/g, ' ')} ${obj.name ?? obj.id}`);
     this.applyStyleOverrides(g, obj);
-    for (const spec of shapeGlyphs(obj)) this.applySpec(g, spec);
+    for (const [index, spec] of shapeGlyphs(obj).entries()) {
+      for (const styled of this.styledSpecs(spec, `object:${obj.id}:${index}`, 'shape')) this.applySpec(g, styled);
+    }
     return g;
   }
 
@@ -371,6 +416,36 @@ export class SceneRenderer {
     return entry;
   }
 
+  private paintPath(path: SVGPathElement, spec: ElSpec, title?: SVGTitleElement): void {
+    for (const attr of path.getAttributeNames()) path.removeAttribute(attr);
+    for (const [key, value] of Object.entries(spec.attrs)) path.setAttribute(key, String(value));
+    path.replaceChildren(...(title ? [title] : []));
+  }
+
+  private paintRoute(entry: LinkEntry, link: SceneLink): void {
+    const warnings = link.warnings ?? [];
+    const attrs: ElSpec['attrs'] = {
+      class: 'pc-route',
+      'marker-end': markerRef(link.head ?? 'arrow'),
+      'marker-start': markerRef(link.tail ?? 'none'),
+      d: pointsToPath(link.points, link.route, link.ends),
+    };
+    if (link.width !== undefined) attrs['stroke-width'] = String(link.width);
+    if (warnings.length > 0) attrs['data-route-warning'] = String(warnings.length);
+    const specs = this.styledSpecs({ tag: 'path', attrs }, `link:${link.id}`, 'connector');
+    this.paintPath(entry.path, specs[0]!, entry.title);
+    if (!specs[1]) {
+      entry.pass?.remove();
+      entry.pass = undefined;
+      return;
+    }
+    if (!entry.pass) {
+      entry.pass = this.el('path') as SVGPathElement;
+      entry.el.appendChild(entry.pass);
+    }
+    this.paintPath(entry.pass, specs[1]);
+  }
+
   private updateLink(entry: LinkEntry, link: SceneLink): void {
     entry.link = link;
     const line = link.line ?? (link.dashed === true ? 'dashed' : 'solid');
@@ -378,11 +453,7 @@ export class SceneRenderer {
     entry.el.classList.toggle('pc-dotted', line === 'dotted');
     // F-12: per-type colour hint (unknown types fall back to the base token)
     entry.el.setAttribute('data-link-type', link.type ?? '');
-    entry.path.setAttribute('marker-end', markerRef(link.head ?? 'arrow'));
-    entry.path.setAttribute('marker-start', markerRef(link.tail ?? 'none'));
-    if (link.width !== undefined) entry.path.setAttribute('stroke-width', String(link.width));
-    else entry.path.removeAttribute('stroke-width');
-    entry.path.setAttribute('d', pointsToPath(link.points, link.route, link.ends));
+    this.paintRoute(entry, link);
     const label = link.label ? `${link.label} (${link.id})` : link.id;
     const warnings = link.warnings ?? [];
     // A route that could not be drawn as authored says so where the reader is
@@ -391,15 +462,11 @@ export class SceneRenderer {
     if (warnings.length > 0) {
       entry.el.setAttribute('data-route-warning', warnings.join(' '));
       entry.el.setAttribute('aria-description', warnings.join(' '));
-      entry.path.setAttribute('data-route-warning', String(warnings.length));
     } else {
       entry.el.removeAttribute('data-route-warning');
       entry.el.removeAttribute('aria-description');
-      entry.path.removeAttribute('data-route-warning');
     }
-    entry.title.textContent = warnings.length > 0
-      ? `${label} — ${warnings.join(' ')}`
-      : label;
+    entry.title.textContent = warnings.length > 0 ? `${label} — ${warnings.join(' ')}` : label;
   }
 
   // ---- UX08-WP10 link labels ---------------------------------------------
@@ -426,10 +493,17 @@ export class SceneRenderer {
       this.labelEntries.set(link.id, entry);
     }
     const { rect } = placement;
-    entry.bg.setAttribute('x', String(rect.x));
-    entry.bg.setAttribute('y', String(rect.y));
-    entry.bg.setAttribute('width', String(rect.w));
-    entry.bg.setAttribute('height', String(rect.h));
+    const background: ElSpec = {
+      tag: 'rect',
+      attrs: { x: rect.x, y: rect.y, width: rect.w, height: rect.h, rx: 3, class: 'pc-link-label-bg' },
+    };
+    const backgrounds = this.styledSpecs(background, `label:${link.id}`, 'label');
+    entry.bg = this.paintLabelSpec(entry, entry.bg, backgrounds[0]!, false);
+    if (backgrounds[1]) entry.bgPass = this.paintLabelSpec(entry, entry.bgPass, backgrounds[1], true);
+    else {
+      entry.bgPass?.remove();
+      entry.bgPass = undefined;
+    }
     // The full text always reaches assistive tech and exports, even when the
     // painted form is wrapped.
     entry.text.setAttribute('aria-label', placement.text);
@@ -459,6 +533,20 @@ export class SceneRenderer {
     return entry;
   }
 
+  private paintLabelSpec(entry: LabelEntry, current: SVGElement | undefined, spec: ElSpec, pass: boolean): SVGElement {
+    let node = current;
+    if (!node || node.tagName.toLowerCase() !== spec.tag) {
+      const replacement = this.el(spec.tag) as SVGElement;
+      if (node) node.replaceWith(replacement);
+      else entry.g.insertBefore(replacement, entry.text);
+      node = replacement;
+    }
+    for (const attr of node.getAttributeNames()) node.removeAttribute(attr);
+    for (const [key, value] of Object.entries(spec.attrs)) node.setAttribute(key, String(value));
+    if (pass) node.setAttribute('pointer-events', 'none');
+    return node;
+  }
+
   /** Drop label units for links that no longer carry a label. */
   private pruneLabels(keep: Set<string>): void {
     for (const [id, entry] of this.labelEntries) {
@@ -472,6 +560,7 @@ export class SceneRenderer {
    * Diff-patch the scene. Returns operation counts for perf/test assertions.
    */
   render(scene: Scene): PatchStats {
+    this.scene = scene;
     this.labelPlacements = layoutLinkLabels(scene, { measure: this.measure });
     const stats: PatchStats = { created: 0, updated: 0, removed: 0, reordered: false };
     this.patchObjects(stackObjects(scene.objects), stats);
@@ -506,7 +595,9 @@ export class SceneRenderer {
     g.classList.toggle('pc-ghost', obj.ghost === true);
     g.setAttribute('aria-label', `${obj.kind.replace(/_/g, ' ')} ${obj.name ?? obj.id}`);
     this.applyStyleOverrides(g, obj);
-    for (const spec of shapeGlyphs(obj)) this.applySpec(g, spec);
+    for (const [index, spec] of shapeGlyphs(obj).entries()) {
+      for (const styled of this.styledSpecs(spec, `object:${obj.id}:${index}`, 'shape')) this.applySpec(g, styled);
+    }
     this.positionObject(g, obj);
     this.objEntries.set(obj.id, { el: g, obj });
     stats.updated++;

@@ -9,11 +9,15 @@ import { docToState } from './workspace/workspace';
 import { iconAssetsOf } from './engine/render/iconAssets';
 import { exportSvg, svgExportStyle } from './workspace/io';
 import { effectiveLayout, fadeSets } from './ui/layoutDoc';
+import { createDrawingStyleRegistry, type DrawingStylePackage } from './engine/render/drawingStyle';
+import { parseDrawingStylePackage } from './engine/render/drawingStylePackage';
 
 export interface CliRenderOptions {
   width: number;
   height?: number;
   theme: 'light' | 'dark';
+  /** Raw JSON supplied explicitly by `panelcraft render --style-package`. */
+  stylePackage?: string;
 }
 
 export interface CliRenderResult {
@@ -58,8 +62,23 @@ export function renderDiagram(source: string, options: CliRenderOptions): CliRen
   }
 }
 
+function cliDrawingStyle(sourceId: string | undefined, rawPackage: string | undefined) {
+  let custom: DrawingStylePackage | undefined;
+  if (rawPackage !== undefined && rawPackage !== '') custom = parseDrawingStylePackage(rawPackage);
+  if (custom && custom.id !== sourceId) {
+    throw new Error(`style package id '${custom.id}' does not match document drawingStyle '${sourceId ?? ''}'`);
+  }
+  const registry = createDrawingStyleRegistry(custom ? [custom] : []);
+  const resolved = registry.resolve(sourceId);
+  if (resolved.fallback) {
+    throw new Error(`drawingStyle '${resolved.requestedId}' is unavailable; pass --style-package style.json with matching id '${resolved.requestedId}'`);
+  }
+  return resolved;
+}
+
 function renderDiagramInTheme(source: string, options: CliRenderOptions): CliRenderResult {
   const doc = parseSource(source);
+  const drawingStyle = cliDrawingStyle(doc.drawingStyle, options.stylePackage);
   const width = options.width;
   const height = options.height ?? Math.round(width * 9 / 16);
   if (!Number.isFinite(width) || width <= 0) throw new Error('width must be a positive number');
@@ -77,6 +96,7 @@ function renderDiagramInTheme(source: string, options: CliRenderOptions): CliRen
   document.body.appendChild(root);
 
   const ctrl = new CanvasController(svg);
+  ctrl.setDrawingStyle(drawingStyle);
   ctrl.setIconAssets(iconAssetsOf(doc)); // IR v9: document icons render in exports
   try {
     ctrl.loadState(docToState(doc));

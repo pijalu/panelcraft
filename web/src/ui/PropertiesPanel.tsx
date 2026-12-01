@@ -8,7 +8,7 @@
 // field through one shared command. Every change is an undoable ValueChange in
 // the controller; this file is presentational.
 import type { ComponentChildren, Ref } from 'preact';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { CanvasController } from './CanvasController';
 import type { DiagramLink, DiagramObject } from './CanvasController';
 import { LINE_OPTIONS, MARKER_OPTIONS, ROUTE_OPTIONS, WIDTH_OPTIONS } from './connectorOptions';
@@ -18,7 +18,8 @@ import { IconField } from './IconPicker';
 import { writeObjectIcon } from './iconCommands';
 import { HierarchyFields } from './HierarchyFields';
 import type { DrillTarget, PathCandidate } from './useDrilldown';
-import type { IconDecl } from '../engine/model/types';
+import type { Doc, IconDecl } from '../engine/model/types';
+import { drawingStyleSpecs, type DrawingStyleRegistry } from '../engine/render/drawingStyle';
 import { anchorToChoice, choiceToAnchor, ANCHOR_SIDES, type AnchorSide } from '../engine/render/anchorControls';
 import {
   SPARK_COUNT_BOUNDS,
@@ -46,6 +47,14 @@ export interface HierarchyProps {
   onOpenSource: () => void;
 }
 
+export interface GeneralProps {
+  doc: Doc | null;
+  registry: DrawingStyleRegistry;
+  onChange: (id: string | undefined) => void;
+  onUpload: (file: File) => Promise<boolean>;
+  uploadMessage?: { kind: 'success' | 'error'; text: string } | null;
+}
+
 export interface PropertiesPanelProps {
   obj: DiagramObject | null;
   link: DiagramLink | null;
@@ -71,6 +80,8 @@ export interface PropertiesPanelProps {
   onToggleSection?: (section: string) => void;
   /** IR v10: decomposition + embedded source of the selected element. */
   hierarchy?: HierarchyProps;
+  /** Diagram-wide controls shown when no object/link inspector owns the panel. */
+  general?: GeneralProps;
 }
 
 /**
@@ -630,6 +641,77 @@ function LinkFields(props: {
   );
 }
 
+function GeneralFields({ general, sections, onToggleSection }: {
+  general: GeneralProps;
+  sections: Record<string, boolean>;
+  onToggleSection?: (section: string) => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const requested = general.doc?.drawingStyle ?? '';
+  const resolved = general.registry.resolve(requested);
+  const available = general.registry.list();
+  const preview = drawingStyleSpecs({
+    tag: 'rect', attrs: { x: 3, y: 3, width: 116, height: 30, rx: 5, class: 'pc-shape' },
+  }, 'general-preview', 'shape', resolved.definition);
+  return (
+    <aside class="properties" data-testid="properties" aria-label={s('Properties')}>
+      <Section id="general" title={s('General')} open={sections.general !== false} onToggle={onToggleSection}>
+        <Field label={s('Rendering')}>
+          <select
+            data-testid="general-rendering"
+            aria-label={s('Rendering')}
+            value={requested}
+            disabled={general.doc === null}
+            onChange={(event) => general.onChange((event.target as HTMLSelectElement).value || undefined)}
+          >
+            <option value="">{s('Automatic (Technical)')}</option>
+            {available.map((style) => <option key={style.id} value={style.id}>{style.name}</option>)}
+            {resolved.fallback && <option value={requested} disabled>{s('{id} — unavailable (Technical fallback)', { id: requested })}</option>}
+          </select>
+        </Field>
+        <svg class="general-style-preview" data-testid="general-rendering-preview" viewBox="0 0 122 36" role="img" aria-label={s('{name} preview', { name: resolved.definition.name })}>
+          {preview.map((spec, index) => spec.tag === 'path'
+            ? <path key={index} d={String(spec.attrs.d ?? '')} class={String(spec.attrs.class ?? 'pc-shape')} fill={spec.attrs.fill === 'none' ? 'none' : undefined} />
+            : <rect key={index} x={3} y={3} width={116} height={30} rx={5} class="pc-shape" />)}
+        </svg>
+        <p class="muted general-style-description">{resolved.definition.description}</p>
+        {resolved.fallback && (
+          <p class="general-style-warning" role="alert" data-testid="general-style-warning">
+            {s('Drawing style “{id}” is unavailable; using Technical without changing the document.', { id: requested })}
+          </p>
+        )}
+        <button type="button" class="prop-action" data-testid="general-style-upload" onClick={() => fileRef.current?.click()}>
+          {s('Upload style…')}
+        </button>
+        <input
+          ref={fileRef}
+          class="visually-hidden"
+          data-testid="general-style-file"
+          type="file"
+          accept=".json,application/json"
+          aria-label={s('Upload drawing style JSON')}
+          onChange={(event) => {
+            const input = event.target as HTMLInputElement;
+            const file = input.files?.[0];
+            if (file) void general.onUpload(file);
+            input.value = '';
+          }}
+        />
+        {general.uploadMessage && (
+          <p
+            class={`general-style-message ${general.uploadMessage.kind}`}
+            data-testid="general-style-message"
+            role={general.uploadMessage.kind === 'error' ? 'alert' : 'status'}
+          >
+            {general.uploadMessage.text}
+          </p>
+        )}
+      </Section>
+      <p class="muted panel-empty">{s('Select an object or link to edit its properties.')}</p>
+    </aside>
+  );
+}
+
 export function PropertiesPanel(props: PropertiesPanelProps) {
   const { obj, link, nameFieldRef, linkLabelRef, onChangeObject, onChangeLink, onFit } = props;
   const sections = props.sections ?? {};
@@ -659,6 +741,9 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
         onResetBends={props.onResetBends}
       />
     );
+  }
+  if (props.general) {
+    return <GeneralFields general={props.general} sections={sections} onToggleSection={props.onToggleSection} />;
   }
   return (
     <aside class="properties" data-testid="properties" aria-label={s("Properties")}>

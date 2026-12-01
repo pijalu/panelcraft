@@ -25,12 +25,15 @@ type Options struct {
 	Theme  string
 	Chrome string
 	Format string
+	// StylePackage is an explicitly supplied, data-only JSON style package.
+	StylePackage string
 }
 
 type browserOptions struct {
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
-	Theme  string `json:"theme"`
+	Width        int    `json:"width"`
+	Height       int    `json:"height"`
+	Theme        string `json:"theme"`
+	StylePackage string `json:"stylePackage,omitempty"`
 }
 
 type browserResult struct {
@@ -78,7 +81,7 @@ func Render(ctx context.Context, source string, opts Options) ([]byte, error) {
 		chromedp.Poll("typeof window.panelcraftRender === 'function'", nil,
 			chromedp.WithPollingInterval(20*time.Millisecond), chromedp.WithPollingTimeout(10*time.Second)),
 		chromedp.Evaluate(renderExpression(source, browserOptions{
-			Width: opts.Width, Height: height, Theme: opts.Theme,
+			Width: opts.Width, Height: height, Theme: opts.Theme, StylePackage: opts.StylePackage,
 		}), &response),
 	}
 	if opts.Format == "png" {

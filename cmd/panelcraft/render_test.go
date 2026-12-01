@@ -109,6 +109,46 @@ func TestRenderChromeSVGAndPNG(t *testing.T) {
 
 }
 
+func TestRenderChromeDrawingStylePackage(t *testing.T) {
+	chrome := chromeForTest(t)
+	dir := t.TempDir()
+	input := writeFile(t, dir, "styled.pcd", "pcd 1.0\ndrawingStyle cartoon\nsystem shop \"Shop\"\n")
+	out := filepath.Join(dir, "styled.svg")
+	var stdout, stderr strings.Builder
+	if got := runRender([]string{input, "--out", out, "--width", "640", "--chrome", chrome}, &stdout, &stderr); got != 0 {
+		t.Fatalf("render Cartoon exit %d: %s", got, stderr.String())
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-drawing-style="cartoon"`, "pc-style-pass"} {
+		if !bytes.Contains(raw, []byte(want)) {
+			t.Fatalf("Cartoon SVG missing %q: %s", want, raw)
+		}
+	}
+
+	customInput := writeFile(t, dir, "custom.pcd", "pcd 1.0\ndrawingStyle pencil\nsystem shop \"Shop\"\n")
+	customPackage := writeFile(t, dir, "pencil.json", `{"schemaVersion":1,"id":"pencil","name":"Pencil","primitives":{"shape":{"roughness":1,"bowing":0.5,"passes":2},"connector":{"roughness":1,"bowing":0.5,"passes":2},"marker":{"roughness":0.5,"bowing":0.2,"passes":1},"label":{"roughness":0.5,"bowing":0.2,"passes":1}}}`)
+	customOut := filepath.Join(dir, "custom.svg")
+	stdout.Reset()
+	stderr.Reset()
+	if got := runRender([]string{customInput, "--out", customOut, "--style-package", customPackage, "--chrome", chrome}, &stdout, &stderr); got != 0 {
+		t.Fatalf("render custom style exit %d: %s", got, stderr.String())
+	}
+	customRaw, err := os.ReadFile(customOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(customRaw, []byte(`data-drawing-style="pencil"`)) {
+		t.Fatalf("custom SVG does not retain its requested id: %s", customRaw)
+	}
+	stderr.Reset()
+	if got := runRender([]string{customInput, "--out", filepath.Join(dir, "missing.svg"), "--chrome", chrome}, &stdout, &stderr); got != 1 || !strings.Contains(stderr.String(), "--style-package") {
+		t.Fatalf("missing custom package exit/error = %d, %q", got, stderr.String())
+	}
+}
+
 func assertStandaloneDarkSVG(t *testing.T, raw []byte) {
 	t.Helper()
 	for _, want := range []string{"--pc-panel-bg:#1e2126", "font-family:system-ui"} {

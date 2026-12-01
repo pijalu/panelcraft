@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef } from 'preact/hooks';
 import type { Doc } from '../engine/model/types';
 import type { DocumentSource } from './useDocumentSource';
 import { iconAssetsOf } from '../engine/render/iconAssets';
+import type { DrawingStyleRegistry } from '../engine/render/drawingStyle';
 
 export interface DocumentPipeline {
   canvas: ReturnType<typeof useAppCanvas>['canvas'];
@@ -33,6 +34,7 @@ export function useDocumentPipeline(p: {
   grid: ReturnType<typeof useCanvasGrid>;
   activePath: string | null;
   source: DocumentSource;
+  drawingStyles: DrawingStyleRegistry;
   onRename: (id: string) => void;
   onGhostOpen: (path: string) => void;
   onHover: (info: HoverInfo | null) => void;
@@ -74,6 +76,15 @@ export function useDocumentPipeline(p: {
     () => (icons.doc === null ? null : iconAssetsOf(icons.doc)),
     [icons.doc],
   );
+  const requestedStyle = p.source.doc?.drawingStyle;
+  const resolvedStyle = useMemo(
+    () => p.drawingStyles.resolve(requestedStyle),
+    [p.drawingStyles, requestedStyle],
+  );
+  useEffect(() => {
+    const ctrl = canvas.ctrlRef.current;
+    if (ctrl !== null) ctrl.setDrawingStyle(resolvedStyle);
+  }, [canvas.ctrlRef, resolvedStyle]);
   useEffect(() => {
     const ctrl = canvas.ctrlRef.current;
     if (ctrl !== null && assets !== null) ctrl.setIconAssets(assets);

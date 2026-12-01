@@ -114,6 +114,7 @@ describe('declared feature drop (FR-M4)', () => {
       'pcd 1.0',
       'title "T"',
       'theme dark',
+      'drawingStyle cartoon',
       'level container',
       'person u "U" {',
       '  icon user',
@@ -140,7 +141,7 @@ describe('declared feature drop (FR-M4)', () => {
     ].join('\n');
     const { text, dropped } = docToMermaid(docOf(src));
     expect(dropped).toEqual([
-      'title', 'theme', 'level',
+      'title', 'theme', 'drawingStyle', 'level',
       'flows', 'layout (positions/pins/hides)', 'descriptions/technology',
       'properties', 'unknown attributes', 'icons', 'note anchors (detach)',
       'style beyond fill (stroke/text/shape)', 'endpoint perimeter anchors', 'waypoints',

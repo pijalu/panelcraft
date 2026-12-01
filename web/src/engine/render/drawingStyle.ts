@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Declarative drawing styles: deterministic SVG projections of scene geometry.
+// The scene, routes and text layout stay authoritative; only paint geometry is
+// transformed. Technical is deliberately an exact no-op.
+
+import type { ElSpec } from './shapes';
+
+export type DrawingStylePrimitive = 'shape' | 'connector' | 'marker' | 'label';
+
+export interface DrawingStylePrimitiveSpec {
+  roughness: number;
+  bowing: number;
+  passes: 1 | 2;
+}
+
+export interface DrawingStylePackage {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  description?: string;
+  primitives: Record<DrawingStylePrimitive, DrawingStylePrimitiveSpec>;
+}
+
+export interface ResolvedDrawingStyle {
+  requestedId: string;
+  definition: DrawingStylePackage;
+  fallback: boolean;
+}
+
+export interface DrawingStyleRegistry {
+  list(): readonly DrawingStylePackage[];
+  resolve(id: string | undefined): ResolvedDrawingStyle;
+}
+
+const primitive = (roughness: number, bowing: number, passes: 1 | 2): DrawingStylePrimitiveSpec => ({
+  roughness, bowing, passes,
+});
+
+export const TECHNICAL_STYLE: DrawingStylePackage = {
+  schemaVersion: 1,
+  id: 'technical',
+  name: 'Technical',
+  description: 'Precise geometry with a single clean stroke.',
+  primitives: {
+    shape: primitive(0, 0, 1),
+    connector: primitive(0, 0, 1),
+    marker: primitive(0, 0, 1),
+    label: primitive(0, 0, 1),
+  },
+};
+
+export const CARTOON_STYLE: DrawingStylePackage = {
+  schemaVersion: 1,
+  id: 'cartoon',
+  name: 'Cartoon',
+  description: 'A restrained, deterministic hand-drawn treatment.',
+  primitives: {
+    shape: primitive(1.15, 0.8, 2),
+    connector: primitive(0.9, 0.7, 2),
+    marker: primitive(0.55, 0.35, 1),
+    label: primitive(0.75, 0.45, 1),
+  },
+};
+
+/** Built-ins cannot be replaced by an uploaded package with the same id. */
+export function createDrawingStyleRegistry(custom: readonly DrawingStylePackage[] = []): DrawingStyleRegistry {
+  const styles = new Map<string, DrawingStylePackage>([
+    [TECHNICAL_STYLE.id, TECHNICAL_STYLE],
+    [CARTOON_STYLE.id, CARTOON_STYLE],
+  ]);
+  for (const style of custom) if (!styles.has(style.id)) styles.set(style.id, style);
+  return {
+    list: () => [...styles.values()],
+    resolve(id) {
+      const requestedId = id ?? '';
+      const definition = styles.get(requestedId);
+      if (definition) return { requestedId, definition, fallback: false };
+      return { requestedId, definition: TECHNICAL_STYLE, fallback: requestedId !== '' };
+    },
+  };
+}
+
+/** Stable 32-bit seed; render order, viewport and wall-clock time never enter it. */
+function hashSeed(value: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+/** Mulberry32-style local PRNG. No global or Math.random state is consulted. */
+function randomSource(seed: string): () => number {
+  let state = hashSeed(seed);
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface Point { x: number; y: number }
+
+const number = (value: number): string => String(Number(value.toFixed(3)));
+const point = (prefix: string, p: Point): string => `${prefix} ${number(p.x)} ${number(p.y)}`;
+const numeric = (value: string | number | undefined, fallback = 0): number => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+function jitter(p: Point, random: () => number, amount: number): Point {
+  return { x: p.x + (random() * 2 - 1) * amount, y: p.y + (random() * 2 - 1) * amount };
+}
+
+/** A straight segment becomes a shallow quadratic with a seeded normal offset. */
+function bentSegment(a: Point, b: Point, random: () => number, spec: DrawingStylePrimitiveSpec): string {
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const offset = (random() * 2 - 1) * spec.bowing * Math.min(2.4, Math.max(0.35, length / 70));
+  const control = {
+    x: (a.x + b.x) / 2 + (length === 0 ? 0 : -(b.y - a.y) / length) * offset,
+    y: (a.y + b.y) / 2 + (length === 0 ? 0 : (b.x - a.x) / length) * offset,
+  };
+  return `Q ${number(control.x)} ${number(control.y)} ${number(b.x)} ${number(b.y)}`;
+}
+
+function roundedRect(spec: ElSpec): Point[][] {
+  const x = numeric(spec.attrs.x);
+  const y = numeric(spec.attrs.y);
+  const w = Math.max(0, numeric(spec.attrs.width));
+  const h = Math.max(0, numeric(spec.attrs.height));
+  const r = Math.max(0, Math.min(numeric(spec.attrs.rx), w / 2, h / 2));
+  if (r === 0) return [[{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }, { x, y }]];
+  return [
+    [{ x: x + r, y }, { x: x + w - r, y }],
+    [{ x: x + w, y: y + r }, { x: x + w, y: y + h - r }],
+    [{ x: x + w - r, y: y + h }, { x: x + r, y: y + h }],
+    [{ x, y: y + h - r }, { x, y: y + r }],
+    [{ x: x + r, y }],
+  ];
+}
+
+function circlePoints(spec: ElSpec): Point[] {
+  const cx = numeric(spec.attrs.cx);
+  const cy = numeric(spec.attrs.cy);
+  const r = Math.max(0, numeric(spec.attrs.r));
+  return Array.from({ length: 17 }, (_, index) => {
+    const angle = (index / 16) * Math.PI * 2;
+    return { x: cx + Math.cos(angle) * r, y: cy + Math.sin(angle) * r };
+  });
+}
+
+function linePoints(spec: ElSpec): Point[] {
+  return [
+    { x: numeric(spec.attrs.x1), y: numeric(spec.attrs.y1) },
+    { x: numeric(spec.attrs.x2), y: numeric(spec.attrs.y2) },
+  ];
+}
+
+function polygonPath(points: Point[], random: () => number, spec: DrawingStylePrimitiveSpec): string {
+  if (points.length === 0) return '';
+  const first = jitter(points[0]!, random, spec.roughness * 0.45);
+  const output = [point('M', first)];
+  let previous = first;
+  for (const original of points.slice(1)) {
+    const next = jitter(original, random, spec.roughness * 0.45);
+    output.push(bentSegment(previous, next, random, spec));
+    previous = next;
+  }
+  return output.join(' ');
+}
+
+const ARITY: Record<string, number> = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7 };
+
+function readPoint(tokens: string[], index: number, current: Point, relative: boolean): Point {
+  const x = numeric(tokens[index]);
+  const y = numeric(tokens[index + 1]);
+  return relative ? { x: current.x + x, y: current.y + y } : { x, y };
+}
+
+function isFinalSegment(tokens: string[], index: number, arity: number): boolean {
+  return tokens.slice(index + arity).every((token) => token.toLowerCase() === 'z');
+}
+
+interface PathState {
+  tokens: string[];
+  index: number;
+  command: string;
+  current: Point;
+  start: Point;
+  sourceCurrent: Point;
+  sourceStart: Point;
+  first: boolean;
+}
+
+function lineSegment(state: PathState, lower: string, relative: boolean, final: boolean, random: () => number, spec: DrawingStylePrimitiveSpec): string {
+  const value = numeric(state.tokens[state.index]);
+  const base = state.sourceCurrent;
+  const next = lower === 'h'
+    ? { x: relative ? base.x + value : value, y: base.y }
+    : { x: base.x, y: relative ? base.y + value : value };
+  const from = state.current;
+  state.sourceCurrent = next;
+  state.current = final ? next : jitter(next, random, spec.roughness * 0.45);
+  state.index++;
+  return bentSegment(from, state.current, random, spec);
+}
+
+function arcSegment(state: PathState, relative: boolean, final: boolean, random: () => number, spec: DrawingStylePrimitiveSpec): string {
+  const index = state.index;
+  const end = readPoint(state.tokens, index + 5, state.sourceCurrent, relative);
+  const next = final ? end : jitter(end, random, spec.roughness * 0.45);
+  state.sourceCurrent = end;
+  state.current = next;
+  state.index += 7;
+  return `A ${state.tokens[index]} ${state.tokens[index + 1]} ${state.tokens[index + 2]} ${state.tokens[index + 3]} ${state.tokens[index + 4]} ${number(next.x)} ${number(next.y)}`;
+}
+
+function movedPoints(points: Point[], lower: string, state: PathState, final: boolean, random: () => number, spec: DrawingStylePrimitiveSpec): Point[] {
+  return points.map((p, index) => {
+    if ((state.first && lower === 'm') || (final && index === points.length - 1)) return p;
+    return jitter(p, random, spec.roughness * (index === points.length - 1 ? 0.45 : 0.7));
+  });
+}
+
+function pointSegment(state: PathState, lower: string, arity: number, relative: boolean, final: boolean, random: () => number, spec: DrawingStylePrimitiveSpec): string {
+  const points: Point[] = [];
+  for (let offset = 0; offset < arity; offset += 2) points.push(readPoint(state.tokens, state.index + offset, state.sourceCurrent, relative));
+  const from = state.current;
+  const moved = movedPoints(points, lower, state, final, random, spec);
+  state.index += arity;
+  state.sourceCurrent = points[points.length - 1]!;
+  state.current = final ? points[points.length - 1]! : moved[moved.length - 1]!;
+  if (lower === 'm') {
+    state.start = moved[0]!;
+    state.sourceStart = points[0]!;
+    state.command = relative ? 'l' : 'L';
+    return point('M', moved[0]!);
+  }
+  if (lower === 'l' || lower === 't') return bentSegment(from, moved[0]!, random, spec);
+  return `${lower.toUpperCase()} ${moved.map((p) => `${number(p.x)} ${number(p.y)}`).join(' ')}`;
+}
+
+function sketchSegment(state: PathState, random: () => number, spec: DrawingStylePrimitiveSpec, connector: boolean): string | null {
+  if (/^[a-z]$/i.test(state.tokens[state.index]!)) state.command = state.tokens[state.index++]!;
+  const lower = state.command.toLowerCase();
+  if (lower === 'z') {
+    state.current = state.start;
+    state.sourceCurrent = state.sourceStart;
+    state.command = '';
+    return 'Z';
+  }
+  const arity = ARITY[lower];
+  if (arity === undefined || state.index + arity > state.tokens.length) return null;
+  const relative = state.command === lower;
+  const final = connector && isFinalSegment(state.tokens, state.index, arity);
+  if (lower === 'h' || lower === 'v') return lineSegment(state, lower, relative, final, random, spec);
+  if (lower === 'a') return arcSegment(state, relative, final, random, spec);
+  return pointSegment(state, lower, arity, relative, final, random, spec);
+}
+
+/** Normalize one path while jittering coordinates, never arc flags or radii. */
+function sketchPath(d: string, random: () => number, spec: DrawingStylePrimitiveSpec, connector: boolean): string {
+  const tokens = d.match(/[a-zA-Z]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? [];
+  if (tokens.length === 0) return d;
+  const state: PathState = {
+    tokens, index: 0, command: '', current: { x: 0, y: 0 }, start: { x: 0, y: 0 },
+    sourceCurrent: { x: 0, y: 0 }, sourceStart: { x: 0, y: 0 }, first: true,
+  };
+  const output: string[] = [];
+  while (state.index < tokens.length) {
+    const segment = sketchSegment(state, random, spec, connector);
+    if (segment === null) break;
+    output.push(segment);
+    state.first = false;
+  }
+  return output.join(' ');
+}
+
+const GEOMETRY_ATTRS = new Set(['d', 'x', 'y', 'width', 'height', 'rx', 'ry', 'cx', 'cy', 'r', 'x1', 'y1', 'x2', 'y2']);
+
+function paintedSpec(source: ElSpec, d: string): ElSpec {
+  const attrs = Object.fromEntries(Object.entries(source.attrs).filter(([key]) => !GEOMETRY_ATTRS.has(key)));
+  return { tag: 'path', attrs: { ...attrs, d }, ...(source.text === undefined ? {} : { text: source.text }) };
+}
+
+function projectedPath(source: ElSpec, random: () => number, spec: DrawingStylePrimitiveSpec, kind: DrawingStylePrimitive): string {
+  const original = String(source.attrs.d ?? '');
+  if (source.tag === 'path') return sketchPath(original, random, spec, kind === 'connector');
+  const points = source.tag === 'rect' ? roundedRect(source).flat()
+    : source.tag === 'circle' ? circlePoints(source) : linePoints(source);
+  return polygonPath(points, random, spec);
+}
+
+function secondPass(source: ElSpec, first: ElSpec): ElSpec {
+  const attrs: ElSpec['attrs'] = { ...first.attrs, fill: 'none', class: `${String(first.attrs.class ?? '')} pc-style-pass`.trim(), 'pointer-events': 'none' };
+  delete attrs['marker-start'];
+  delete attrs['marker-end'];
+  if (source.tag === 'path' && String(source.attrs.class ?? '').includes('pc-route')) attrs['data-route-geometry'] = source.attrs.d ?? '';
+  return { ...first, attrs };
+}
+
+/**
+ * Project one glyph/route/background. Input specs and scene state are never
+ * mutated. Non-vector content is returned by identity for every style.
+ */
+export function drawingStyleSpecs(
+  source: ElSpec,
+  seed: string,
+  kind: DrawingStylePrimitive,
+  style: DrawingStylePackage,
+): ElSpec[] {
+  const spec = style.primitives[kind];
+  if (style.id === TECHNICAL_STYLE.id || (spec.roughness === 0 && spec.bowing === 0)) return [source];
+  if (source.tag === 'text' || source.tag === 'image') return [source];
+  const paths: ElSpec[] = [];
+  for (let pass = 0; pass < spec.passes; pass++) {
+    const random = randomSource(`${style.id}:${kind}:${seed}:${pass}`);
+    const projected = paintedSpec(source, projectedPath(source, random, spec, kind));
+    paths.push(pass === 0 ? projected : secondPass(source, projected));
+  }
+  if (kind === 'connector' && source.attrs.d !== undefined) {
+    paths[0] = { ...paths[0]!, attrs: { ...paths[0]!.attrs, 'data-route-geometry': source.attrs.d } };
+  }
+  return paths;
+}

@@ -19,7 +19,7 @@ import (
 
 var renderValueFlags = map[string]bool{
 	"--out": true, "-o": true, "--width": true, "--theme": true,
-	"--chrome": true,
+	"--chrome": true, "--style-package": true,
 }
 
 // runRender executes SPEC S6/FR-X: one PDL file → SVG/PNG via headless Chrome.
@@ -31,6 +31,7 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 	width := flags.Int("width", 1920, "output width in CSS pixels")
 	theme := flags.String("theme", "light", "light or dark")
 	chrome := flags.String("chrome", "", "Chrome executable path")
+	stylePackage := flags.String("style-package", "", "JSON drawing-style package matching the document")
 	if err := flags.Parse(flagsFirst(args, renderValueFlags)); err != nil {
 		return 2
 	}
@@ -50,6 +51,15 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 		printDiags(stderr, input, parsed.Diagnostics)
 		return 1
 	}
+	var styleJSON string
+	if *stylePackage != "" {
+		raw, readErr := os.ReadFile(*stylePackage)
+		if readErr != nil {
+			fmt.Fprintf(stderr, "panelcraft: style package: %v\n", readErr)
+			return 2
+		}
+		styleJSON = string(raw)
+	}
 	assets, err := fs.Sub(web.Dist(), "dist")
 	if err != nil {
 		fmt.Fprintf(stderr, "panelcraft: embedded web assets: %v\n", err)
@@ -57,7 +67,7 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 	}
 	data, err := headless.Render(context.Background(), string(src), headless.Options{
 		Assets: assets, Width: *width, Theme: *theme,
-		Chrome: *chrome, Format: format,
+		Chrome: *chrome, Format: format, StylePackage: styleJSON,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "panelcraft: %v\n", err)

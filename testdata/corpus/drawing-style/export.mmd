@@ -1,0 +1,11 @@
+flowchart LR
+  subgraph boundary[Shop boundary]
+    shop[Webshop]
+    orders[(Orders)]
+    events>Order events]
+  end
+  customer((Customer))
+  note{Hand-drawn note}
+  customer -->|browses| shop
+  shop -->|writes: stores| orders
+  shop -->|publishes: announces| events

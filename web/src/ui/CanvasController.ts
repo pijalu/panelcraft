@@ -599,6 +599,11 @@ export class CanvasController {
 
   // ---- public API (App / palette / properties panel) -----------------------
 
+  /** Apply a resolved document style; this never mutates the PDL document. */
+  setDrawingStyle(style: import('../engine/render/drawingStyle').ResolvedDrawingStyle): void {
+    this.renderer.setDrawingStyle(style);
+  }
+
   get viewport(): Transform {
     return this.t;
   }

@@ -5,7 +5,7 @@
 import type { ComponentChildren } from 'preact';
 import { PanelRail } from './PanelChrome';
 import { Palette } from './Palette';
-import { PropertiesPanel, type HierarchyProps } from './PropertiesPanel';
+import { PropertiesPanel, type GeneralProps, type HierarchyProps } from './PropertiesPanel';
 import { DepsPanel } from './deps/DepsPanel';
 import { FlowPanel, type FlowPanelProps } from './flows/FlowPanel';
 import { propTarget } from './flows/flowTargets';
@@ -93,6 +93,7 @@ export interface PropsSlotProps {
    * being edited; a canvas selection still wins, so the panel has one owner.
    */
   flow?: FlowPanelProps | null;
+  general?: GeneralProps;
 }
 
 /** Properties + dependencies column (or its rail). */
@@ -146,6 +147,7 @@ function PropertiesTarget(props: PropsSlotProps) {
       projectIcons={props.projectIcons}
       onManageIcons={props.onManageIcons}
       hierarchy={props.hierarchy}
+      general={props.general}
     />
   );
 }

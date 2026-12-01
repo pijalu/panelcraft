@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SceneRenderer, pointsToPath, structuralKey, type Scene } from './scenegraph';
 import type { SceneObject } from './shapes';
+import { CARTOON_STYLE, TECHNICAL_STYLE } from './drawingStyle';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -113,6 +114,23 @@ describe('diff-patch (re-render count assertions)', () => {
     const stats = r.render(scene([obj('a'), obj('b')]));
     expect(stats).toEqual({ created: 2, updated: 0, removed: 0, reordered: false });
     expect(svg.querySelectorAll('g.pc-obj')).toHaveLength(2);
+  });
+
+  it('switches drawing style without changing scene geometry or text', () => {
+    const initial = scene([obj('a')], [{ id: 'L1', points: poly, label: 'calls' }]);
+    r.render(initial);
+    const technical = r.elementFor('a')?.querySelector('.pc-shape')?.outerHTML;
+    const beforeText = r.elementFor('a')?.textContent;
+    r.setDrawingStyle({ requestedId: 'cartoon', definition: CARTOON_STYLE, fallback: false });
+    expect(svg.getAttribute('data-drawing-style')).toBe('cartoon');
+    expect(svg.querySelector('.pc-obj .pc-style-pass')).not.toBeNull();
+    expect(svg.querySelector('.pc-link .pc-style-pass')).not.toBeNull();
+    expect(svg.querySelector('.pc-link-label-bg')?.tagName.toLowerCase()).toBe('path');
+    expect(r.elementFor('a')?.textContent).toBe(beforeText);
+    expect(svg.querySelector('.pc-route')?.getAttribute('data-route-geometry')).toBe(pointsToPath(poly));
+    r.setDrawingStyle({ requestedId: '', definition: TECHNICAL_STYLE, fallback: false });
+    expect(svg.querySelector('.pc-obj .pc-style-pass')).toBeNull();
+    expect(r.elementFor('a')?.querySelector('.pc-shape')?.outerHTML).toBe(technical);
   });
 
   it('identical re-render touches nothing (0 ops)', () => {

@@ -331,9 +331,12 @@ Single static binary, no runtime deps, all assets embedded (`go:embed`).
   findings; exit 2 usage/IO error. CI-friendly.
 * `panelcraft convert <in.mmd> [-o out.pcd]` — mermaid → PanelCraft canonical form.
 * `panelcraft render <file.pcd> --out out.png|svg [--width 1920] [--theme dark|light]
-  [--chrome /path/to/chrome]` — headless render via Chrome DevTools
-  Protocol (chromedp, pure Go). Serve embedded app, drive it, screenshot/serialize SVG.
-  Fails with actionable error if no Chrome found.
+  [--chrome /path/to/chrome] [--style-package style.json]` — headless render via Chrome
+  DevTools Protocol (chromedp, pure Go). Serve embedded app, drive it,
+  screenshot/serialize SVG. A custom `drawingStyle` requires an explicitly supplied,
+  matching JSON package; unavailable or mismatched packages fail rather than silently
+  substituting Technical. Built-in Technical and Cartoon need no package. Fails with
+  actionable error if no Chrome found.
 * `panelcraft version`.
 
 ### 4.10 Hosting (FR-H)

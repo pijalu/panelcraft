@@ -140,6 +140,7 @@ const metaDrops = (doc: Doc): string[] => {
   const d: string[] = [];
   if (doc.title) d.push('title');
   if (doc.theme) d.push('theme');
+  if (doc.drawingStyle) d.push('drawingStyle');
   if (doc.level) d.push('level');
   return d;
 };

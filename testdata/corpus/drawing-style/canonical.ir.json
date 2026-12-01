@@ -1,0 +1,143 @@
+{
+  "irVersion": 15,
+  "formatVersion": "1.0",
+  "title": "Drawing styles",
+  "theme": "light",
+  "drawingStyle": "customer-pencil",
+  "objects": [
+    {
+      "kind": "person",
+      "id": "customer",
+      "name": "Customer",
+      "pos": {
+        "line": 6,
+        "col": 1
+      }
+    },
+    {
+      "kind": "system",
+      "id": "shop",
+      "name": "Webshop",
+      "pos": {
+        "line": 7,
+        "col": 1
+      }
+    },
+    {
+      "kind": "datastore",
+      "id": "orders",
+      "name": "Orders",
+      "pos": {
+        "line": 8,
+        "col": 1
+      }
+    },
+    {
+      "kind": "queue",
+      "id": "events",
+      "name": "Order events",
+      "pos": {
+        "line": 9,
+        "col": 1
+      }
+    },
+    {
+      "kind": "note",
+      "id": "note",
+      "name": "Hand-drawn note",
+      "pos": {
+        "line": 10,
+        "col": 1
+      }
+    },
+    {
+      "kind": "group",
+      "id": "boundary",
+      "name": "Shop boundary",
+      "contains": [
+        "shop",
+        "orders",
+        "events"
+      ],
+      "pos": {
+        "line": 11,
+        "col": 1
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "browse",
+      "from": "customer",
+      "to": "shop",
+      "label": "browses",
+      "pos": {
+        "line": 15,
+        "col": 1
+      }
+    },
+    {
+      "id": "store",
+      "from": "shop",
+      "to": "orders",
+      "type": "writes",
+      "label": "stores",
+      "pos": {
+        "line": 16,
+        "col": 1
+      }
+    },
+    {
+      "id": "publish",
+      "from": "shop",
+      "to": "events",
+      "type": "publishes",
+      "label": "announces",
+      "pos": {
+        "line": 17,
+        "col": 1
+      }
+    }
+  ],
+  "layout": {
+    "directive": {
+      "mode": "saved"
+    },
+    "positions": [
+      {
+        "id": "customer",
+        "x": 40,
+        "y": 80
+      },
+      {
+        "id": "shop",
+        "x": 300,
+        "y": 80
+      },
+      {
+        "id": "orders",
+        "x": 580,
+        "y": 40
+      },
+      {
+        "id": "events",
+        "x": 580,
+        "y": 180
+      },
+      {
+        "id": "note",
+        "x": 300,
+        "y": 240
+      },
+      {
+        "id": "boundary",
+        "x": 260,
+        "y": 20
+      }
+    ],
+    "pos": {
+      "line": 19,
+      "col": 1
+    }
+  }
+}

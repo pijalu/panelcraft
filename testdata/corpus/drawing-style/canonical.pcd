@@ -1,0 +1,25 @@
+pcd 1.0
+title "Drawing styles"
+theme light
+drawingStyle customer-pencil
+
+person customer "Customer"
+system shop "Webshop"
+datastore orders "Orders"
+queue events "Order events"
+note note "Hand-drawn note"
+group boundary "Shop boundary" {
+  contains shop orders events
+}
+
+customer -> shop : "browses" as browse
+shop -writes-> orders : "stores" as store
+shop -publishes-> events : "announces" as publish
+
+layout saved
+position customer (40, 80)
+position shop (300, 80)
+position orders (580, 40)
+position events (580, 180)
+position note (300, 240)
+position boundary (260, 20)

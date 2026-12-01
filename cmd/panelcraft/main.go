@@ -30,6 +30,7 @@ Usage:
   panelcraft convert <in.mmd|in.pcd> [-o out.pcd]
   panelcraft render <file.pcd> --out out.png|svg [--width 1920]
                    [--theme dark|light] [--view NAME] [--chrome PATH]
+                   [--style-package style.json]
   panelcraft version
 
 Commands:
