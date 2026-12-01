@@ -169,6 +169,20 @@ test('Cyber cuts corners, paints neon and survives SVG export, PNG export and pr
   expect(paint.filter).toContain('drop-shadow');
   await capture(page, 'drawing-style-cyber-dark', { golden: false });
 
+  // A colour the reader chose is a document decision: the style gives up its hue
+  // but keeps the glow, the width and the cut corners, so an edited object still
+  // reads as Cyber. The object is selected while editing, and the selection ring
+  // owns the stroke until the selection is cleared, so assert on the finished view.
+  await canvas.locator('g.pc-obj[data-id="shop"]').click();
+  await page.getByTestId('prop-style-stroke').fill('#ff2d95');
+  await page.getByTestId('prop-style-fill').fill('#101820');
+  await canvas.click({ position: { x: 12, y: 12 } });
+  await expect.poll(async () => shape.evaluate((el) => getComputedStyle(el).stroke)).toBe('rgb(255, 45, 149)');
+  await expect.poll(async () => shape.evaluate((el) => getComputedStyle(el).fill)).toBe('rgb(16, 24, 32)');
+  const overridden = await shape.evaluate((el) => getComputedStyle(el).filter);
+  expect(overridden).toContain('drop-shadow');
+  await capture(page, 'drawing-style-cyber-overridden-dark', { golden: false });
+
   const svgDownload = page.waitForEvent('download');
   await chooseExport(page, 'svg');
   const svg = await readFile((await (await svgDownload).path())!, 'utf8');

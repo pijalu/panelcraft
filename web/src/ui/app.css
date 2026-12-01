@@ -1575,16 +1575,19 @@ body {
    publishes on the SVG root. The stylesheet owns the colour, so light/dark themes
    and the embedded export stylesheet keep working without per-element attributes,
    and an export carries the same look as the canvas. Selection rules come later in
-   this file and still win at equal specificity. */
+   this file and still win at equal specificity. A per-object colour override is a
+   document decision, so it wins over the style's own stroke; only the colour is
+   surrendered — the glow, the width and the chamfer stay, which is what makes an
+   edited object still read as Cyber. */
 [data-drawing-style='cyber'] .pc-shape,
 [data-drawing-style='cyber'] .pc-glyph-outline {
-  stroke: var(--pc-cyber-stroke);
+  stroke: var(--pc-shape-stroke, var(--pc-cyber-stroke));
   stroke-width: 1.4;
   filter: drop-shadow(0 0 3px var(--pc-cyber-glow));
 }
 
 [data-drawing-style='cyber'] .pc-glyph {
-  stroke: var(--pc-cyber-stroke);
+  stroke: var(--pc-shape-stroke, var(--pc-cyber-stroke));
 }
 
 [data-drawing-style='cyber'] .pc-route {
@@ -1634,7 +1637,7 @@ body {
 }
 
 [data-drawing-style='cyber'] .pc-label-title {
-  fill: var(--pc-cyber-stroke);
+  fill: var(--pc-label-fill, var(--pc-cyber-stroke));
 }
 
 .pc-label {

@@ -33,6 +33,10 @@ Details and evidence: [hand-drawn icons](docs/archive/bugs-hand-drawn-icons.md).
   neon instead of falling back to the viewer's defaults.
 - The style layer gained one built-in-only knob, a corner treatment (`round` or
   `chamfer`); uploaded JSON packages stay geometry-only and render exactly as before.
+- A per-object colour set in Properties still wins under Cyber: the object keeps its
+  own fill and stroke, and the style only supplies what the document leaves open, so
+  the glow, the stroke width and the cut corners survive an edit. The selection ring
+  still owns the stroke while the object is selected.
 
 Details and evidence: [cyber drawing style](docs/archive/feature-cyber-drawing-style.md).
 
