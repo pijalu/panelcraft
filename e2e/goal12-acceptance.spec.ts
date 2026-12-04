@@ -391,6 +391,15 @@ test('scenario 3: a resource removed by hand leaves a usable object with a reaso
   await seedCode(page, RESOURCED, { verify: false });
   await expect(folds(page)).toHaveCount(1);
 
+  // `verify: false` above is deliberate — the seed helper proves its work by
+  // comparing the buffer, and this buffer's payload is folded — so prove the
+  // document arrived by its parse instead: the two objects the text names, and
+  // nothing left over from the document it replaced. A seed that appended
+  // rather than replaced (the race the helper documents) would otherwise be
+  // measured as if it were this document.
+  await expect(canvas(page).locator('g.pc-obj')).toHaveCount(2);
+  await expect(canvas(page).locator('g.pc-obj[data-id="back"]')).toHaveCount(1);
+
   const shop = canvas(page).locator('g.pc-obj[data-id="shop"]');
   await expect(shop.locator('image.pc-glyph-project')).toHaveCount(1);
   await expect(shop.locator('.pc-glyph-broken-box')).toHaveCount(0);
@@ -401,8 +410,11 @@ test('scenario 3: a resource removed by hand leaves a usable object with a reaso
   await page.keyboard.press('Home');
   await page.keyboard.press('ControlOrMeta+Shift+End');
   await page.keyboard.press('Backspace');
+  // The document is the outcome, so it is what this waits for; the sync state is
+  // the *settled* consequence and is asserted after it. Waiting for the state
+  // first would be satisfied by the moment before the keystrokes were processed.
+  await expect(editor(page)).not.toContainText('media "image/svg+xml"', { timeout: 15_000 });
   await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean', { timeout: 15_000 });
-  await expect(editor(page)).not.toContainText('media "image/svg+xml"');
 
   // The object stays usable: same label, same place, same connectors — one
   // dashed placeholder where the picture was, and the reason in its own words

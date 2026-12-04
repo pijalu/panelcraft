@@ -65,6 +65,25 @@ const SCENARIOS: readonly Scenario[] = [
   { name: 'bidirectional', step: 4, linkId: 'L4', count: 1, speed: 1, bidir: true, pathDirection: 1 },
 ];
 
+/**
+ * Wait until the canvas has its final size.
+ *
+ * Opening the Flow Steps and Properties panels docks them with a layout
+ * transition, and `toBeVisible` answers while the width is still animating. A fit
+ * computed in that window measures a canvas that is about to get narrower, so the
+ * diagram ends up past the new right edge — which is what the filmstrip used to
+ * report as a token outside the canvas.
+ */
+async function waitForCanvasLayout(page: Page): Promise<void> {
+  await expect.poll(async () => {
+    const first = await page.getByTestId('canvas').boundingBox();
+    await page.waitForTimeout(120);
+    const second = await page.getByTestId('canvas').boundingBox();
+    return first !== null && second !== null
+      && first.width === second.width && first.height === second.height;
+  }, { message: 'the canvas settles before the diagram is fitted', timeout: 15_000 }).toBe(true);
+}
+
 async function seed(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.emulateMedia({ colorScheme: theme });
   await openEditor(page);
@@ -75,8 +94,24 @@ async function seed(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await expect(page.getByTestId('flow-row-beats')).toBeVisible();
   // Playback no longer moves the camera: fitting the diagram is the reader's own
   // action, so the filmstrip asks for it explicitly and the tokens stay on screen.
+  await waitForCanvasLayout(page);
   await page.getByTestId('mini-map').focus();
   await page.keyboard.press('Home');
+  // Prove the fit happened rather than assuming the key landed: a fit that never
+  // took effect leaves the last object past the right edge, and the filmstrip then
+  // reports a token "outside the canvas" — a framing that never happened, blamed on
+  // the token.
+  await expect.poll(() => page.evaluate(() => {
+    const canvas = document.querySelector('[data-testid="canvas"]');
+    const objects = [...document.querySelectorAll('g.pc-obj')];
+    if (canvas === null || objects.length === 0) return false;
+    const view = canvas.getBoundingClientRect();
+    return objects.every((el) => {
+      const box = el.getBoundingClientRect();
+      return box.left >= view.left && box.right <= view.right
+        && box.top >= view.top && box.bottom <= view.bottom;
+    });
+  }), { message: 'Home fits the whole diagram inside the canvas', timeout: 15_000 }).toBe(true);
 }
 
 /** Freeze the beat transport, then seek every layer animation to one instant. */
@@ -156,6 +191,30 @@ async function cancelCamera(page: Page): Promise<void> {
       animation.cancel();
     }
   });
+}
+
+/**
+ * Wait until the camera glide has landed, i.e. `.pc-world` carries no animation
+ * at all.
+ *
+ * The glide holds its last frame with `fill: forwards` and commits the
+ * authoritative transform in `CameraController.commitGlide` when its own clock
+ * timer fires — commit first, cancel second, so no paint shows the old framing.
+ * Cancelling the animation before that timer fires therefore throws the framing
+ * away and leaves the world at the transform from *before* the glide, which is
+ * how a settled token ended up painted past the canvas edge on a loaded machine:
+ * the fixed `cameraMs + 80` sleep measured wall-clock time, while the timer that
+ * matters can fire late. Waiting for the element to carry no animation is the
+ * state the assertions need, and it says nothing about how long a timer takes.
+ */
+async function waitForFraming(page: Page): Promise<void> {
+  await expect.poll(async () => page.evaluate(() => {
+    const world = document.querySelector('.pc-world');
+    return world === null ? 0 : world.getAnimations().length;
+  }), {
+    message: 'the camera glide lands before it is measured',
+    timeout: 15_000,
+  }).toBe(0);
 }
 
 interface Sample {
@@ -303,12 +362,13 @@ for (const theme of ['light', 'dark'] as const) {
       expect(live.state).toBe('running');
       expect(live.time).toBeGreaterThanOrEqual(0);
 
-      // The camera glide lands through its own clock timer, so let it land (the
-      // layer is already frozen), park the transport, then drop the glide so the
-      // applied framing is the visible one.
-      await page.waitForTimeout(MOTION.cameraMs + 80);
+      // The camera glide lands through its own clock timer, so pause the transport
+      // (no new glide can start) and wait for that landing, then drop the glide so
+      // the applied framing is the visible one. A fixed sleep here measured the
+      // wrong thing and let a loaded machine cancel the glide mid-flight.
       await page.getByTestId('pb-toggle').click();
       await expect(page.getByTestId('playbar')).toHaveAttribute('data-status', 'paused');
+      await waitForFraming(page);
       await cancelCamera(page);
       const expectedTrails = t.sparks.reduce((sum, spark) => sum + spark.passes.length, 0);
       await expect(page.locator(`.pc-anim-layer [data-role="trail"][data-link="${scenario.linkId}"]`))
@@ -389,8 +449,8 @@ for (const theme of ['light', 'dark'] as const) {
     // Freeze first for the same reason as the scenarios above: a finished pulse
     // cannot be rewound by seek(), and this capture shows the settled frame.
     await freezeLayer(page);
-    await page.waitForTimeout(MOTION.cameraMs + 80);
     await page.getByTestId('pb-toggle').click();
+    await waitForFraming(page);
     await cancelCamera(page);
     // Lane one has one spark; lane two uses the three-spark connector.
     await expect(page.locator('.pc-anim-layer [data-role="source-pulse"]')).toHaveCount(4);
