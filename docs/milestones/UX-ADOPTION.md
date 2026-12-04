@@ -1314,6 +1314,19 @@ $ npx playwright test e2e/selection-emphasis.spec.ts
   2 passed (5.9s)                # light + dark
 $ npx playwright test            # whole suite
   376 passed (2.2m)
+
+# the goal's recorded verify command, run as one chain after committing:
+$ npx vitest run web/src/engine/anim web/src/ui/flows web/src/ui/selectionEmphasis.test.ts \
+    && npm run check && npm test && npm run build \
+    && npx playwright test e2e/selection-emphasis.spec.ts e2e/flow01-canvas-flows.spec.ts
+ Test Files  23 passed (23) / Tests  313 passed (313)
+ Test Files  196 passed (196) / Tests  2240 passed (2240)
+   4 passed (8.2s)               # selection emphasis + FLOW-01, light and dark
+ exit 0
+$ bash scripts/check-docs.sh && bash scripts/check-selfcontained.sh \
+    && bash scripts/check-jargon.sh main && bash scripts/check-repo-clean.sh
+  all OK                          # docs links + .pcd fences, no external origins, no bare
+                                 # identifiers, no generated content tracked, worktree clean
 ```
 
 Coverage of the new module: `web/src/ui/selectionEmphasis.ts` 100% statements, 92.85% branches,
@@ -1358,7 +1371,7 @@ Files/contracts changed: web/src/ui/selectionEmphasis.ts (new: projection + owne
   (canvasRectOf exported), web/src/engine/anim/emphasis.test.ts (new),
   web/src/ui/selectionEmphasis.test.ts (new), e2e/selection-emphasis.spec.ts (new),
   docs/UX-ADOPTION-IMPLEMENTATION-PLAN.md, docs/milestones/UX-ADOPTION.md, docs/CHANGELOG.md,
-  docs/ARCHITECTURE.md
+  docs/ARCHITECTURE.md, docs/USER-GUIDE.md
 Tests actually run: commands and output above
 Screenshot/vision evidence: light/dark travel captures and light/dark reduced captures reviewed;
   no shell chrome moved, so e2e/goldens/ is unchanged
