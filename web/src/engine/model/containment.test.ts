@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Goal 3 slices 1, 2 and 7 (docs/UX-ADOPTION-IMPLEMENTATION-PLAN.md): automatic
+// Goal 3 slices 1, 2 and 7 (docs/archive/ux-adoption-plan.md): automatic
 // membership from geometry. Enclosure including touching edges, smallest-area
 // parent with a document-order tie-break, cycle-safe candidates, bounded depth,
 // idempotence, drag-direction independence, unrelated membership survival, and

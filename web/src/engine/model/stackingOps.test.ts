@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Goal 3 slices 3–6 (docs/UX-ADOPTION-IMPLEMENTATION-PLAN.md): the four ordering
+// Goal 3 slices 3–6 (docs/archive/ux-adoption-plan.md): the four ordering
 // commands on the stable visual order, block moves for multi-selection, untouched
 // explicit z, the safe-integer normalisation policy, and automatic boundary
 // stacking at creation.
