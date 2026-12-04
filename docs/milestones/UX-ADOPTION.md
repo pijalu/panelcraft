@@ -1020,6 +1020,10 @@ offer a parser-safe copy of the diagram for a reader or a language model.
   bare ellipsis, the fold keymap, default folding whenever a buffer arrives, and a record of the
   declarations the reader unfolded by hand so they are never re-folded behind their back. A
   declaration holding the caret is never hidden.
+- Search and canvas reveals give the fold back: a match or a caret inside a hidden payload
+  opens that declaration, and the openings a query caused belong to the query — narrowing it
+  past a declaration restores the summary, while a declaration the reader opened by hand stays
+  open. Without this a search reported "no matches" for text that sat in the document.
 - `web/src/engine/format/structureCopy.ts` (new): `printStructure(doc)` prints the same document
   through the canonical printer with its `icons` list emptied, so object `icon <handle>`
   references survive and there is no second serializer and no pattern-based stripping.

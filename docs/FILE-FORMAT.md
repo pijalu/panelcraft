@@ -304,6 +304,12 @@ only where text is impossible — a raster.
   hidden. Keyboard folding is `Ctrl-Shift-[` / `Ctrl-Shift-]` (fold/unfold at the
   caret); clicking the summary unfolds by pointer.
 
+  A search that matches hidden text opens the declaration holding the match and
+  keeps it open while the query matches there. Typing a query one letter at a
+  time matches almost anything at first, so those openings belong to the search:
+  narrow the query past a declaration and its summary comes back. A declaration
+  the reader opened by hand during a search stays open.
+
   **Copy structure without resources** (the code pane header) copies the same
   document printed through the canonical printer with its declaration list
   emptied: every object `icon name` reference stays, every payload and its

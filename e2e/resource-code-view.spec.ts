@@ -164,6 +164,29 @@ test.describe('folded resources', () => {
     await expect(folds(page)).toHaveCount(2);
   });
 
+  test('a search finds a payload match and opens the fold that hid it', async ({ page }) => {
+    await seed(page);
+    await expect(folds(page)).toHaveCount(2);
+    // Click the header line: clicking into the middle of the document would land
+    // inside a folded payload and open it, which is a different behaviour.
+    await page.locator('.cm-line').first().click();
+    await expect(folds(page)).toHaveCount(2);
+    // Search the code view for text that only exists inside the folded raster.
+    await page.keyboard.press('ControlOrMeta+f');
+    const field = page.locator('.cm-search input[name="search"]');
+    await field.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(PNG_B64.slice(8, 24));
+    // Typing alone must reveal the match: a search that reports nothing while
+    // the text sits in the document would be a lie told by the fold.
+    await expect(folds(page)).toHaveCount(1);
+    await expect(editor(page)).toContainText(PNG_B64.slice(8, 24));
+    await expect(page.locator('.cm-searchMatch')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    // The bytes were never touched while the fold was open.
+    await expect(editor(page)).toContainText(PNG_B64.slice(8, 24));
+  });
+
   test('a diagnostic inside a folded payload still points at its real line', async ({ page }) => {
     await openEditor(page);
     await openWorkspacePanels(page, ['code']);

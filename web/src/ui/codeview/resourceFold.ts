@@ -9,10 +9,11 @@
 // and not a "collapsed" rendering of the text: a payload must remain in the
 // document while it is hidden, or Copy would silently lose it.
 
-import { EditorState, type Extension, type StateEffect } from '@codemirror/state';
+import { Annotation, EditorState, type Extension, type StateEffect } from '@codemirror/state';
 import {
   codeFolding, foldEffect, foldKeymap, foldService, foldedRanges, unfoldEffect,
 } from '@codemirror/language';
+import { setSearchQuery, type SearchQuery } from '@codemirror/search';
 import { EditorView, keymap } from '@codemirror/view';
 import {
   resourceSpans, resourceSummary, spanAtLine, type ResourceSpan,
@@ -92,8 +93,14 @@ export const resourceFolding: Extension = [
 /** Declarations the reader opened on purpose — never folded again by default. */
 const userUnfolded = new WeakMap<EditorView, Set<string>>();
 
-/** `true` when `span`'s body already holds a fold. */
+/** Declarations the search opened, to be given back when it stops matching. */
+const autoOpened = new WeakMap<EditorView, Set<string>>();
+
+/** `true` when a fold already covers the start of `span`'s body. */
 function isFolded(state: EditorState, span: ResourceSpan): boolean {
+  // `between(a, b, f)` reports the ranges that overlap `[a, b]`, so asking about
+  // the single position where the body starts answers "is this body hidden" for
+  // a fold of its own and for a wider fold that happens to contain it.
   let found = false;
   foldedRanges(state).between(span.foldFrom, span.foldFrom, () => {
     found = true;
@@ -122,6 +129,8 @@ export function foldResourcesByDefault(view: EditorView): void {
   const state = view.state;
   const open = userUnfolded.get(view) ?? new Set<string>();
   userUnfolded.set(view, open);
+  // A fresh buffer folds by default, so no search opening is pending on it.
+  autoOpened.set(view, new Set());
   const effects: StateEffect<unknown>[] = [];
   for (const span of spansOf(state)) {
     if (open.has(span.id) || isFolded(state, span) || holdsCaret(state, span)) continue;
@@ -131,20 +140,117 @@ export function foldResourcesByDefault(view: EditorView): void {
   if (effects.length > 0) view.dispatch({ effects });
 }
 
-/** Record hand-unfolds so {@link foldResourcesByDefault} leaves them open. */
+/** Marks an unfold the code view did itself, so it is not read as a hand edit. */
+const autoUnfold = Annotation.define<boolean>();
+
+/**
+ * Record hand-unfolds so {@link foldResourcesByDefault} leaves them open, and
+ * open a fold that a search or a reveal landed inside — a match nobody can see
+ * is a match the fold broke.
+ */
 export const resourceUnfoldTracking = EditorView.updateListener.of((update) => {
+  let query: SearchQuery | null = null;
   for (const tr of update.transactions) {
+    if (tr.annotation(autoUnfold)) continue;
     for (const effect of tr.effects) {
-      if (!effect.is(unfoldEffect)) continue;
-      const line = tr.state.doc.lineAt(effect.value.from).number;
-      const span = spanAtLine(spansOf(tr.state), line);
-      if (span === null) continue;
-      const open = userUnfolded.get(update.view) ?? new Set<string>();
-      open.add(span.id);
-      userUnfolded.set(update.view, open);
+      if (effect.is(unfoldEffect)) recordHandUnfold(update.view, tr.state, effect.value.from);
+      if (effect.is(setSearchQuery)) query = effect.value;
     }
   }
+  if (query !== null) applyQueryFolds(update.view, query);
+  if (update.selectionSet) openFoldsAroundSelection(update.view);
 });
+
+/** Remember one declaration the reader opened by hand. */
+function recordHandUnfold(view: EditorView, state: EditorState, from: number): void {
+  const span = spanAtLine(spansOf(state), state.doc.lineAt(from).number);
+  if (span === null) return;
+  const open = userUnfolded.get(view) ?? new Set<string>();
+  open.add(span.id);
+  userUnfolded.set(view, open);
+  // A hand-unfold outlives the search that was open at the time.
+  autoOpened.get(view)?.delete(span.id);
+}
+
+/** Fold the bodies of `spans`, leaving the ones already folded alone. */
+function foldSpans(view: EditorView, spans: ResourceSpan[]): void {
+  const state = view.state;
+  const open = userUnfolded.get(view) ?? new Set<string>();
+  const effects: StateEffect<unknown>[] = [];
+  for (const span of spans) {
+    const range = foldRangeOf(state, span);
+    if (range === null || isFolded(state, span) || open.has(span.id)) continue;
+    effects.push(foldEffect.of(range));
+  }
+  if (effects.length > 0) view.dispatch({ effects });
+}
+
+/** Open the bodies of `spans`, leaving the ones that are already open alone. */
+function unfoldSpans(view: EditorView, spans: ResourceSpan[]): void {
+  const state = view.state;
+  const effects: StateEffect<unknown>[] = [];
+  for (const span of spans) {
+    const range = foldRangeOf(state, span);
+    if (range !== null && isFolded(state, span)) effects.push(unfoldEffect.of(range));
+  }
+  if (effects.length > 0) view.dispatch({ effects, annotations: autoUnfold.of(true) });
+}
+
+/**
+ * Unfold every resource whose body holds the caret.
+ *
+ * Hidden text cannot be clicked, so the caret only lands inside a fold when
+ * something put it there: a search match, a canvas-driven reveal, or undo. All
+ * three intend to show the reader that text, so the fold gives way and stays
+ * open (the reader's attention is on it now).
+ */
+function openFoldsAroundSelection(view: EditorView): void {
+  const state = view.state;
+  const spans = spansOf(state).filter((span) => holdsCaret(state, span));
+  if (spans.length === 0) return;
+  unfoldSpans(view, spans);
+  const open = userUnfolded.get(view) ?? new Set<string>();
+  for (const span of spans) open.add(span.id);
+  userUnfolded.set(view, open);
+}
+
+/**
+ * Open the resources that hold a match for `query`, and close the ones a broader
+ * query had opened but this one no longer matches.
+ *
+ * A match under a fold is invisible: the search panel would report the text as
+ * missing while it sits right there in the document. Opening the body puts the
+ * match back on screen. Because the query grows one keystroke at a time, an early
+ * letter matches nearly everything, so the openings are remembered as the
+ * search's own and given back as soon as the query stops matching them.
+ */
+function applyQueryFolds(view: EditorView, query: SearchQuery): void {
+  const state = view.state;
+  const auto = autoOpened.get(view) ?? new Set<string>();
+  autoOpened.set(view, auto);
+  const open: ResourceSpan[] = [];
+  const close: ResourceSpan[] = [];
+  for (const span of spansOf(state)) {
+    if (holdsMatch(state, span, query)) {
+      auto.add(span.id);
+      open.push(span);
+      continue;
+    }
+    if (!auto.has(span.id) || holdsCaret(state, span)) continue;
+    auto.delete(span.id);
+    close.push(span);
+  }
+  unfoldSpans(view, open);
+  foldSpans(view, close);
+}
+
+/** `true` when `query` matches text inside `span`'s body. */
+function holdsMatch(state: EditorState, span: ResourceSpan, query: SearchQuery): boolean {
+  if (!query.valid) return false;
+  const range = foldRangeOf(state, span);
+  if (range === null) return false;
+  return !query.getCursor(state, range.from, range.to).next().done;
+}
 
 /**
  * Everything folding adds to a code-view state: the service, its summary

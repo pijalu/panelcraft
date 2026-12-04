@@ -276,7 +276,9 @@ entering it; it does not silently copy work between browser, server and director
   put the caret on it and press `Ctrl-Shift-[` / `Ctrl-Shift-]` to fold and unfold
   from the keyboard. Folding is a view of the document, not an edit: copying,
   formatting, searching and the diagnostics all still use the real bytes, and a
-  block you opened stays open while you keep editing.
+  block you opened stays open while you keep editing. Search opens the payload
+  that holds a match — no match stays hidden behind a summary — and narrowing the
+  query past a block folds it back.
 - **Copy structure** (in the Code pane header) copies the file with its resource
   payloads left out, which is what you want when handing the diagram's shape to a
   reviewer or a language model: objects, links, flows and layout stay, every

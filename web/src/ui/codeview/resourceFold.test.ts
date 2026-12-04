@@ -8,6 +8,7 @@ import { describe, expect, it, afterEach } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { foldEffect, foldedRanges, unfoldEffect } from '@codemirror/language';
+import { SearchQuery, setSearchQuery } from '@codemirror/search';
 import { foldResourcesByDefault, resourceFoldExtensions } from './resourceFold';
 import { pdlStreamLanguage } from './pdlMode';
 
@@ -168,5 +169,109 @@ describe('default folding', () => {
     view.dispatch({ changes: { from: view.state.doc.length, insert: '}\n' } });
     foldResourcesByDefault(view);
     expect(folds(view)).toHaveLength(1);
+  });
+});
+
+describe('a caret that lands inside a folded payload', () => {
+  it('opens the fold, because a match nobody can see is a match the fold broke', () => {
+    const view = mount(DOC);
+    foldResourcesByDefault(view);
+    expect(folds(view)).toHaveLength(2);
+    // What a search for the payload text does: put the selection on the match.
+    view.dispatch({ selection: { anchor: DOC.indexOf(PNG_1PX) + 4 } });
+    expect(folds(view)).toHaveLength(1);
+    expect(hiddenText(view)).not.toContain(PNG_1PX);
+    expect(view.state.doc.toString()).toBe(DOC);
+  });
+
+  it('leaves the declaration open on the next buffer as well', () => {
+    const view = mount(DOC);
+    foldResourcesByDefault(view);
+    view.dispatch({ selection: { anchor: DOC.indexOf(PNG_1PX) } });
+    view.dispatch({ changes: { from: 0, insert: '# note\n' } });
+    foldResourcesByDefault(view);
+    expect(hiddenText(view)).not.toContain(PNG_1PX);
+  });
+
+  it('does not open a fold that the selection merely spans', () => {
+    const view = mount(DOC);
+    foldResourcesByDefault(view);
+    // Select all: the copy must include the payload, so the fold stays.
+    view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } });
+    expect(folds(view)).toHaveLength(2);
+  });
+});
+
+describe('a search that matches text under a fold', () => {
+  /** Search exactly as the search panel does when the reader types. */
+  function search(view: EditorView, text: string, literal = true): void {
+    const query = new SearchQuery({ search: text, literal });
+    view.dispatch({ effects: setSearchQuery.of(query) });
+  }
+
+  it('opens the fold that hides the match, so the match can be seen', () => {
+    const view = mount(DOC);
+    foldResourcesByDefault(view);
+    search(view, PNG_1PX.slice(8, 24));
+    expect(hiddenText(view)).not.toContain(PNG_1PX);
+    expect(folds(view)).toHaveLength(1);
+    expect(view.state.doc.toString()).toBe(DOC);
+  });
+
+  it('opens only the declarations whose body holds a match', () => {
+    const view = mount(DOC);
+    foldResourcesByDefault(view);
+    search(view, 'M0 0h10v10z');
+    expect(hiddenText(view)).not.toContain('M0 0h10v10z');
+    expect(hiddenText(view)).toContain(PNG_1PX);
+  });
+
+  it('leaves the folds alone when the query matches nothing in them', () => {
+    const view = mount(DOC);
+    foldResourcesByDefault(view);
+    search(view, 'no-such-text-in-this-document');
+    expect(folds(view)).toHaveLength(2);
+  });
+
+  it('ignores an unparsable regular expression instead of throwing', () => {
+    const view = mount(DOC);
+    foldResourcesByDefault(view);
+    search(view, 'a(', false);
+    expect(folds(view)).toHaveLength(2);
+  });
+
+  it('does not keep the fold open after the search is cleared', () => {
+    const view = mount(DOC);
+    foldResourcesByDefault(view);
+    search(view, PNG_1PX.slice(8, 24));
+    expect(folds(view)).toHaveLength(1);
+    search(view, '');
+    foldResourcesByDefault(view);
+    expect(folds(view)).toHaveLength(2);
+    expect(view.state.doc.toString()).toBe(DOC);
+  });
+
+  it('gives the fold back when the query stops matching it', () => {
+    const view = mount(DOC);
+    foldResourcesByDefault(view);
+    // `image` sits in the media line of both bodies, so both folds give way.
+    search(view, 'image');
+    expect(folds(view)).toEqual([]);
+    // Narrowing to text only the raster holds closes the drawing again.
+    search(view, PNG_1PX.slice(8, 24));
+    expect(folds(view)).toHaveLength(1);
+    expect(hiddenText(view)).not.toContain(PNG_1PX);
+    expect(view.state.doc.toString()).toBe(DOC);
+  });
+
+  it('keeps a fold the reader opened during the search', () => {
+    const view = mount(DOC);
+    foldResourcesByDefault(view);
+    search(view, 'g');
+    // The reader opens the raster by hand, then narrows the query away from it.
+    const at = DOC.indexOf(PNG_1PX);
+    view.dispatch({ effects: unfoldEffect.of({ from: at, to: at + PNG_1PX.length }) });
+    search(view, 'M0 0h10v10z');
+    expect(hiddenText(view)).toContain(PNG_1PX);
   });
 });
