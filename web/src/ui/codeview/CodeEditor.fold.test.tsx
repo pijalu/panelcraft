@@ -70,8 +70,8 @@ describe('folded resource line', () => {
     render(<CodeEditor machine={machine()} />);
     const summaries = placeholders().map((el) => el.textContent);
     expect(summaries).toHaveLength(2);
-    expect(summaries[0]).toMatch(/^image\/svg\+xml · [\d.]+ KiB · 1 line$/);
-    expect(summaries[1]).toBe('image/png · 69 B · 1 line');
+    expect(summaries[0]).toMatch(/^image\/svg\+xml · [\d.]+ KiB$/);
+    expect(summaries[1]).toBe('image/png · 69 B');
   });
 
   it('keeps the declaration header and the closing brace readable', () => {
@@ -129,5 +129,36 @@ describe('folded resource line', () => {
   it('leaves the plain buffer untouched when there is nothing to fold', () => {
     render(<CodeEditor machine={machine('pcd 1.0\n\nsystem a "A"\n')} />);
     expect(placeholders()).toHaveLength(0);
+  });
+});
+
+describe('folding a buffer that arrives by typing', () => {
+  it('folds the payloads once the typed document settles', () => {
+    // An empty file, then the document typed the way an author types it: the
+    // machine writes nothing here (the buffer already holds the text), so the
+    // fold has to follow the state settling rather than a machine write.
+    const m = machine('pcd 1.0\n');
+    render(<CodeEditor machine={m} />);
+    expect(placeholders()).toHaveLength(0);
+    const host = document.querySelector('.cm-editor') as HTMLElement;
+    const view = EditorView.findFromDOM(host)!;
+    act(() => {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: DOC } });
+    });
+    expect(placeholders()).toHaveLength(2);
+    expect(view.state.doc.toString()).toBe(DOC);
+  });
+
+  it('keeps the payload open while the reader is still typing in it', () => {
+    const m = machine('pcd 1.0\n');
+    render(<CodeEditor machine={m} />);
+    const host = document.querySelector('.cm-editor') as HTMLElement;
+    const view = EditorView.findFromDOM(host)!;
+    act(() => {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: DOC } });
+      view.dispatch({ selection: { anchor: DOC.indexOf('label "Company mark"') } });
+    });
+    // The declaration holding the caret is open; the untouched one is folded.
+    expect(placeholders()).toHaveLength(1);
   });
 });

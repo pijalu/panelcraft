@@ -115,10 +115,10 @@ describe('spanAtLine', () => {
 });
 
 describe('resourceSummary', () => {
-  it('states the media type, size and payload form instead of the payload', () => {
+  it('states the media type and size instead of the payload', () => {
     const [brand, shot, empty] = resourceSpans(DOC);
     expect(resourceSummary(brand!)).toBe(`image/svg+xml · ${formatByteSize(brand!.bytes)} · 3 lines`);
-    expect(resourceSummary(shot!)).toBe('image/png · 69 B · 1 line');
+    expect(resourceSummary(shot!)).toBe('image/png · 69 B');
     expect(resourceSummary(empty!)).toBe('image/svg+xml · no payload');
     for (const span of [brand!, shot!, empty!]) {
       expect(resourceSummary(span)).not.toContain('svg xmlns'); // no payload content
@@ -128,7 +128,7 @@ describe('resourceSummary', () => {
 
   it('says "no media" when the required line is missing', () => {
     const [span] = resourceSpans('pcd 1.0\n\nicon nameless {\n  text "<svg/>"\n}\n');
-    expect(resourceSummary(span!)).toBe('no media · 6 B · 1 line');
+    expect(resourceSummary(span!)).toBe('no media · 6 B');
   });
 });
 

@@ -288,6 +288,31 @@ only where text is impossible — a raster.
   the icon just added.
 * **Exports**: the payload is local bytes, so SVG/PNG and the CLI renderer carry
   it as-is. Mermaid has no equivalent and declares `icons` dropped (§9).
+* **Reading resources in the code view.** The resource section is by far the
+  longest part of a file and the least worth reading, so the code view folds each
+  complete declaration by default. The header line and the closing `}` stay
+  visible; the body is replaced by one line that names what is hidden —
+  `icon brand { image/svg+xml · 312 B · 3 lines }`, or `image/png · 69 B` for a
+  one-line payload. The summary is words about the payload, never part of it.
+
+  The fold is an editor decoration over the unchanged document, not a rewrite:
+  unfolding restores the exact source, and selection, copy, `Shift-Alt-F`,
+  search, diagnostics and the printer all still see the real bytes. A folded
+  payload copies as itself, and a diagnostic pointing inside it keeps its line
+  and column. Folding follows the reader: a declaration they unfolded stays open
+  across edits and canvas writes, and a payload holding the caret is never
+  hidden. Keyboard folding is `Ctrl-Shift-[` / `Ctrl-Shift-]` (fold/unfold at the
+  caret); clicking the summary unfolds by pointer.
+
+  **Copy structure without resources** (the code pane header) copies the same
+  document printed through the canonical printer with its declaration list
+  emptied: every object `icon name` reference stays, every payload and its
+  `label`/`media` lines go. Because it is the printer's output for a real
+  document, the copy parses back into the same diagram minus resources; because
+  nothing is removed by pattern, a missing or invalid resource keeps its
+  reference visible. The action is offered only for code the app has parsed and
+  applied, and says why while it is not — a buffer with an error shows the line
+  to fix. A refused clipboard is reported as a failure, never as a copy.
 * Provenance and licensing of the built-in set: [ICONS.md](ICONS.md).
 
 ### 3.2 Decomposition targets — C4 drill-down (IR v12)

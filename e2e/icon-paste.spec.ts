@@ -18,6 +18,7 @@ import { deflateSync } from 'node:zlib';
 import { capture } from './lib/screenshots';
 import { openEditor, reloadEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
+import { unfoldResources, unfoldedCode } from './lib/resources';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -131,8 +132,14 @@ async function copyText(page: Page, text: string): Promise<void> {
   await page.evaluate((value) => navigator.clipboard.writeText(value), text);
 }
 
-/** The whole code buffer, exactly as the file will be written. */
-const codeText = (page: Page): Promise<string> => page.locator('.cm-content').innerText();
+/**
+ * The whole code buffer, exactly as the file will be written.
+ *
+ * Resources fold by default (§3.1 code view), so the payload text has to be
+ * revealed before `innerText` can read it; unfolding is a view action and does
+ * not change the document these assertions compare.
+ */
+const codeText = (page: Page): Promise<string> => unfoldedCode(page);
 
 /** Select one object on the canvas (the only selection an image paste may fill). */
 async function selectObject(page: Page, id: string): Promise<void> {
@@ -170,6 +177,10 @@ test.describe('canvas image paste', () => {
 
     // the file gained both halves of the gesture: payload and reference
     const editor = page.locator('.cm-content');
+    // The payload arrives folded, so the fold is the proof the declaration is
+    // there; unfold it to read the bytes back.
+    await expect(page.locator('.pc-resource-fold')).toHaveCount(1);
+    await unfoldResources(page);
     await expect(editor).toContainText('media "image/png"');
     await expect(editor).toContainText('icon icon');
     // the canvas draws it, from embedded bytes (never a URL)
@@ -240,6 +251,7 @@ test.describe('canvas image paste', () => {
     await page.keyboard.press('ControlOrMeta+v');
     // the copy carries a fresh id and keeps its own name; nothing becomes an icon
     await expect(page.getByTestId('canvas').locator('g.pc-obj')).toHaveCount(3);
+    await unfoldResources(page);
     await expect(page.locator('.cm-content')).not.toContainText('media "image/');
   });
 
@@ -268,6 +280,7 @@ test.describe('picker import', () => {
     await page.getByTestId('icon-manager-close').click();
 
     // the declaration is the file's own bytes, printed as Base64 data
+    await unfoldResources(page);
     await expect(page.locator('.cm-content')).toContainText('media "image/png"');
     await expect(page.locator('.cm-content')).toContainText(`data "${PNG_B64}"`);
 
@@ -291,8 +304,12 @@ test.describe('picker import', () => {
     await page.getByTestId('icon-add-data').click();
     await page.keyboard.press('ControlOrMeta+v');
     await expect(page.getByTestId('icon-remove-icon')).toBeVisible();
-    await expect(page.locator('.cm-content')).toContainText('media "image/png"');
     await expect(page.getByTestId('icon-manager-error')).toHaveCount(0);
+    // The declaration is in the document; the dialog covers the code pane, so it
+    // is closed before the payload is read back.
+    await page.getByTestId('icon-manager-close').click();
+    await unfoldResources(page);
+    await expect(page.locator('.cm-content')).toContainText('media "image/png"');
   });
 
   test('replacing an SVG declaration with a PNG switches the stored shape', async ({ page }) => {
@@ -305,10 +322,11 @@ test.describe('picker import', () => {
     await page.getByTestId('icon-replace-mark').setInputFiles({
       name: 'mark.png', mimeType: 'image/png', buffer: bytesOf(PNG_B64),
     });
-    await expect(page.locator('.cm-content')).toContainText('media "image/png"');
     // the handle survives the swap; the media type and payload follow the bytes
     await expect(page.getByTestId('icon-remove-mark')).toBeVisible();
     await page.getByTestId('icon-manager-close').click();
+    await unfoldResources(page);
+    await expect(page.locator('.cm-content')).toContainText('media "image/png"');
     await selectObject(page, 'shop');
     await page.getByTestId('prop-style-icon').click();
     await page.getByTestId('icon-option-mark').click();

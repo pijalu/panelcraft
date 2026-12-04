@@ -26,6 +26,7 @@
 // The caller still owns whether the code panel is open; this only authors.
 
 import { expect, type Page } from '@playwright/test';
+import { unfoldResources } from './resources';
 
 /** What the document sync should settle to once the text was typed. */
 export type SeedSync = 'clean' | 'error' | 'any';
@@ -41,9 +42,24 @@ export interface SeedOptions {
   verify?: boolean;
 }
 
-/** The code view's text — i.e. exactly what a save would write. */
+/**
+ * The code view's text — i.e. exactly what a save would write.
+ *
+ * A resource payload is folded by default (§3.1 code view), so the rendered lines
+ * of such a document hold the summary instead of the bytes. Callers that compare
+ * against typed text call {@link revealResources} first; this stays a plain read
+ * so a scenario can also observe what a reader sees.
+ */
 export async function documentText(page: Page): Promise<string> {
   return (await page.locator('.cm-content .cm-line').allInnerTexts()).join('\n');
+}
+
+/** True when `text` declares resources, whose payloads arrive folded. */
+const declaresResources = (text: string): boolean => /^icon\s+\S+\s*\{/m.test(text);
+
+/** Reveal folded payloads before a document with resources is compared. */
+async function revealResources(page: Page, text: string): Promise<void> {
+  if (declaresResources(text)) await unfoldResources(page);
 }
 
 /**
@@ -74,6 +90,9 @@ async function typeDocument(page: Page, text: string): Promise<void> {
 
 /** Whether the code view holds `text` right now (short poll, boolean answer). */
 async function holdsText(page: Page, text: string): Promise<boolean> {
+  // Reveal first, once: a poll callback that clicks is a poll that fights itself,
+  // and a resource document cannot be compared while its payloads are folded.
+  await revealResources(page, text).catch(() => {});
   try {
     await expect
       .poll(() => documentText(page).then(normalise), { timeout: 2_000 })

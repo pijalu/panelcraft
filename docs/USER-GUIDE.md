@@ -270,6 +270,19 @@ entering it; it does not silently copy work between browser, server and director
   a collapsed or closed Code pane; **Reset workspace layout** in the same menu
   returns to Code beside the canvas.
 - `Shift-Alt-F` formats the buffer.
+- **Resource payloads start folded.** An `icon` block shows its first line and
+  its closing brace, with one line in between naming what is hidden
+  (`image/svg+xml · 312 B · 3 lines`). Click that line to see the exact source, or
+  put the caret on it and press `Ctrl-Shift-[` / `Ctrl-Shift-]` to fold and unfold
+  from the keyboard. Folding is a view of the document, not an edit: copying,
+  formatting, searching and the diagnostics all still use the real bytes, and a
+  block you opened stays open while you keep editing.
+- **Copy structure** (in the Code pane header) copies the file with its resource
+  payloads left out, which is what you want when handing the diagram's shape to a
+  reviewer or a language model: objects, links, flows and layout stay, every
+  `icon name` reference stays, the payload blocks go. It is only available once
+  the code has been applied, and says so when the buffer still has an error; a
+  browser that refuses clipboard access is reported as a failure, not a success.
 - Clicking an object highlights its statement here (no caret stealing); putting
   the caret on a statement selects that object on the canvas.
 - Mermaid: paste a `flowchart`/`graph`/`sequenceDiagram` block to convert it;

@@ -31,7 +31,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | 5 | done | Diagrams home, Back action, preserved editor session | [§ Goal 5](#goal-5--diagrams-home-and-preserved-editor-session) |
 | 6 | done | Resource resolution, raster drawing, broken-resource state | [§ Goal 6](#goal-6--resource-resolution-raster-drawing-broken-resource-state) |
 | 7 | done | Image ingest, picker import, selected-object paste | [§ Goal 7](#goal-7--image-ingest-picker-import-selected-object-paste) |
-| 8 | pending | Resource folding, parser-driven structure copy | — |
+| 8 | done | Resource folding, parser-driven structure copy | [§ Goal 8](#goal-8--resource-folding-and-structure-only-copy) |
 | 9 | pending | Behavior-preserving animation-channel isolation | — |
 | 10 | pending | Selection-driven simultaneous connection emphasis | — |
 | 11 | pending | Container gestures, membership editor, ordering commands | — |
@@ -999,6 +999,107 @@ Known risks: the paste gate treats "focus on nothing in particular" as the canva
   who misses it gets no record — the history feed carries the applied change instead
 Next goal and dependency status: resource folding and structure-only copy (Goal 8) build on the
   same declarations and the code view's spans
+Worktree/branch state: feat/ux-adoption
+```
+
+## Goal 8 — Resource folding and structure-only copy
+
+**Objective:** hide resource payload noise in the code view without changing the document, and
+offer a parser-safe copy of the diagram for a reader or a language model.
+**Completed:** 2026-12-04.
+
+### Implemented
+
+- `web/src/engine/format/resourceSpans.ts` (new, pure): one lexer pass names each complete
+  `icon` declaration — its lines, the character range of its body, its media type, whether the
+  payload is SVG source or Base64, the decoded payload size and the line count. A brace scan
+  cannot do this: an SVG payload is a single string token, so only the lexer knows which braces
+  belong to the grammar. A truncated block is reported as incomplete and is not foldable.
+- `web/src/ui/codeview/resourceFold.ts` (new): a fold service over those spans, a summary
+  placeholder (`image/svg+xml · 312 B · 3 lines`, `image/png · 69 B`) instead of CodeMirror's
+  bare ellipsis, the fold keymap, default folding whenever a buffer arrives, and a record of the
+  declarations the reader unfolded by hand so they are never re-folded behind their back. A
+  declaration holding the caret is never hidden.
+- `web/src/engine/format/structureCopy.ts` (new): `printStructure(doc)` prints the same document
+  through the canonical printer with its `icons` list emptied, so object `icon <handle>`
+  references survive and there is no second serializer and no pattern-based stripping.
+  `structureCopy(text)` refuses with the first diagnostic when the text has no document, and
+  never refuses on warnings — a missing resource is exactly what the copy must keep visible.
+- `web/src/ui/useStructureCopy.ts` + the `Copy structure` button in the code pane header: the
+  action is offered only for code that parsed and was applied, explains itself when it is not
+  (error line, or "still being applied"), reports the copied size, and reports a refused
+  clipboard as a failure rather than a success.
+- `web/src/ui/codeview/CodeEditor.tsx`: the buffer-sync diff moved into a module-level helper so
+  folding could follow the sync state instead of only machine writes — typing never produces a
+  machine write (the buffer already holds the text), which is why default folding has to run when
+  the state settles.
+- `e2e/lib/resources.ts` (new): one way to reveal folded payloads in a scenario, plus a
+  resource-aware `seedCode` verification — five older icon-paste assertions read payload text out
+  of the rendered lines and would otherwise have been measuring a summary.
+
+### Evidence actually run
+
+```bash
+$ npm run check                                  # tsc + eslint: clean
+$ npx vitest run web/src/ui/codeview web/src/engine/format
+ Test Files  40 passed (40)
+      Tests  458 passed (458)
+$ npm run build                                  # ok
+$ npx playwright test e2e/resource-code-view.spec.ts e2e/doc01-context-menu.spec.ts
+  15 passed (5.3s)
+$ npm test
+ Test Files  192 passed (192)
+      Tests  2189 passed (2189)                  # coverage thresholds met
+$ npx playwright test                            # full suite
+  372 passed (2.2m)
+$ go build ./... && go test ./... && go vet ./...  # ok
+$ bash scripts/check-selfcontained.sh            # OK — no external-origin loads
+$ bash scripts/check-docs.sh                     # OK — 9 docs, links resolve, .pcd valid
+$ bash scripts/check-jargon.sh main              # OK
+```
+
+The browser tests read the real Chromium clipboard back through `navigator.clipboard.readText`
+after granting permission, and compare the structure copy against the *printer's own* result
+rather than a hand-written string, so a change to the canonical form cannot pass silently.
+
+### Screenshot/vision evidence
+
+Captures in `test-results/screenshots/`: `resource-code-view-light`, `resource-code-view-dark`.
+Reviewed against the style checklist: both themes show `icon brand { image/svg+xml · 91 B }` and
+`icon shot { image/png · 69 B }` on one line each, the header and closing brace readable, the
+gutter showing the collapsed range, and the new button aligned with `Format`.
+
+Two defects were found here and fixed. The summary repeated "· 1 line" for every raster, which
+pushed the line past the pane width and clipped it mid-word; a one-line payload now reports only
+media type and size (a raster is always one line, so the count said nothing). And the summary
+inherited CodeMirror's `.cm-foldPlaceholder` colours (#888 on #eee, 2.5:1) because one class is
+not more specific than one class — axe flagged it in both themes, and the two-class rule now
+measures 6.05:1 light and 7.45:1 dark on the panel surface.
+
+### Handoff
+
+```text
+Goal and scope: 8 — Resource code folding and structure-only copy
+Completed behavior: resource spans derived from the lexer; payloads fold by default behind a
+  media/size summary; unfolding reveals the exact source; normal copy, Format, search,
+  diagnostics and the printer keep the real bytes; copy-structure prints the document with its
+  icons list emptied (references kept, no regex, no second serializer); the action disables with
+  a reason on unparseable or unapplied code and reports clipboard denial
+Files/contracts changed: engine/format/resourceSpans.ts (new), engine/format/structureCopy.ts
+  (new), ui/codeview/resourceFold.ts (new), ui/useStructureCopy.ts (new), ui/CodePane.tsx,
+  ui/codeview/CodeEditor.tsx, ui/app.css, ui/strings.ts, e2e/lib/resources.ts (new),
+  e2e/lib/seed.ts, e2e/resource-code-view.spec.ts (new), e2e/icon-paste.spec.ts, docs/FILE-FORMAT
+  §3.1, docs/USER-GUIDE, CHANGELOG
+Tests actually run: commands and output above
+Screenshot/vision evidence: 2 captures reviewed (light and dark); two defects fixed
+Decisions and ADR/spec references: FILE-FORMAT §3.1 (fold summary is words about the payload,
+  folding is a decoration over unchanged text); agents.md on no second serializer
+Remaining unchecked work: none in this goal
+Known risks: the hand-unfolded record is keyed by icon handle per editor, so opening a different
+  file that declares the same handle keeps that declaration open; on a narrow pane a long
+  multi-line summary is still clipped by the editor's own horizontal scroll rather than wrapped
+Next goal and dependency status: Goal 9 (animation channels) is independent; Goal 12's docs pass
+  should mention the fold summary shape in the acceptance screenshots
 Worktree/branch state: feat/ux-adoption
 ```
 

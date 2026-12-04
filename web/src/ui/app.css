@@ -2556,13 +2556,16 @@ marker .pc-arrow[fill='none'] {
 
 /* Goal 8: a folded resource shows its media type, size and payload form where
    the payload was. It is a fold decoration, so the bytes are still in the
-   document — this only decides what the line looks like. */
-.pc-resource-fold {
+   document — this only decides what the line looks like. Two classes deep so it
+   wins over CodeMirror's own `.cm-foldPlaceholder` default (#888 on #eee, a
+   2.5:1 pair). */
+.cm-foldPlaceholder.pc-resource-fold {
   border: 1px solid var(--pc-panel-border);
   border-radius: var(--pc-radius-sm);
   background: var(--pc-surface);
-  color: var(--pc-muted);
+  color: var(--pc-muted); /* 6.05:1 light, 7.45:1 dark on --pc-surface */
   padding: 0 4px;
+  margin: 0 2px;
   font-style: normal;
 }
 

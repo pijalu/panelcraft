@@ -191,13 +191,17 @@ export function formatByteSize(bytes: number): string {
 }
 
 /**
- * Words a folded resource shows instead of its payload: the media type, how much
- * it hides and in what form. Never the payload itself — hiding it is the point —
- * and never a claim about what the drawing shows.
+ * Words a folded resource shows instead of its payload: the media type and how
+ * much it hides, plus the line count when the payload is more than one line.
+ *
+ * Never the payload itself — hiding it is the point — and never a claim about
+ * what the drawing shows. The line count is left off for a one-line payload: a
+ * raster is always one line, so repeating it only costs width in a narrow pane.
  */
 export function resourceSummary(span: ResourceSpan): string {
   const media = span.media ?? 'no media';
   if (span.payload === 'none') return `${media} · no payload`;
-  const lines = span.payloadLines === 1 ? '1 line' : `${span.payloadLines} lines`;
-  return `${media} · ${formatByteSize(span.bytes)} · ${lines}`;
+  const size = formatByteSize(span.bytes);
+  if (span.payloadLines <= 1) return `${media} · ${size}`;
+  return `${media} · ${size} · ${span.payloadLines} lines`;
 }

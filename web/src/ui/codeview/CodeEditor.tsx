@@ -56,25 +56,12 @@ export function CodeEditor({ machine, revealRef, onCaretObject }: CodeEditorProp
         setSnap(s);
         const v = view.current;
         if (v === null) return;
-        const current = v.state.doc.toString();
-        if (current === s.codeText) return;
-        // F-03/F-04: minimal diff + mapped selection. A full-document replace
-        // dropped the caret to offset 0 on every machine write; an incoming
-        // text that differs only in trailing whitespace needs no dispatch.
-        if (trailingWhitespaceOnly(current, s.codeText)) return;
-        const change = minimalChange(current, s.codeText);
-        if (change.from === change.to && change.insert === '') return;
-        // No explicit selection: CodeMirror maps it through the change. Isolate the
-        // machine write from earlier edits; flow edits already coalesce upstream.
-        projecting.current = true;
-        const hadFocus = v.hasFocus;
-        v.dispatch({ changes: change, scrollIntoView: false, annotations: isolateHistory.of('before') });
-        projecting.current = false;
-        foldResourcesByDefault(v); // a buffer that arrived folds its payloads
-        // F-30: a programmatic write can leave CodeMirror believing it lost
-        // focus, which silently disables its keymap (Ctrl+A, undo, search).
-        // Re-assert focus when the editor was the focused element.
-        if (hadFocus && !v.hasFocus) v.focus();
+        applyMachineText(v, s.codeText, projecting);
+        // Payloads fold once the buffer settles: a machine write can carry a whole
+        // file, and typing never reaches here as a write (the buffer already holds
+        // what was typed). While the state is `editing` the reader is mid-sentence,
+        // so nothing is hidden yet.
+        if (s.state !== 'editing') foldResourcesByDefault(v);
       }),
     [machine],
   );
@@ -179,7 +166,33 @@ export function CodeEditor({ machine, revealRef, onCaretObject }: CodeEditorProp
   );
 }
 
-/** Parser diagnostics as CodeMirror marks: parser line:col → offsets (FR-K3). */
+/**
+ * Write the machine's text into the editor: minimal diff plus mapped selection,
+ * because a full-document replace dropped the caret to offset 0 on every machine
+ * write. An incoming text that differs only in trailing whitespace needs no
+ * dispatch at all.
+ */
+function applyMachineText(
+  view: EditorView,
+  codeText: string,
+  projecting: { current: boolean },
+): void {
+  const current = view.state.doc.toString();
+  if (current === codeText || trailingWhitespaceOnly(current, codeText)) return;
+  const change = minimalChange(current, codeText);
+  if (change.from === change.to && change.insert === '') return;
+  // Isolate the machine write from earlier edits; flow edits already coalesce
+  // upstream.
+  projecting.current = true;
+  const hadFocus = view.hasFocus;
+  view.dispatch({ changes: change, scrollIntoView: false, annotations: isolateHistory.of('before') });
+  projecting.current = false;
+  // A programmatic write can leave CodeMirror believing it lost focus, which
+  // silently disables its keymap (Ctrl+A, undo, search).
+  if (hadFocus && !view.hasFocus) view.focus();
+}
+
+/** Parser diagnostics as CodeMirror marks: the parser's line:col become offsets. */
 function lintDiagnostics(machine: SyncMachine): CmDiagnostic[] {
   const snap = machine.snapshot();
   return snap.diagnostics.map((d) => ({

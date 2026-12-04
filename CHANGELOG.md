@@ -5,6 +5,21 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Added - fold resource payloads, copy the structure without them
+
+- The code view folds every complete `icon` block behind one line that names what is hidden
+  (`image/svg+xml · 312 B · 3 lines`, `image/png · 69 B`), so a resource section stops
+  pushing the diagram off the screen. Folding is a view of the document, not an edit: unfolding
+  restores the exact source, and copying, formatting, searching, diagnostics and the printer all
+  still see the real bytes. A block you unfolded stays open while you edit, and a payload holding
+  the caret is never hidden. `Ctrl-Shift-[` / `Ctrl-Shift-]` fold and unfold from the keyboard.
+- **Copy structure** in the Code pane header copies the file with its resource payloads left out:
+  objects, links, flows and layout stay, every `icon name` reference stays, the payload blocks go.
+  The copy is the canonical printer’s output for the same document, so it parses back into the
+  identical diagram minus resources and a missing resource keeps its reference visible. It is only
+  offered once the code has been applied, says which line to fix when it has not, and reports a
+  refused clipboard as a failure rather than a success.
+
 ### Changed — one resource resolution for every surface
 
 - A document's own icons now draw in the canvas, the preview cards, the picker, SVG and PNG
