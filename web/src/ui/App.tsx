@@ -55,6 +55,8 @@ import { PaletteSlot, PropsSlot, slot } from './ShellSlots';
 import { useShellLifecycle } from './useShellLifecycle';
 import type { useDivergedClose } from './useDivergedClose';
 import { useFlowStage } from './useFlowStage';
+import { canvasRectOf } from './useFlowStage';
+import { useSelectionEmphasis } from './selectionEmphasis';
 import { useDrawer } from './useDrawer';
 import { useShellDialogs } from './useShellDialogs';
 
@@ -974,6 +976,36 @@ function usePresentationCanvasChrome(
   }, [canvas.ctrlRef, presenting]);
 }
 
+/**
+ * Goal 10: selecting one object animates its connectors — no Play needed. The
+ * shell owns the policy (what counts as a selection, when another surface takes
+ * the connectors over); the emphasis module owns the animation and its cleanup.
+ */
+function useConnectionEmphasis(p: {
+  canvas: ReturnType<typeof useCanvasController>;
+  source: DocumentSource;
+  activePath: string | null;
+  /** Playback or presentation owns the connectors while it runs. */
+  busy: boolean;
+  /** The Diagrams home keeps the editor mounted but hidden. */
+  library: { view: string };
+}): void {
+  useSelectionEmphasis({
+    svg: p.canvas.svgRef.current,
+    doc: p.source.doc,
+    activePath: p.activePath,
+    selection: p.canvas.snap?.selection ?? { objects: [], links: [] },
+    rectOf: (id) => {
+      const svg = p.canvas.svgRef.current;
+      if (svg === null) return null;
+      const viewport = p.canvas.ctrlRef.current?.viewport ?? { x: 0, y: 0, k: 1 };
+      return canvasRectOf(svg, id, viewport);
+    },
+    suspended: p.busy,
+    hidden: p.library.view === 'diagrams',
+  });
+}
+
 /** Reload both views after restoring content under the same document key. */
 function resyncDocuments(canvas: { resync(): void }, code: { resync(): void }): void {
   canvas.resync();
@@ -1037,6 +1069,12 @@ export function App() {
   const library = useDiagramLibrary({
     manager, ready: ws.ready, version: ws.version, activePath, source,
     canvasRef: canvas.svgRef, onFlash: setFlash, themeDependency: appTheme.preference,
+  });
+  // Goal 10: a single-object selection animates its incident connectors at once,
+  // without a flow. Any surface that owns the scene stands the session down.
+  useConnectionEmphasis({
+    canvas, source, activePath, library,
+    busy: pres.presenting || player.state.status !== 'idle',
   });
   const { diverged, pwa } = useShellLifecycle({
     manager: ws.manager,

@@ -33,7 +33,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | 7 | done | Image ingest, picker import, selected-object paste | [§ Goal 7](#goal-7--image-ingest-picker-import-selected-object-paste) |
 | 8 | done | Resource folding, parser-driven structure copy | [§ Goal 8](#goal-8--resource-folding-and-structure-only-copy) |
 | 9 | done | Behavior-preserving animation-channel isolation | [§ Goal 9](#goal-9--animation-channels-isolated-without-changing-playback) |
-| 10 | pending | Selection-driven simultaneous connection emphasis | — |
+| 10 | done | Selection-driven simultaneous connection emphasis | [§ Goal 10](#goal-10--selection-driven-simultaneous-connection-emphasis) |
 | 11 | pending | Container gestures, membership editor, ordering commands | — |
 | 12 | pending | Integrated acceptance, performance, docs, archival | — |
 
@@ -1229,6 +1229,150 @@ Known risks: dim/emphasis classes are tracked per owner but not reference counte
   and Goal 10 has to decide it with its selection channel; the bug15 filmstrip flake above
 Next goal and dependency status: Goal 10 (selection-driven connection emphasis) can now build on
   a channel and a player of its own without touching playback or camera work
+Worktree/branch state: feat/ux-adoption
+```
+
+## Goal 10 — Selection-driven simultaneous connection emphasis
+
+**Objective:** selecting one object immediately — and repeatedly — animates every connector
+that touches it, each on its own timeline, without starting a flow.
+**Completed:** 2026-12-04.
+
+### Implemented
+
+- `web/src/ui/selectionEmphasis.ts` *(new)*, part one — the pure projection.
+  `incidentLinks(doc, objectId)` walks `doc.links` in document order and returns
+  `BeatLink`-compatible descriptors for the connectors whose `from` or `to` is the selected
+  object: canvas link id, the document's own `from`/`to`, `flipped: false`, and that link's own
+  `style.sparks`, `style.speed` and `bidir`. Anonymous connectors keep the canvas id rule
+  (`#<index>`), so two connectors between the same pair of objects stay two distinct links
+  instead of collapsing onto one. `emphasisObjectId(selection)` decides the one selection shape
+  that qualifies: exactly one object and no selected connector — a multi-selection or a selected
+  link means the reader is editing, not reading the wiring.
+- `web/src/ui/selectionEmphasis.ts`, part two — the owner. `SelectionEmphasis` holds one
+  `FlowAnimator` of its own, so it owns a separate channel, layer and handle set; it starts on
+  `show(links, reducedMotion)`, keeps an unchanged selection running instead of restarting it
+  (a string key over the links and the motion preference), cancels every previous handle before
+  a changed selection starts, and stops with nothing left behind. `useSelectionEmphasis` wires
+  that to the shell: a single-object selection starts it immediately, and clearing or widening
+  the selection, switching file, starting playback, presenting, the Diagrams home, a live
+  reduced-motion change or unmounting stops it.
+- `web/src/engine/anim/engine.ts`: `emphasize(links, ctx, { reducedMotion })` runs one repeating
+  loop per incident connector. All loops start together; each is repainted from that link's own
+  `beatTimeline` (its spark count, speed and ping-pong) and rescheduled for when its own timeline
+  has rested, on an injected `Clock`, so a repeat costs one timer per loop rather than work on
+  every frame. Containers are per link (`g.pc-emph-link[data-link]`), so parallel connectors and
+  different speeds never coordinate through shared state. Reduced motion paints one still token
+  at each connector's arrival end. Nothing here touches the beat's session, the dim/emphasis
+  classes, badges, narration or the camera: those stay with playback.
+- `web/src/ui/App.tsx`: the shell passes the policy (selection, document, playback and
+  presentation state, the Diagrams home) to one small hook; `canvasRectOf` is exported from
+  `useFlowStage.ts` so emphasis resolves object rects exactly the way playback does.
+
+### Tests added
+
+- `web/src/engine/anim/emphasis.test.ts` *(new, 8 cases)*: all connectors start at t=0 and a
+  denser link really paints more travel; each link's own speed decides its travel time (asserted
+  against `beatTimeline`, and proven non-vacuous by temporarily forcing `speed: 1`, which fails
+  the case); a bidirectional connector produces alternating passes; a one-way connector repeats
+  on its own timeline; a new selection cancels exactly the previous handles and containers;
+  stopping leaves no layer, token or timer and is safe twice; reduced motion paints a still
+  token at the arrival end with no animation; a connector that is not in the scene is not
+  scheduled.
+- `web/src/ui/selectionEmphasis.test.ts` *(new, 19 cases)*: projection order, direction without
+  flips, per-link sparks/speed/bidir carried through, parallel ids kept apart, self-connectors,
+  unrelated connectors excluded; selection eligibility; the owner's idempotent `show`, cancel
+  before restart, and repeated show/stop cycles with no accumulation; the wiring starting and
+  stopping for every named path (multi-selection, link selection, home view, playback, document
+  change, unmount) and restarting for a different object; and one animator's beat sparks
+  surviving two emphasis sessions.
+- `e2e/selection-emphasis.spec.ts` *(new, light and dark)*: a document with a parallel pair, a
+  bidirectional connector, a faster one-way connector and one connector that does not touch the
+  selection. Asserts the exact incident set in document order, that all four have a running spark
+  in one sample, that L1 paints four sparks while the defaults paint one, that the `speed 2`
+  connector's WAAPI duration is shorter than the default's, and the travel direction from the
+  connectors' own keyframes against the objects' world boxes (incoming arrives at the selection,
+  outgoing leaves it, bidirectional returns). Then cleanup: clear selection, five repeated
+  selections with one layer each, multi-selection, playback start/exit, the Diagrams home, a
+  reload — plus reduced motion switched live while selected (still tokens, zero animations) and
+  back. Also asserts nothing else moves: no dim class, no badge, no playbar, and an unchanged
+  world transform.
+
+### Evidence actually run
+
+```bash
+$ npx vitest run web/src/engine/anim web/src/ui/flows web/src/ui/selectionEmphasis.test.ts
+ Test Files  23 passed (23)
+      Tests  313 passed (313)
+
+$ npm run check                  # tsc (both configs) + eslint: clean
+$ npm test
+ Test Files  196 passed (196)
+      Tests  2240 passed (2240)   # 2213 before this goal; +27 new tests, coverage enforced
+$ npm run build                  # ok
+$ npx playwright test e2e/selection-emphasis.spec.ts
+  2 passed (5.9s)                # light + dark
+$ npx playwright test            # whole suite
+  376 passed (2.2m)
+```
+
+Coverage of the new module: `web/src/ui/selectionEmphasis.ts` 100% statements, 92.85% branches,
+100% functions and lines (the uncovered branches are the production port defaults).
+
+### Screenshot/vision review
+
+Captures: `test-results/screenshots/selection-emphasis-{light,dark}.png` and
+`selection-emphasis-reduced-{light,dark}.png` (artifacts; the curated set in `e2e/goldens/` did not
+move, because this goal adds no shell chrome).
+
+| Surface | Finding |
+|---|---|
+| Selection chrome | Unchanged: the selected object keeps its outline and eight handles in both themes |
+| Travel | Tokens and trails are the existing `.pc-token` / `.pc-trail` styles; nothing dims, no badge appears, no layout shift |
+| Direction | Incoming travel arrives at the selected object, outgoing leaves it — visible on the two parallel connectors as opposing motion |
+| Reduced motion | Four still arrival marks, no animation; two coincide at the selected object because the bidirectional connector settles back at its origin, which is playback's settled state for the same link |
+| Contrast | Tokens read against both themes (accent core with the existing halo); no new text or colour pair was introduced |
+
+### The bug15 flake, again
+
+`e2e/bug15-spark-beat-timeline.spec.ts` failed once during the first full-suite run of this goal
+(`WAAPI filmstrip (light)`) and passed when run alone twice and in the full suite on a second run
+(376 passed). That is the pre-existing camera-glide race Goal 9 recorded, not a consequence of
+this change: selection emphasis is stopped for the whole of playback, and its layer is removed
+when it stops, so `.pc-anim-layer` queries cannot see two layers at once. It is left as recorded
+rather than marked fixed.
+
+### Handoff
+
+```text
+Goal and scope: 10 — selection-driven simultaneous connection emphasis
+Completed behavior: selecting exactly one object starts one emphasis session immediately (no
+  Play): every incoming and outgoing connector animates at the same time, each on its own
+  timeline — its own spark count, speed and ping-pong — and repeats until stopped; the session
+  cancels before a changed selection starts and stops on clear/multi/link selection, file change,
+  playback, presentation, the Diagrams home, a live reduced-motion change and unmount, leaving no
+  layer, handle or timer behind
+Files/contracts changed: web/src/ui/selectionEmphasis.ts (new: projection + owner + wiring),
+  web/src/engine/anim/engine.ts (emphasize/stopEmphasis, per-link containers and session
+  threading, injected Clock), web/src/ui/App.tsx (policy hook), web/src/ui/useFlowStage.ts
+  (canvasRectOf exported), web/src/engine/anim/emphasis.test.ts (new),
+  web/src/ui/selectionEmphasis.test.ts (new), e2e/selection-emphasis.spec.ts (new),
+  docs/UX-ADOPTION-IMPLEMENTATION-PLAN.md, docs/milestones/UX-ADOPTION.md, docs/CHANGELOG.md,
+  docs/ARCHITECTURE.md
+Tests actually run: commands and output above
+Screenshot/vision evidence: light/dark travel captures and light/dark reduced captures reviewed;
+  no shell chrome moved, so e2e/goldens/ is unchanged
+Decisions and ADR/spec references: plan §3.4 (selection-emphasis model) and §4 Goal 10 slices
+  1–7; agents.md on no unverified claims and no weakened tests; the class-ownership risk Goal 9
+  flagged is resolved by not touching dim/emphasis classes at all
+Remaining unchecked work: none in this goal
+Known risks: the emphasis loop length follows each link's own beat timeline (dwell = the motion
+  config's step delay), so a reader who selected an object while a very slow `speed` is set sees
+  a long gap between passes — measured behaviour, not a defect, but tune only with a UX decision;
+  the bug15 camera-glide flake is unchanged and still recorded above
+Next goal and dependency status: Goal 11 (container gestures, membership editor, ordering
+  commands) is independent of this animation work; the shell edit it shares with this goal is
+  App.tsx's hook block
 Worktree/branch state: feat/ux-adoption
 ```
 

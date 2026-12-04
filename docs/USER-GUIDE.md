@@ -133,6 +133,14 @@ entering it; it does not silently copy work between browser, server and director
 - **Select**: click; Shift-click adds to the selection. Drag moves (snaps to
   the grid). **Rename** an object in place with `F2` or double-click; Enter commits,
   Escape cancels.
+- **See how an object is wired**: selecting a single object (no Shift) animates every
+  connector that touches it — incoming and outgoing at once — and keeps repeating while it
+  stays selected, so you can read a busy drawing without starting a flow. Each connector
+  travels with its own settings: its spark count, its speed, and its ping-pong if it is
+  bidirectional. Changing the selection replaces the animation; a multi-selection, a selected
+  connector, another file, a running flow, a presentation or leaving for the Diagrams home
+  stops it. Nothing is dimmed and nothing is written to the file. With **prefers-reduced-motion**
+  you get a still mark where each connector arrives instead of movement.
 - **Inspect a link**: a connector has no name to edit in place, so double-clicking its
   line — or pressing `Enter` while it is the only selected link — selects it, opens
   **Properties** and puts the cursor in its **Label** field (right-click → **Properties**

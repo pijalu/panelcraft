@@ -43,7 +43,7 @@ function screenRectOf(svg: SVGSVGElement, id: string): Rect | null {
 }
 
 /** DOM rect in the world's current (including in-flight WAAPI) coordinates. */
-function canvasRectOf(svg: SVGSVGElement, id: string, viewport: Transform): Rect | null {
+export function canvasRectOf(svg: SVGSVGElement, id: string, viewport: Transform): Rect | null {
   const r = screenRectOf(svg, id);
   if (r === null) return null;
   const world = svg.querySelector('.pc-world');

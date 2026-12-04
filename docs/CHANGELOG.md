@@ -4,6 +4,23 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — see how an object is wired by selecting it
+
+- Selecting **one** object now animates every connector that touches it, incoming and
+  outgoing at the same time, with no Play button and no flow involved. Each connector keeps
+  its own settings: a link with four sparks shows four, a faster link travels faster, and a
+  bidirectional link ping-pongs. It repeats for as long as the object stays selected, so a
+  reader can look away and still catch the direction.
+- The session is polite about everything else: a changed selection replaces it rather than
+  stacking on top of it, and clearing or widening the selection, opening another file,
+  starting a flow, presenting, going back to the Diagrams home, or unloading the editor ends
+  it without leaving a mark on the drawing. Playback keeps its own travel and its own dim
+  state; selection shows travel and nothing else — no dimming, no badge, no camera move, no
+  document change, and no undo entry.
+- With **prefers-reduced-motion**, the same selection shows a still mark where each connector
+  arrives instead of travel, and switching the preference while an object is selected takes
+  effect immediately.
+
 ## Unreleased — fix: playback transport no longer hijacks the camera or other owners
 
 - Pausing, resuming or jumping to a step freezes and settles only the animation that step

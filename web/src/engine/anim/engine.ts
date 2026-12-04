@@ -12,7 +12,7 @@
 import type { Beat, BeatLink } from '../flows/plan';
 import { MOTION } from './timings';
 import { beatTimeline, type Endpoint, type PulseTimes, type SparkPass, type SparkTimes, type BeatTimeline } from './timeline';
-import type { AnimHandle, AnimPlayer, Keyframe } from './ports';
+import { systemClock, type AnimHandle, type AnimPlayer, type Clock, type Keyframe } from './ports';
 
 export interface PathGeometry {
   length(path: Element): number;
@@ -39,6 +39,8 @@ export interface AnimatorDeps {
   motion?: typeof MOTION;
   /** FR-F5: prefer-reduced-motion → jump to end states, no movement. */
   reducedMotion?: boolean;
+  /** Schedules the repeat of a selection-emphasis loop; tests inject a fake. */
+  clock?: Clock;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -50,6 +52,10 @@ const TRAIL_FRAC = 0.18;
  * each get their own layer. */
 let channelSeq = 0;
 const nextChannel = (): string => `pc-anim-${++channelSeq}`;
+
+/** Rest between two turns of a selection-emphasis loop, so a repeat reads as a
+ * new pass along the connector rather than a jump back to the start. */
+const EMPHASIS_REST_MS = 320;
 
 /** Spark spacing along the route, in world units. Short spans still get one
  * interior sample; long ones get no more than the cap below. */
@@ -76,6 +82,23 @@ const mkEl = (tag: string, cls: string): SVGGElement => {
   return e;
 };
 
+/** One repeating connector of a selection-emphasis session. Its own container
+ * keeps one link's repaint from touching another's, so two parallel connectors
+ * (and two different speeds) can animate side by side without coordination. */
+interface EmphasisLoop {
+  link: BeatLink;
+  container: SVGGElement;
+  handles: AnimHandle[];
+  timer: number | null;
+}
+
+/** Where one link's travel elements go, and which handles own them. Playback
+ * omits it and gets the beat's layer and session. */
+interface PaintTarget {
+  layer: SVGGElement;
+  session: AnimHandle[];
+}
+
 import { resolveIllustration, type IllustrationId } from './illustrations';
 
 export class FlowAnimator {
@@ -83,6 +106,8 @@ export class FlowAnimator {
   private readonly player: AnimPlayer;
   private readonly geometry: PathGeometry;
   private readonly motion: typeof MOTION;
+  /** Schedules emphasis loop repeats; a port so tests stay deterministic. */
+  private readonly clock: Clock;
   /** FR-F5: evaluated per beat so a media-query change takes effect live. */
   private readonly reducedAtMount: boolean;
   /** This animator's channel: the DOM layer it owns inside the SVG. Generated
@@ -98,12 +123,18 @@ export class FlowAnimator {
   /** Animations owned by the current beat. One session per play; a camera
    * glide lives in another channel and is never part of it. */
   private session: AnimHandle[] = [];
+  /** Selection-emphasis loops, one per incident connector. This is a separate
+   * owner from the beat above: its own handles, its own containers, its own
+   * timers, so stopping a session can never cut a running playback (and the
+   * reverse). */
+  private emphasis: EmphasisLoop[] = [];
 
   constructor(svg: SVGSVGElement, deps: AnimatorDeps) {
     this.svg = svg;
     this.player = deps.player;
     this.geometry = deps.geometry ?? domGeometry;
     this.motion = deps.motion ?? MOTION;
+    this.clock = deps.clock ?? systemClock;
     this.reducedAtMount = deps.reducedMotion ?? false;
     this.channel = nextChannel();
   }
@@ -171,6 +202,68 @@ export class FlowAnimator {
     else this.motionForBeat(beat, ctx);
   }
 
+  /**
+   * Selection emphasis (Goal 10): animate every incident connector of the
+   * selected object at once — incoming and outgoing together — each on its own
+   * timeline (its own spark count, speed and ping-pong) and repeat until
+   * stopped. Until now a reader had to press Play on a flow to see travel at
+   * all; selecting an object is enough to see how it is wired.
+   *
+   * Only this owner's DOM and handles are touched: no dim set, no emphasis
+   * class, no badge, no narration, no camera. `reducedMotion` is explicit
+   * because the caller knows the live media preference; a static token at the
+   * arrival end is the honest settled state.
+   */
+  emphasize(links: BeatLink[], ctx: BeatCtx, opts: { reducedMotion?: boolean } = {}): void {
+    this.stopEmphasis();
+    if (links.length === 0) return;
+    const reduced = opts.reducedMotion ?? this.reduced();
+    const layer = this.ensureLayer();
+    for (const link of links) {
+      const container = mkEl('g', 'pc-emph-link');
+      container.setAttribute('data-link', link.linkId);
+      layer.appendChild(container);
+      const loop: EmphasisLoop = { link, container, handles: [], timer: null };
+      this.emphasis.push(loop);
+      if (reduced) this.staticToken(link, ctx, container);
+      else this.cycleEmphasis(loop, ctx);
+    }
+  }
+
+  /** One turn of a loop: repaint the connector, then schedule the next turn for
+   * when this link's own timeline has rested. A connector that is not in the
+   * scene is not scheduled — there is nothing a timer could draw. */
+  private cycleEmphasis(loop: EmphasisLoop, ctx: BeatCtx): void {
+    for (const handle of loop.handles) handle.cancel();
+    loop.handles = [];
+    loop.container.textContent = '';
+    // A scene wipe (loadState re-render) detaches the container; re-attach it to
+    // the channel's layer, which is queried (not cached) for the same reason.
+    if (!loop.container.isConnected) this.ensureLayer().appendChild(loop.container);
+    const restMs = this.sequencedLink(loop.link, this.motion.stepDelayMs, ctx, true, {
+      layer: loop.container,
+      session: loop.handles,
+    });
+    if (restMs <= 0) return;
+    loop.timer = this.clock.delay(
+      () => this.cycleEmphasis(loop, ctx),
+      Math.round(restMs + EMPHASIS_REST_MS),
+    );
+  }
+
+  /** Stop the emphasis session: its timers, its handles and its own layer. The
+   * layer goes with it so an idle canvas carries no animation DOM at all — a
+   * leftover empty layer would still answer `.pc-anim-layer` queries. */
+  stopEmphasis(): void {
+    for (const loop of this.emphasis) {
+      if (loop.timer !== null) this.clock.cancel(loop.timer);
+      for (const handle of loop.handles) handle.cancel();
+      loop.container.remove();
+    }
+    this.emphasis = [];
+    if (this.session.length === 0) this.svg.querySelector(this.layerSelector())?.remove();
+  }
+
   /** Reduced motion jumps to the settled frame: emphasis plus one token at
    * the last arrival endpoint, with no WAAPI animation at all. */
   private reducedEndState(beat: Beat, ctx: BeatCtx): void {
@@ -231,7 +324,7 @@ export class FlowAnimator {
   }
 
   /** Reduced motion: the token, already arrived, at the connector's endpoint. */
-  private staticToken(link: BeatLink, ctx: BeatCtx): void {
+  private staticToken(link: BeatLink, ctx: BeatCtx, into?: SVGGElement): void {
     const pathEl = this.svg.querySelector(`.pc-link[data-id="${link.linkId}"] .pc-route`);
     if (pathEl === null) return;
     const len = this.geometry.length(pathEl);
@@ -244,7 +337,7 @@ export class FlowAnimator {
     const token = mkEl('circle', 'pc-token pc-token-static');
     token.setAttribute('r', String(TOKEN_R));
     token.setAttribute('transform', `translate(${p.x}, ${p.y})`);
-    this.ensureLayer().appendChild(token);
+    (into ?? this.ensureLayer()).appendChild(token);
   }
 
   /** F-17 packet-burst: six dots leave the actor's box and fade out. */
@@ -297,8 +390,8 @@ export class FlowAnimator {
     this.ensureLayer().textContent = '';
   }
 
-  private track(handle: AnimHandle): void {
-    this.session.push(handle);
+  private track(handle: AnimHandle, session: AnimHandle[] = this.session): void {
+    session.push(handle);
   }
 
   /** Cancel exactly the animations this animator created for the last beat.
@@ -311,6 +404,7 @@ export class FlowAnimator {
   /** Cancel nothing (CSS transitions finish naturally) but restore the scene. */
   stop(): void {
     this.cancelSession();
+    this.stopEmphasis();
     this.clearVisuals();
     this.previous.clear();
     // Remove this channel's emptied layer: one left behind is an orphan element
@@ -423,6 +517,7 @@ export class FlowAnimator {
     pass: SparkPass,
     times: PulseTimes,
     role: 'source-pulse' | 'target-pulse',
+    session?: AnimHandle[],
   ): void {
     const id = this.endpointId(link, times.actor);
     const r = ctx.rectOf(id);
@@ -439,15 +534,18 @@ export class FlowAnimator {
     ring.setAttribute('height', String(r.h + 12));
     ring.setAttribute('rx', '12');
     layer.appendChild(ring);
-    this.track(this.player.animate(
-      ring,
-      [
-        { opacity: 0, transform: 'scale(1)', offset: 0 },
-        { opacity: 1, transform: 'scale(1.06)', offset: 0.5 },
-        { opacity: 0, transform: 'scale(1)', offset: 1 },
-      ],
-      { durationMs: times.end - times.start, easing: 'ease-in-out', delayMs: times.start },
-    ));
+    this.track(
+      this.player.animate(
+        ring,
+        [
+          { opacity: 0, transform: 'scale(1)', offset: 0 },
+          { opacity: 1, transform: 'scale(1.06)', offset: 0.5 },
+          { opacity: 0, transform: 'scale(1)', offset: 1 },
+        ],
+        { durationMs: times.end - times.start, easing: 'ease-in-out', delayMs: times.start },
+      ),
+      session,
+    );
   }
 
   /** One moving spark per logical spark: every bidirectional pass is a leg of
@@ -458,6 +556,7 @@ export class FlowAnimator {
     link: BeatLink,
     spark: SparkTimes,
     geometry: { fromDist: number; toDist: number },
+    session?: AnimHandle[],
   ): void {
     const token = mkEl('circle', 'pc-token');
     token.setAttribute('r', String(TOKEN_R));
@@ -502,11 +601,14 @@ export class FlowAnimator {
       transform: `translate(${lastPoint.x}px, ${lastPoint.y}px)`,
       opacity: 0,
     });
-    this.track(this.player.animate(token, kf, {
-      durationMs: duration,
-      easing: 'linear',
-      delayMs: spark.start,
-    }));
+    this.track(
+      this.player.animate(token, kf, {
+        durationMs: duration,
+        easing: 'linear',
+        delayMs: spark.start,
+      }),
+      session,
+    );
   }
 
   /** The settled token appears at the last arrival and stays for the rest of
@@ -518,6 +620,7 @@ export class FlowAnimator {
     timeline: BeatTimeline,
     spark: SparkTimes,
     geometry: { fromDist: number; toDist: number },
+    session?: AnimHandle[],
   ): void {
     const last = spark.passes.at(-1)!;
     const p = this.geometry.pointAt(pathEl, geometry[last.travel.to === 'from' ? 'fromDist' : 'toDist']);
@@ -529,16 +632,19 @@ export class FlowAnimator {
     token.setAttribute('transform', `translate(${p.x}, ${p.y})`);
     token.setAttribute('opacity', '0');
     layer.appendChild(token);
-    this.track(this.player.animate(
-      token,
-      [{ opacity: 0 }, { opacity: 1 }],
-      {
-        durationMs: Math.max(0.01, Math.min(1, timeline.settleMs || 1)),
-        easing: 'linear',
-        delayMs: last.target.start,
-        fill: 'forwards',
-      },
-    ));
+    this.track(
+      this.player.animate(
+        token,
+        [{ opacity: 0 }, { opacity: 1 }],
+        {
+          durationMs: Math.max(0.01, Math.min(1, timeline.settleMs || 1)),
+          easing: 'linear',
+          delayMs: last.target.start,
+          fill: 'forwards',
+        },
+      ),
+      session,
+    );
   }
 
   /** The no-token trail-fade illustration keeps its historical sweep. */
@@ -547,6 +653,7 @@ export class FlowAnimator {
     pathEl: Element,
     timeline: BeatTimeline,
     len: number,
+    session?: AnimHandle[],
   ): void {
     const first = timeline.sparks[0];
     if (first === undefined) return;
@@ -557,18 +664,21 @@ export class FlowAnimator {
     trail.setAttribute('d', pathEl.getAttribute('d') ?? '');
     trail.setAttribute('stroke-dasharray', `${trailLen} ${len + trailLen}`);
     layer.appendChild(trail);
-    this.track(this.player.animate(
-      trail,
-      [
-        { opacity: 1, strokeDashoffset: len },
-        { opacity: 0, strokeDashoffset: -trailLen },
-      ],
-      {
-        durationMs: timeline.travelMs,
-        easing: 'linear',
-        delayMs: pass.source.peak,
-      },
-    ));
+    this.track(
+      this.player.animate(
+        trail,
+        [
+          { opacity: 1, strokeDashoffset: len },
+          { opacity: 0, strokeDashoffset: -trailLen },
+        ],
+        {
+          durationMs: timeline.travelMs,
+          easing: 'linear',
+          delayMs: pass.source.peak,
+        },
+      ),
+      session,
+    );
   }
 
   /** One synchronized dash per travel leg. A forward dash ends at the spark;
@@ -580,6 +690,7 @@ export class FlowAnimator {
     spark: SparkTimes,
     geometry: { fromDist: number; toDist: number },
     len: number,
+    session?: AnimHandle[],
   ): void {
     const trailLen = Math.max(len * TRAIL_FRAC, 1);
     for (const pass of spark.passes) {
@@ -595,30 +706,36 @@ export class FlowAnimator {
       trail.setAttribute('d', pathEl.getAttribute('d') ?? '');
       trail.setAttribute('stroke-dasharray', `${trailLen} ${len + trailLen}`);
       layer.appendChild(trail);
-      this.track(this.player.animate(
-        trail,
-        [
-          { opacity: 1, strokeDashoffset: offsetAt(fromDist) },
-          { opacity: 0, strokeDashoffset: offsetAt(toDist) },
-        ],
-        {
-          durationMs: pass.travel.arrival - pass.travel.start,
-          easing: 'linear',
-          delayMs: pass.travel.start,
-        },
-      ));
+      this.track(
+        this.player.animate(
+          trail,
+          [
+            { opacity: 1, strokeDashoffset: offsetAt(fromDist) },
+            { opacity: 0, strokeDashoffset: offsetAt(toDist) },
+          ],
+          {
+            durationMs: pass.travel.arrival - pass.travel.start,
+            easing: 'linear',
+            delayMs: pass.travel.start,
+          },
+        ),
+        session,
+      );
     }
   }
 
-  /** Drive one link's border pulses, sparks and trails from one numeric beat. */
+  /** Drive one link's border pulses, sparks and trails from one numeric beat.
+   * Returns how long the timeline ran (the last target rest), so the selection
+   * owner knows when to repeat; 0 when the connector is not in the scene. */
   private sequencedLink(
     link: BeatLink,
     dwellMs: number,
     ctx: BeatCtx,
     withToken: boolean,
-  ): void {
+    target?: PaintTarget,
+  ): number {
     const pathEl = this.svg.querySelector(`.pc-link[data-id="${link.linkId}"] .pc-route`);
-    if (pathEl === null) return;
+    if (pathEl === null) return 0;
     const len = this.geometry.length(pathEl);
     const timeline = beatTimeline({
       dwellMs,
@@ -629,21 +746,23 @@ export class FlowAnimator {
       motion: { ringMs: this.motion.ringMs, tokenMs: this.motion.tokenMs },
     });
     const geometry = this.linkGeometry(pathEl, len, link, ctx);
-    const layer = this.ensureLayer();
+    const layer = target?.layer ?? this.ensureLayer();
+    const session = target?.session;
     for (const spark of timeline.sparks) {
       for (const pass of spark.passes) {
-        this.pulse(layer, link, ctx, spark.index, pass, pass.source, 'source-pulse');
-        this.pulse(layer, link, ctx, spark.index, pass, pass.target, 'target-pulse');
+        this.pulse(layer, link, ctx, spark.index, pass, pass.source, 'source-pulse', session);
+        this.pulse(layer, link, ctx, spark.index, pass, pass.target, 'target-pulse', session);
       }
       if (withToken) {
-        this.sparkTrails(layer, pathEl, link, spark, geometry, len);
-        this.sparkGlyph(layer, pathEl, link, spark, geometry);
-        this.arrivalToken(layer, pathEl, link, timeline, spark, geometry);
+        this.sparkTrails(layer, pathEl, link, spark, geometry, len, session);
+        this.sparkGlyph(layer, pathEl, link, spark, geometry, session);
+        this.arrivalToken(layer, pathEl, link, timeline, spark, geometry, session);
       }
     }
     if (!withToken && timeline.sparks.length === 1 && link.bidir !== true) {
-      this.fadeTrail(layer, pathEl, timeline, len);
+      this.fadeTrail(layer, pathEl, timeline, len, session);
     }
+    return timeline.finalRestMs;
   }
 
 }

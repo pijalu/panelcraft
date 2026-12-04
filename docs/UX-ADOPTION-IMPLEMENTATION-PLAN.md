@@ -51,9 +51,9 @@ run successfully and its evidence has been recorded.
 | 5 | done | Diagrams home, Back action, preserved editor session | 4 | Goals 3, 6, 8, 9 |
 | 6 | done | Resource resolution, raster drawing, broken-resource state | 1 | Goals 3, 5, 8, 9 |
 | 7 | done | SVG/PNG/JPEG ingest, picker import, selected-object paste | 6 | Goals 3, 5, 8, 10 |
-| 8 | pending | Resource folding and parser-driven structure copy | 1 | Goals 3, 5, 6, 9 |
-| 9 | pending | Behavior-preserving animation-channel isolation | 0 | Goals 1, 2, 4 |
-| 10 | pending | Selection-driven simultaneous connection emphasis | 5, 9 | Goals 7, 8; serialize shared shell edits |
+| 8 | done | Resource folding and parser-driven structure copy | 1 | Goals 3, 5, 6, 9 |
+| 9 | done | Behavior-preserving animation-channel isolation | 0 | Goals 1, 2, 4 |
+| 10 | done | Selection-driven simultaneous connection emphasis | 5, 9 | Goals 7, 8; serialize shared shell edits |
 | 11 | pending | Container gestures, membership editor, ordering commands | 3, 5 | Goal 8; serialize shared shell edits |
 | 12 | pending | Integrated acceptance, performance, release docs, archival | 1–11 | None |
 
@@ -616,6 +616,8 @@ npx playwright test e2e/flow01-canvas-flows.spec.ts e2e/s3-flows.spec.ts e2e/flo
 
 **Objective:** selecting one object immediately and repeatedly animates every incident
 connector with its own speed, sparks, direction, and bidirectional settings.
+
+**Status:** done — implementation and evidence in the [milestone log](milestones/UX-ADOPTION.md#goal-10--selection-driven-simultaneous-connection-emphasis).
 
 **Test-first slices**
 

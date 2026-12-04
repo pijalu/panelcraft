@@ -51,6 +51,14 @@ it owns — the flow animator's layers carry a channel identity — and the app 
 player per channel (beat playback, camera glide), so a transport control for one channel
 can never freeze, settle or delete another's work.
 
+Selection emphasis is a third owner on the same rule. `SelectionEmphasis`
+(`web/src/ui/selectionEmphasis.ts`) holds a `FlowAnimator` of its own — separate channel,
+separate layer, separate handle set and separate loops — and paints one container per
+incident connector, so two parallel connectors (or two speeds) never coordinate through
+shared state. It owns no dim or emphasis classes: those stay with playback, which is why two
+owners can no longer fight over one class attribute. The projection that decides what to animate
+(`incidentLinks`) is pure, takes the document and one object id, and is tested without a DOM.
+
 `engine/preview` is the one engine package that composes the canvas controller, much
 as `cliRender` did before it: a scene has to be serialized into SVG by the same
 renderer the editor uses, or a preview would not look like the file. It stays
