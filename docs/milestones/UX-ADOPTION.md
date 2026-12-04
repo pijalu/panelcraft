@@ -1688,6 +1688,9 @@ $ npm run test:perf
  Test Files  3 passed (3) / Tests  10 passed (10)
 ```
 
+Repeated runs vary by a few milliseconds (later runs measured 121.7 / 26.2 and 128.5 / 26.8);
+the budgets are the assertion, not these numbers.
+
 - **Preview grid** — 24 cards, each a full parse → layout → serialized SVG, budget 1200 ms for
   the grid (a per-card stall is what a reader feels while scrolling).
 - **Dense selection emphasis** — a 300-object drawing with a hub carrying 60 incident
@@ -1710,7 +1713,7 @@ $ npm run build
  build ok
 $ npx playwright test
  386 passed (2.3m)                                               (379 before + these 7)
-                                                       run 3× after the flake fixes: green each time
+                                                       run 4× after the flake fixes: green each time
 $ go test ./...
  ok cmd/panelcraft, internal/corpus, internal/ir, internal/pdl,
  ok internal/server, internal/storage                          (no failures)
@@ -1751,7 +1754,7 @@ narrower — so the last object stays past the new right edge and the filmstrip 
 token 300 lines later. The fix waits for the canvas box to stop changing, presses `Home`,
 and then *proves* the fit by asserting every object sits inside the canvas. Before: 1
 failure in 2–3 runs of the two-spec pairing. After: 6 consecutive runs of that pairing green
-(108 tests), and 3 consecutive full end-to-end runs green (386 passed each).
+(108 tests), and 4 consecutive full end-to-end runs green (386 passed each).
 
 **The first hypothesis for that failure was wrong.** The step before the assertion cancels
 the camera glide, and a glide cancelled before its commit timer fires *does* revert the
