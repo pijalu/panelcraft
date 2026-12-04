@@ -676,6 +676,11 @@ one honest broken-image placeholder wherever a reference cannot be drawn.
   advertise an icon the canvas would refuse.
 - `web/src/engine/render/iconAssets.ts` and its test are deleted: one resolution, not two.
 
+The minimap is deliberately not part of this: it is a schematic overview of boxes and routes
+and draws no icons, so there is no icon claim it could contradict. The surfaces that do paint
+an icon are the canvas, the Diagrams home previews (which render through the canvas), both
+exports, the picker thumbnails and the CLI render.
+
 ### Evidence
 
 ```text

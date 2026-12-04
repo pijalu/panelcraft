@@ -2,9 +2,11 @@
 // Resource resolution for the renderer (IR v16, FILE-FORMAT §3.1).
 //
 // One question, answered once: *what should this `icon name` draw?* Everything
-// that paints an icon — canvas, minimap-adjacent previews, SVG export, PNG
-// export (a rasterised SVG export), picker thumbnails — asks this module, so a
-// handle cannot mean two different pictures in two surfaces. Three outcomes:
+// that paints an icon — canvas, previews (the Diagrams home cards, which render
+// through the canvas), SVG export, PNG export (a rasterised SVG export), picker
+// thumbnails — asks this module, so a handle cannot mean two different pictures in
+// two surfaces. The minimap is a schematic overview of boxes and routes and draws
+// no icons at all, so it has nothing to disagree about. Three outcomes:
 //
 //   builtin — the name is one of the shipped glyphs (engine/render/icons.ts).
 //   project — a declaration of the open document resolved to local bytes: SVG
