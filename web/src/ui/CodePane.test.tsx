@@ -45,3 +45,44 @@ describe('code pane readiness', () => {
     expect(container.querySelector('.cm-editor')).not.toBeNull();
   });
 });
+
+describe('copy structure action (Goal 8)', () => {
+  /** A machine holding `text` (typed, so the idle parse has run), then the pane. */
+  function pane(text: string) {
+    // Inline scheduler: the idle parse runs immediately, so the snapshot below is
+    // the state the pane would show after typing stopped.
+    const m = createSyncMachine({
+      schedule: (fn) => { fn(); return 0; },
+      cancel: () => {},
+      apply: () => {},
+    });
+    m.loadFile('pcd 1.0\n\nsystem a "A"\n');
+    // Typing is what moves the machine to `error`; loading a file only sets the buffer.
+    m.textChanged(text);
+    return render(
+      <CodePane machine={m} snapshot={m.snapshot()} loaded onFormat={vi.fn()} />,
+    );
+  }
+
+  const button = (c: Element): HTMLButtonElement =>
+    c.querySelector<HTMLButtonElement>('[data-testid="copy-structure"]')!;
+  const note = (c: Element): HTMLElement | null =>
+    c.querySelector<HTMLElement>('[data-testid="copy-structure-note"]');
+
+  it('offers the copy for a document that parsed, and says nothing', () => {
+    const { container } = pane('pcd 1.0\n\nsystem a "A"\n');
+    expect(button(container).disabled).toBe(false);
+    expect(button(container).title).toBe(
+      'Copy the document structure without its resource payloads',
+    );
+    expect(note(container)).toBeNull();
+  });
+
+  it('disables the copy with the reason visible while the code has an error', () => {
+    const { container } = pane('pcd 1.0\n\nsystem\n');
+    expect(button(container).disabled).toBe(true);
+    const text = note(container)?.textContent ?? '';
+    expect(text).toMatch(/The code has an error at \d+:\d+ \(E\d+\)\. Fix it to copy the structure\./);
+    expect(note(container)?.getAttribute('role')).toBe('status');
+  });
+});

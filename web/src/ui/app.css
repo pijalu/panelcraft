@@ -2519,6 +2519,53 @@ marker .pc-arrow[fill='none'] {
   background: var(--pc-button-hover-bg);
 }
 
+.code-pane-btn[disabled] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Goal 8: why "copy structure" is off, or what the last copy did. It sits under
+   the header rather than in a dialog: the reason belongs next to the button it
+   explains, and the sentence stays until the reader dismisses it. */
+.code-pane-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--pc-panel-border);
+  background: var(--pc-surface);
+  color: var(--pc-fg);
+  font-size: var(--pc-text-xs);
+  line-height: 1.35;
+}
+
+.code-pane-note-error {
+  color: var(--pc-danger-fg); /* 5.98:1 light, 5.84:1 dark on --pc-surface */
+}
+
+.code-pane-note-dismiss {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: var(--pc-text-sm);
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* Goal 8: a folded resource shows its media type, size and payload form where
+   the payload was. It is a fold decoration, so the bytes are still in the
+   document — this only decides what the line looks like. */
+.pc-resource-fold {
+  border: 1px solid var(--pc-panel-border);
+  border-radius: var(--pc-radius-sm);
+  background: var(--pc-surface);
+  color: var(--pc-muted);
+  padding: 0 4px;
+  font-style: normal;
+}
+
 /* CodeMirror host */
 .code-view {
   flex: 1;

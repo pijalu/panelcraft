@@ -673,6 +673,16 @@ const EN = {
   "{title}, {path}, {state}": "{title}, {path}, {state}",
   "Back to diagrams": "Back to diagrams",
   "Empty drawing": "Empty drawing",
+  "folded code": "folded code",
+  "Show the resource source": "Show the resource source",
+  "{summary}. Folded resource; activate to show its source.": "{summary}. Folded resource; activate to show its source.",
+  "Copy structure": "Copy structure",
+  "Copy the document structure without its resource payloads": "Copy the document structure without its resource payloads",
+  "Copied the structure without its resources ({size}).": "Copied the structure without its resources ({size}).",
+  "The browser refused clipboard access. Select the code and copy it with your keyboard instead.": "The browser refused clipboard access. Select the code and copy it with your keyboard instead.",
+  "The code has an error at {line}:{col} ({code}). Fix it to copy the structure.": "The code has an error at {line}:{col} ({code}). Fix it to copy the structure.",
+  "The code is still being applied. The copy follows the document once it is.": "The code is still being applied. The copy follows the document once it is.",
+  "Nothing was copied: {reason}": "Nothing was copied: {reason}",
 } as const;
 
 export type StringKey = keyof typeof EN;

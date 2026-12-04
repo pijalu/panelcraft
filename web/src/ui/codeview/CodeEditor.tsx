@@ -19,6 +19,9 @@ import { pcTheme, pcHighlightExtension } from './cmTheme';
 import { minimalChange, trailingWhitespaceOnly } from './diff';
 import { objectAtLine, spanOf } from '../../engine/format/spans';
 import { highlightExtension, setHighlight } from './highlight';
+import {
+  foldResourcesByDefault, resourceFoldExtensions,
+} from './resourceFold';
 import { codePorts } from '../codePorts';
 import { s } from '../strings';
 
@@ -67,6 +70,7 @@ export function CodeEditor({ machine, revealRef, onCaretObject }: CodeEditorProp
         const hadFocus = v.hasFocus;
         v.dispatch({ changes: change, scrollIntoView: false, annotations: isolateHistory.of('before') });
         projecting.current = false;
+        foldResourcesByDefault(v); // a buffer that arrived folds its payloads
         // F-30: a programmatic write can leave CodeMirror believing it lost
         // focus, which silently disables its keymap (Ctrl+A, undo, search).
         // Re-assert focus when the editor was the focused element.
@@ -86,16 +90,6 @@ export function CodeEditor({ machine, revealRef, onCaretObject }: CodeEditorProp
       }
       machine.textChanged(pdl ?? text);
     };
-
-    function lintSource(): CmDiagnostic[] {
-      const s = machine.snapshot();
-      return s.diagnostics.map((d) => ({
-        from: posToOffset(s.codeText, d.line, d.col),
-        to: Math.min(posToOffset(s.codeText, d.line, d.col) + 1, s.codeText.length),
-        severity: d.severity === 'warning' ? 'warning' : 'error',
-        message: `${d.code}: ${d.message}`,
-      }));
-    }
 
     const extensions = [
       lineNumbers(),
@@ -118,9 +112,10 @@ export function CodeEditor({ machine, revealRef, onCaretObject }: CodeEditorProp
         tabindex: '0', // scrollable CodeMirror region retains keyboard access
       }),
       lintGutter(),
-      linter(lintSource),
+      linter(() => lintDiagnostics(machine)),
       EditorView.updateListener.of((u) => onDocChanged(u.state.doc.toString(), u.view)),
       highlightExtension,
+      resourceFoldExtensions, // FILE-FORMAT §3.1: payloads fold behind a summary
     ];
     const state = activeEditors.get(machine)?.state ?? editorStates.get(machine) ?? EditorState.create({
       doc: machine.snapshot().codeText,
@@ -132,6 +127,7 @@ export function CodeEditor({ machine, revealRef, onCaretObject }: CodeEditorProp
     if (state.doc.toString() !== current) {
       v.dispatch({ changes: minimalChange(state.doc.toString(), current) });
     }
+    foldResourcesByDefault(v);
     // F-22 canvas → code: select the entity's statement lines
     // F-24: undo/redo through the editor's own history command.
     const undoCode = () => undo(v);
@@ -181,6 +177,17 @@ export function CodeEditor({ machine, revealRef, onCaretObject }: CodeEditorProp
       <ProblemsPanel snapshot={snap} />
     </div>
   );
+}
+
+/** Parser diagnostics as CodeMirror marks: parser line:col → offsets (FR-K3). */
+function lintDiagnostics(machine: SyncMachine): CmDiagnostic[] {
+  const snap = machine.snapshot();
+  return snap.diagnostics.map((d) => ({
+    from: posToOffset(snap.codeText, d.line, d.col),
+    to: Math.min(posToOffset(snap.codeText, d.line, d.col) + 1, snap.codeText.length),
+    severity: d.severity === 'warning' ? 'warning' : 'error',
+    message: `${d.code}: ${d.message}`,
+  }));
 }
 
 /** line:col (1-based) → string offset for CM marks (WP3). */
