@@ -1,6 +1,6 @@
 # Diagram browser and canvas adoption — implementation plan
 
-**Status:** Goals 0–2 complete; Goals 3–12 pending
+**Status:** Goals 0–4 complete; Goals 5–12 pending
 **Requirements:** [Diagram browser and canvas adoption UX](UX-ADOPTION-UPDATE.md)
 **Evidence log:** [Diagram browser and canvas adoption](milestones/UX-ADOPTION.md) — decisions,
 per-goal command output, screenshot review, handoffs
@@ -360,6 +360,8 @@ Run existing copy/delete and stacking suites as well when their shared code is t
 ---
 
 ### Goal 4 — Read-only preview renderer
+
+**Status:** done — implementation and evidence in the [milestone log](milestones/UX-ADOPTION.md#goal-4--read-only-document-preview-renderer).
 
 **Objective:** extract an isolated, cancellable preview pipeline reusable by Diagrams cards
 and CLI rendering, without changing the editor's appearance.

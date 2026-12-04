@@ -27,7 +27,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | 1 | done | Text/raster resource format, trailing printer section | [§ Goal 1](#goal-1--resource-format-and-canonical-trailing-section) |
 | 2 | done | Nested-group format, validation, layout, conversion | [§ Goal 2](#goal-2--nested-groups) |
 | 3 | done | Pure containment and stacking operations | [§ Goal 3](#goal-3--pure-containment-and-stacking-operations) |
-| 4 | pending | Read-only document preview renderer | — |
+| 4 | done | Read-only document preview renderer | [§ Goal 4](#goal-4--read-only-document-preview-renderer) |
 | 5 | pending | Diagrams home, Back action, preserved editor session | — |
 | 6 | pending | Resource resolution, raster drawing, broken-resource state | — |
 | 7 | pending | Image ingest, picker import, selected-object paste | — |
@@ -394,6 +394,111 @@ Known risks: stacking normalisation renumbers the run above a squeezed block, so
   geometry, so a manual membership is only safe until that object is moved again
 Next goal and dependency status: Goal 4 unblocked; Goals 5, 6 and 11 consume these
   operations
+Worktree/branch state: feat/ux-adoption, committed per goal
+```
+
+## Goal 4 — Read-only document preview renderer
+
+**Objective:** extract one isolated, cancellable preview pipeline reusable by Diagrams
+cards and CLI rendering, without changing the editor's appearance.
+**Completed:** 2026-12-04.
+
+### Implemented
+
+- `web/src/engine/preview/documentPreview.ts` (new): the `DocumentPreviewRenderer` port.
+  Input is path, source, read-only workspace port, width/height, theme, cancellation
+  signal (plus two CLI-only knobs: a style package and `requireDrawingStyle`). The
+  result is a `svg` result with nonfatal diagnostics, a typed `invalid-document`
+  result, or `cancelled` with a reason. `renderDocumentSvg` is the synchronous core
+  the CLI needs; `createDocumentPreviewRenderer` adds supersede/cancel/dispose.
+- Parse → drawing style → host + controller → saved-or-auto layout → fades → fitted
+  camera → standalone SVG now lives here. `cliRender.ts` keeps only its own contract
+  (explicit theme, style-package flag, `data-cli-render` marker) and delegates.
+- **No global theme mutation.** The palette is read from the preview's own host
+  element, so `document.documentElement.dataset.theme` is never written. `app.css`
+  now names a subtree twin (`[data-theme='light']`, `[data-theme='dark']`) in the same
+  selector list as the root tokens, and `appTokens.test.ts` fails if the twins drift
+  from the root theme.
+- **No shared SVG ids.** `SceneRenderer`/`CanvasController` accept an `idPrefix`;
+  every preview render gets its own (`pv<n>-`), so a card and the editor (or two
+  cards) cannot resolve each other's markers or grid patterns. The editor leaves the
+  prefix empty, so its DOM ids are unchanged.
+- **Read-only dependencies.** Imports resolve through `PreviewWorkspace { read }` —
+  a port with no write, create, or navigation method — and resolution errors become
+  warnings (`I-MISSING`, `I-CYCLE`, `I-ESCAPE`, `I-UNREADABLE`) instead of blanking
+  the picture.
+- **Cleanup.** The controller is destroyed and, for offscreen (card) renders, the host
+  leaves the document in a `finally`. The CLI's inline host is the screenshot surface,
+  so it stays until the next render replaces it (that was the old CLI root's job).
+  No object URLs are created at any point.
+- `exportSvg`/`svgExportStyle` gained an optional palette element instead of always
+  reading `document.documentElement`; the editor keeps the old default.
+
+### Evidence
+
+```text
+$ npm run check
+clean (tsc both configs + eslint)
+
+$ npx vitest run web/src/engine/preview web/src/engine/render
+Test Files  28 passed (28)
+Tests       369 passed (369)
+
+$ npm test
+Test Files  181 passed (181)
+Tests      2051 passed (2051)
+coverage: engine/preview 94.18% lines / 72.63% branches / 96.29% functions
+
+$ npm run build && bash scripts/check-selfcontained.sh
+built in ~150 ms; check-selfcontained: OK — no external-origin resource loads
+
+$ go test ./... -count=1
+ok cmd/panelcraft 2.550s (incl. headless Chrome SVG/PNG/Mermaid renders)
+ok internal/{corpus,ir,pdl,server,storage}
+```
+
+`documentPreview.test.ts` covers: self-contained SVG, typed invalid results for
+unparsable source and non-positive frames, style fallback as a warning versus
+`requireDrawingStyle`, import resolution through the read port, missing imports,
+no external URL for icons/fonts/markers, two concurrent previews (newest wins, the
+older reports `superseded`), id-disjoint repeats, pre-abort and mid-flight abort,
+dispose-before/after render, listener balance with no object URLs, theme
+idempotence, independent renderers, and preview/CLI output parity.
+
+Slice 1 of the plan ("existing CLI SVG output remains equivalent") was checked
+directly, not just by the old assertions: rendering the same saved-layout and
+auto-layout documents through the pre-extraction `cliRender.ts` (taken from `HEAD`)
+and through `renderDocumentSvg` produced byte-identical SVG for light and dark after
+normalising only the intentional `pv<n>-` id prefix and the `data-cli-render` /
+`data-static-render` markers. The probe was a throwaway test, deleted afterwards.
+
+### Bugs the tests caught
+
+- The first cut removed the offscreen host in a `finally` for every placement, which
+  broke `panelcraft render --out x.png`: the headless screenshot captured a blank
+  page (the Go render test reported 230 400 near-white pixels). The fix is the
+  explicit `placement: 'inline'` capture surface, which also removes the CLI's
+  dependence on the page's own theme.
+- The first `appTokens.test.ts` helper could not read a selector list, so the scoped
+  theme blocks silently resolved to the wrong rule; the helper now matches
+  `selector, …{` and a dedicated test compares the twins declaration by declaration.
+
+### Handoff
+
+```text
+Goal and scope: 4 — read-only document preview renderer
+Completed behavior: DocumentPreviewRenderer port (path, source, read-only workspace
+  port, width/height, theme, signal → SVG + diagnostics | invalid | cancelled);
+  CLI path delegates to it; per-render SVG id prefix; subtree-scoped themes
+Tests actually run: commands above
+Screenshot/vision evidence: none — no editor or card surface exists yet (Goal 5
+  mounts cards); CLI output proven equivalent to the pre-extraction renderer
+Known risks: a preview still composes the canvas controller, so a controller change
+  affects exports; the CLI host stays in the page until the next render (single
+  capture surface by design); `placement: 'inline'` is the only path that relies on
+  a page screenshot
+Next goal and dependency status: Goal 5 consumes this port for lazy cards; Goals 6
+  and 11 reuse it for broken-resource and container rendering
 Worktree/branch state: feat/ux-adoption, committed per goal
 ```
 

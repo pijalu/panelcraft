@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Design tokens per docs/STYLE-GUIDE.md — single source of truth (M2-WP5:
-   shapes/colors reference CSS custom properties only, never hard-coded). */
-:root {
+   shapes/colors reference CSS custom properties only, never hard-coded).
+   The `[data-theme]` halves of each selector let a subtree carry a theme of its
+   own: read-only previews render a light and a dark card side by side inside the
+   application, so they must not depend on — or mutate — the root attribute. */
+:root,
+[data-theme='light'] {
   color-scheme: light;
   --pc-bg: #ffffff;
   --pc-surface: #f5f6f8;
@@ -99,13 +103,18 @@
   --pc-warn-bg-fg: #78350f;
 }
 
-/* Headless export must capture final theme/geometry, never a transition frame. */
+/* Headless export must capture final theme/geometry, never a transition frame.
+   `data-static-render` marks every read-only render (CLI export and preview
+   cards): a picture of a file never animates. */
 .pc-canvas[data-cli-render='true'],
-.pc-canvas[data-cli-render='true'] * {
+.pc-canvas[data-cli-render='true'] *,
+.pc-canvas[data-static-render='true'],
+.pc-canvas[data-static-render='true'] * {
   animation: none !important;
   transition: none !important;
 }
-:root[data-theme='dark'] {
+:root[data-theme='dark'],
+[data-theme='dark'] {
   color-scheme: dark;
   --pc-bg: #14161a;
   --pc-surface: #1e2126;

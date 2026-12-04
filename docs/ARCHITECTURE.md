@@ -25,7 +25,8 @@ Git mode adds a same-origin persistence API; no third-party origin receives work
 | `web/src/engine/anim` | animation plan builder, reduced-motion | flows |
 | `web/src/workspace` | virtual FS, ZIP, IndexedDB/HTTP/directory storage adapters, optional Git history, undo | model |
 | `web/src/ui` | Preact components, panels, dialogs | engine + workspace via ports |
-| `web/src/cliRender` | storage-free browser entry for standalone SVG/PNG rendering | engine + canvas controller |
+| `web/src/engine/preview` | read-only document preview port: PDL → self-contained SVG, cancellable, no global theme or DOM state | model, format, layout, render, canvas controller, workspace (read-only) |
+| `web/src/cliRender` | storage-free browser entry for standalone SVG/PNG rendering; delegates to `engine/preview` | engine + preview |
 | `cmd/panelcraft` | CLI entry (serve/validate/convert/render/version) | internal/*, web |
 | `internal/server` | embedded SPA HTTP shell (CSP, fallback, read-only /files/*, optional workspace API) | web (dist), storage |
 | `internal/storage` | confined filesystem/Git stores, optimistic revisions and local history | go-git |
@@ -38,9 +39,15 @@ Git mode adds a same-origin persistence API; no third-party origin receives work
 
 Engine and workspace never import `ui` or browser globals directly — they
 depend on interfaces ("ports"): `LayoutEngine`, `Storage`, `Clock`,
-`AnimPlayer`. UI composes concrete adapters; tests substitute fakes
-(in-memory storage, fake-indexeddb, deterministic clock). This keeps
-`engine/*` pure and corpus-parity testable on both TS and Go sides.
+`AnimPlayer`, `DocumentPreviewRenderer`. UI composes concrete adapters; tests
+substitute fakes (in-memory storage, fake-indexeddb, deterministic clock). This
+keeps `engine/*` pure and corpus-parity testable on both TS and Go sides.
+
+`engine/preview` is the one engine package that composes the canvas controller, much
+as `cliRender` did before it: a scene has to be serialized into SVG by the same
+renderer the editor uses, or a preview would not look like the file. It stays
+read-only — no undo, no persistence, no flows — and it is the only place outside
+the editor that serializes a document.
 
 ### Workspace persistence adapters
 

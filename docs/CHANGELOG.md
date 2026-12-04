@@ -4,6 +4,21 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — one read-only preview renderer for exports and cards
+
+- A single read-only preview port turns PDL source into a self-contained SVG with
+  nonfatal diagnostics, a typed invalid-document result, or a cancelled result. The
+  `panelcraft render` browser entry now delegates to it, so an exported file and a
+  preview card cannot draw the same document differently.
+- Previews take their theme from their own host element instead of mutating the
+  application's root theme attribute, and every render owns its SVG `defs` id space.
+  A light and a dark preview can therefore render at the same time, next to the
+  editor, without sharing ids or changing what the editor shows.
+- Previews resolve imports through a read-only port (never write or navigate),
+  report missing/cyclic imports as warnings, and release their DOM, listeners and
+  controller on disposal; a superseded render is reported stale instead of painting
+  over a newer one.
+
 ## Unreleased — containers: nested boundaries (IR v16)
 
 - A `group` may contain another `group`. The flat-group restriction (`P105`

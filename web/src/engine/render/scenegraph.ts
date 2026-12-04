@@ -131,9 +131,13 @@ function structuralKeyLink(l: SceneLink): string {
   return l.label === undefined ? 'nolabel' : 'label';
 }
 
-/** `url(#…)` for a marker shape; `none` removes the marker attribute. */
-function markerRef(shape: MarkerShape): string {
-  return shape === 'none' ? 'none' : `url(#pc-marker-${shape})`;
+/**
+ * `url(#…)` for a marker shape; `none` removes the marker attribute. The prefix
+ * keeps two live scene graphs in one document from sharing an id: a preview card
+ * and the editor must never resolve each other's marker definitions.
+ */
+function markerRef(shape: MarkerShape, idPrefix: string): string {
+  return shape === 'none' ? 'none' : `url(#${idPrefix}pc-marker-${shape})`;
 }
 
 /** Everything `updateLink` writes besides the polyline (F-12 visual model). */
@@ -166,15 +170,20 @@ export class SceneRenderer {
   private labelPlacements: ReturnType<typeof layoutLinkLabels> = new Map();
   private labelEntries = new Map<string, LabelEntry>();
   private measure: TextMeasurer = stubMeasurer;
+  /** Per-instance `defs` id prefix (`''` for the editor's canvas). */
+  private readonly idPrefix: string;
   private drawingStyle: ResolvedDrawingStyle = {
     requestedId: '', definition: TECHNICAL_STYLE, fallback: false,
   };
   private scene: Scene = { objects: [], links: [] };
 
-  constructor(svg: SVGSVGElement, options: { measure?: TextMeasurer } = {}) {
+  constructor(svg: SVGSVGElement, options: { measure?: TextMeasurer; idPrefix?: string } = {}) {
     this.svg = svg;
     // Labels wrap on measured text, not a character count (UX08-WP10).
     this.measure = options.measure ?? stubMeasurer;
+    // Read-only previews share the document with the editor (Goal 4): a prefix
+    // makes their `defs` ids unique instead of relying on separate documents.
+    this.idPrefix = options.idPrefix ?? '';
     this.svg.textContent = '';
     this.svg.appendChild(this.makeDefs());
     this.worldEl = this.el('g') as SVGGElement;
@@ -266,7 +275,7 @@ export class SceneRenderer {
   /** Dots: one faint dot per GRID_SIZE cell. */
   private makeDotPattern(): SVGPatternElement {
     const pattern = this.el('pattern') as SVGPatternElement;
-    pattern.setAttribute('id', 'pc-grid-pattern-dots');
+    pattern.setAttribute('id', `${this.idPrefix}pc-grid-pattern-dots`);
     pattern.setAttribute('width', String(GRID_SIZE));
     pattern.setAttribute('height', String(GRID_SIZE));
     pattern.setAttribute('patternUnits', 'userSpaceOnUse');
@@ -286,7 +295,7 @@ export class SceneRenderer {
    */
   private makeLinePattern(): SVGPatternElement {
     const pattern = this.el('pattern') as SVGPatternElement;
-    pattern.setAttribute('id', 'pc-grid-pattern-lines');
+    pattern.setAttribute('id', `${this.idPrefix}pc-grid-pattern-lines`);
     pattern.setAttribute('width', String(GRID_SIZE));
     pattern.setAttribute('height', String(GRID_SIZE));
     pattern.setAttribute('patternUnits', 'userSpaceOnUse');
@@ -309,7 +318,7 @@ export class SceneRenderer {
     const paint = this.gridType !== 'off' && this.zoom >= MIN_GRID_ZOOM;
     this.gridRect.setAttribute('display', paint ? '' : 'none');
     if (!paint) return;
-    this.gridRect.setAttribute('fill', `url(#pc-grid-pattern-${this.gridType})`);
+    this.gridRect.setAttribute('fill', `url(#${this.idPrefix}pc-grid-pattern-${this.gridType})`);
   }
 
   private makeLayer(name: string): SVGGElement {
@@ -330,7 +339,7 @@ export class SceneRenderer {
 
   private makeMarker(shape: Exclude<MarkerShape, 'none'>): SVGMarkerElement {
     const marker = this.el('marker') as SVGMarkerElement;
-    marker.setAttribute('id', `pc-marker-${shape}`);
+    marker.setAttribute('id', `${this.idPrefix}pc-marker-${shape}`);
     marker.setAttribute('viewBox', '0 0 10 10');
     marker.setAttribute('refX', shape === 'circle' || shape === 'diamond' || shape === 'square' ? '5' : '9');
     marker.setAttribute('refY', '5');
@@ -348,7 +357,7 @@ export class SceneRenderer {
   private rebuildMarkerDefs(): void {
     const defs = this.svg.querySelector('defs');
     if (!defs) return;
-    for (const marker of [...defs.querySelectorAll('marker[id^="pc-marker-"]')]) marker.remove();
+    for (const marker of [...defs.querySelectorAll(`marker[id^="${this.idPrefix}pc-marker-"]`)]) marker.remove();
     for (const shape of ['arrow', 'open', 'diamond', 'circle', 'square'] as const) defs.appendChild(this.makeMarker(shape));
   }
 
@@ -436,8 +445,8 @@ export class SceneRenderer {
     const warnings = link.warnings ?? [];
     const attrs: ElSpec['attrs'] = {
       class: 'pc-route',
-      'marker-end': markerRef(link.head ?? 'arrow'),
-      'marker-start': markerRef(link.tail ?? 'none'),
+      'marker-end': markerRef(link.head ?? 'arrow', this.idPrefix),
+      'marker-start': markerRef(link.tail ?? 'none', this.idPrefix),
       d: pointsToPath(link.points, link.route, link.ends),
     };
     if (link.width !== undefined) attrs['stroke-width'] = String(link.width);

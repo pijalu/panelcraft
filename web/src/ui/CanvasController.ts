@@ -266,6 +266,12 @@ export interface ControllerOptions {
    * signal, because the controller cannot know what a press means elsewhere.
    */
   onUserPointer?: () => void;
+  /**
+   * Prefix for the canvas' SVG `defs` ids (markers, grid patterns). Read-only
+   * previews render into the same document as the editor, so each instance
+   * needs its own id space; the editor leaves it empty.
+   */
+  idPrefix?: string;
 }
 
 const KIND_LABELS = {
@@ -587,7 +593,7 @@ export class CanvasController {
     this.onGridShortcut = opts.onGridShortcut;
     this.onUserPointer = opts.onUserPointer;
     // UX08-WP10: labels wrap on measured text, so the renderer gets the port.
-    this.renderer = new SceneRenderer(svg, { measure: this.measure });
+    this.renderer = new SceneRenderer(svg, { measure: this.measure, idPrefix: opts.idPrefix });
     this.attach();
     this.render();
   }

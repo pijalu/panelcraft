@@ -118,9 +118,18 @@ function embeddedStyles(): string {
     .join('\n');
 }
 
-/** Freeze the computed palette and local font on the exported SVG root. */
-export function svgExportStyle(width: number, height: number): string {
-  const computed = getComputedStyle(document.documentElement);
+/**
+ * Freeze the computed palette and local font on the exported SVG root. The
+ * palette is read from `paletteOf` — the default is the document root, while a
+ * read-only preview passes its own host so it can pick a theme without mutating
+ * the application's root attributes.
+ */
+export function svgExportStyle(
+  width: number,
+  height: number,
+  paletteOf: Element = document.documentElement,
+): string {
+  const computed = getComputedStyle(paletteOf);
   const vars = EXPORT_VARS.map((name) => {
     const value = computed.getPropertyValue(name).trim();
     return value ? `${name}:${value};` : '';
@@ -155,7 +164,7 @@ function paintedBounds(svg: SVGSVGElement): Rect | null {
 }
 
 /** Clone the live canvas into a styled, intrinsically sized standalone SVG. */
-export function exportSvg(svg: SVGSVGElement): string {
+export function exportSvg(svg: SVGSVGElement, options: { paletteOf?: Element } = {}): string {
   const { width, height } = exportSize(svg);
   // Chromium reports zero boxes on detached SVG, so measure before cloning.
   const bounds = paintedBounds(svg);
@@ -174,7 +183,7 @@ export function exportSvg(svg: SVGSVGElement): string {
   } else {
     source.setAttribute('viewBox', `0 0 ${width} ${height}`);
   }
-  source.setAttribute('style', svgExportStyle(width, height));
+  source.setAttribute('style', svgExportStyle(width, height, options.paletteOf));
   const style = document.createElementNS(SVG_NS, 'style');
   style.textContent = embeddedStyles();
   source.insertBefore(style, source.firstChild);

@@ -34,11 +34,18 @@ type Tokens = Map<string, string>;
  */
 const RUNTIME_TOKENS = new Set(['shape-fill', 'shape-stroke', 'label-fill', 'flows-w']);
 
+/**
+ * Declarations of the first rule whose selector list starts with `selector`.
+ * A token block names its subtree-scoped twin (`[data-theme='dark']`) in the same
+ * selector list, so the match is "selector, then `,` or `{`".
+ */
 function block(selector: string): string {
-  const start = css.indexOf(`${selector} {`);
-  if (start === -1) throw new Error(`missing CSS block ${selector}`);
-  const end = css.indexOf('}', start);
-  return css.slice(start, end);
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`${escaped}\\s*(?:,[^{]*)?\\{`).exec(css);
+  if (match === null) throw new Error(`missing CSS block ${selector}`);
+  const brace = match.index + match[0].length - 1;
+  const end = css.indexOf('}', brace);
+  return css.slice(brace, end);
 }
 
 function declarations(source: string): Tokens {
@@ -52,6 +59,13 @@ function declarations(source: string): Tokens {
 
 const light: Tokens = new Map(declarations(block(':root')));
 const dark: Tokens = new Map([...declarations(block(":root[data-theme='dark']")), ...light]);
+
+/** Declarations of the subtree-scoped twin of a token block (preview cards). */
+const lightScoped: Tokens = new Map(declarations(block("[data-theme='light']")));
+const darkScoped: Tokens = new Map(declarations(block("[data-theme='dark']")));
+/** The root halves, unmerged: same selector list, same declarations. */
+const lightRoot: Tokens = new Map(declarations(block(':root')));
+const darkRoot: Tokens = new Map(declarations(block(":root[data-theme='dark']")));
 
 function channel(value: number): number {
   const c = value / 255;
@@ -80,6 +94,18 @@ describe('application chrome tokens (UX08-WP03)', () => {
     for (const [theme, tokens] of [['light', light], ['dark', dark]] as const) {
       const missing = CHROME_TOKENS.filter((token) => !tokens.has(token));
       expect(missing, `${theme} theme missing tokens`).toEqual([]);
+    }
+  });
+
+  it('keeps the subtree-scoped theme twin identical to the root theme', () => {
+    // Preview cards theme a container, not the root. The two must never drift:
+    // a preview would then show a different palette from the editor it opens.
+    for (const [name, scoped, root] of [
+      ['light', lightScoped, lightRoot], ['dark', darkScoped, darkRoot],
+    ] as const) {
+      expect(scoped.size).toBeGreaterThan(20);
+      const differing = [...root].filter(([token, value]) => scoped.get(token) !== value);
+      expect(differing, `${name} scoped theme differs from the root theme`).toEqual([]);
     }
   });
 

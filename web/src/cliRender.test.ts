@@ -48,11 +48,16 @@ describe('CLI browser renderer (SPEC S6/FR-X)', () => {
     expect(svg).toContain('places order');
   });
 
-  it('uses the explicit CLI theme instead of the application root preference', () => {
+  it('uses the explicit CLI theme without touching the application root', () => {
+    // The palette comes from the render's own host element (`data-theme`), so the
+    // CLI theme never depends on — or mutates — the application root preference.
     const computed = window.getComputedStyle;
+    const themed: string[] = [];
     vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
-      if (element !== document.documentElement) return computed(element, pseudo);
-      const dark = document.documentElement.dataset.theme === 'dark';
+      const theme = (element as HTMLElement).dataset?.theme;
+      if (theme !== 'light' && theme !== 'dark') return computed(element, pseudo);
+      themed.push(theme);
+      const dark = theme === 'dark';
       const values: Record<string, string> = {
         '--pc-bg': dark ? '#14161a' : '#ffffff',
         '--pc-panel-bg': dark ? '#1e2126' : '#ffffff',
@@ -71,9 +76,28 @@ describe('CLI browser renderer (SPEC S6/FR-X)', () => {
     const dark = renderDiagram(SOURCE, { width: 800, theme: 'dark' });
     expect(dark.svg).toContain('--pc-bg:#14161a');
     expect(dark.svg).toContain('--pc-panel-bg:#1e2126');
-    expect(document.querySelector('[data-cli-render-root] svg')?.getAttribute('style'))
-      .toContain('--pc-bg:#14161a');
+    // Both palettes were read from preview hosts, never from the app root.
+    expect([...new Set(themed)]).toEqual(['light', 'dark']);
     expect(document.documentElement.dataset.theme).toBe('light');
+    // The render leaves exactly one capture surface behind, not one per call.
+    expect(document.querySelectorAll('[data-preview-host]').length).toBe(1);
+  });
+
+  it('places an inline render at the viewport origin for page screenshots', () => {
+    // The CLI captures PNG from the page itself, so its render must fill the frame
+    // and paint its own background instead of hiding offscreen.
+    const seen: string[] = [];
+    const computed = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const host = element as HTMLElement;
+      if (host.dataset?.theme !== 'dark') return computed(element, pseudo);
+      seen.push(host.getAttribute('style') ?? '');
+      return { getPropertyValue: () => '' } as unknown as CSSStyleDeclaration;
+    });
+    renderDiagram(SOURCE, { width: 320, theme: 'dark' });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen[0]).toContain('left:0;top:0');
+    expect(seen[0]).toContain('width:320px');
   });
 
   it('rejects a legacy named view instead of silently rendering another layout', () => {

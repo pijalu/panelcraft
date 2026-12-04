@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Isolated browser entry for `panelcraft render` (SPEC S6/FR-X). No workspace,
 // IndexedDB, service worker or network access: the Go CLI supplies PDL directly.
-import { parsePDL } from './engine/format/parser';
-import { dagreLayoutGeometry } from './engine/layout/dagre';
-import { fitRect, unionRects } from './engine/render/viewport';
-import { CanvasController, DEFAULT_SHAPE } from './ui/CanvasController';
-import { docToState } from './workspace/workspace';
-import { iconAssetsOf } from './engine/render/iconAssets';
-import { exportSvg, svgExportStyle } from './workspace/io';
-import { effectiveLayout, fadeSets } from './ui/layoutDoc';
-import { parentMap } from './engine/model/parents';
-import { createDrawingStyleRegistry, type DrawingStylePackage } from './engine/render/drawingStyle';
-import { parseDrawingStylePackage } from './engine/render/drawingStylePackage';
+//
+// The render itself lives in the shared read-only preview port
+// (`engine/preview/documentPreview`), so the CLI and the Diagrams cards cannot
+// drift apart. Only the CLI's own contract stays here: the explicit theme, the
+// style-package flag, and the marker attributes the headless harness relies on.
+import { renderDocumentSvg, type PreviewDiagnostic } from './engine/preview/documentPreview';
 
 export interface CliRenderOptions {
   width: number;
@@ -27,108 +22,29 @@ export interface CliRenderResult {
   height: number;
 }
 
-function parseSource(source: string) {
-  const result = parsePDL(source);
-  const failure = result.diagnostics.find((d) => d.severity === 'error');
-  if (result.doc === null || failure) {
-    const d = failure ?? result.diagnostics[0];
-    throw new Error(d ? `${d.code} at ${d.line}:${d.col}: ${d.message}` : 'PDL parse failed');
-  }
-  return result.doc;
+/** Thrown for input the CLI must reject instead of rendering a substitute. */
+function cliError(diagnostics: PreviewDiagnostic[], message: string): Error {
+  const first = diagnostics.find((d) => d.severity === 'error');
+  return new Error(first ? `${first.code} at ${first.line ?? 0}:${first.col ?? 0}: ${first.message}` : message);
 }
-
-function standaloneSvg(svg: SVGSVGElement, width: number, height: number): string {
-  const clone = svg.cloneNode(true) as SVGSVGElement;
-  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  clone.setAttribute('width', String(width));
-  clone.setAttribute('height', String(height));
-  clone.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  // Chrome captures PNG after renderDiagram restores the application root.
-  // Freeze the same explicit CLI palette on the live SVG for that screenshot.
-  svg.setAttribute('style', svgExportStyle(width, height));
-  return exportSvg(clone);
-}
-
 
 /** Render PDL synchronously after the browser bundle has loaded. */
 export function renderDiagram(source: string, options: CliRenderOptions): CliRenderResult {
-  const root = document.documentElement;
-  const previous = root.dataset.theme;
-  root.dataset.theme = options.theme;
-  try {
-    return renderDiagramInTheme(source, options);
-  } finally {
-    if (previous === undefined) delete root.dataset.theme;
-    else root.dataset.theme = previous;
-  }
-}
-
-function cliDrawingStyle(sourceId: string | undefined, rawPackage: string | undefined) {
-  let custom: DrawingStylePackage | undefined;
-  if (rawPackage !== undefined && rawPackage !== '') custom = parseDrawingStylePackage(rawPackage);
-  if (custom && custom.id !== sourceId) {
-    throw new Error(`style package id '${custom.id}' does not match document drawingStyle '${sourceId ?? ''}'`);
-  }
-  const registry = createDrawingStyleRegistry(custom ? [custom] : []);
-  const resolved = registry.resolve(sourceId);
-  if (resolved.fallback) {
-    throw new Error(`drawingStyle '${resolved.requestedId}' is unavailable; pass --style-package style.json with matching id '${resolved.requestedId}'`);
-  }
-  return resolved;
-}
-
-function renderDiagramInTheme(source: string, options: CliRenderOptions): CliRenderResult {
-  const doc = parseSource(source);
-  const drawingStyle = cliDrawingStyle(doc.drawingStyle, options.stylePackage);
-  const width = options.width;
-  const height = options.height ?? Math.round(width * 9 / 16);
-  if (!Number.isFinite(width) || width <= 0) throw new Error('width must be a positive number');
-
-  document.querySelectorAll('[data-cli-render-root]').forEach((el) => el.remove());
-  const root = document.createElement('div');
-  root.dataset.cliRenderRoot = 'true';
-  root.setAttribute('style', `width:${width}px;height:${height}px;background:var(--pc-canvas);`);
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('class', 'pc-canvas');
-  svg.dataset.cliRender = 'true';
-  svg.setAttribute('width', String(width));
-  svg.setAttribute('height', String(height));
-  root.appendChild(svg);
-  document.body.appendChild(root);
-
-  const ctrl = new CanvasController(svg);
-  ctrl.setDrawingStyle(drawingStyle);
-  ctrl.setIconAssets(iconAssetsOf(doc)); // IR v9: document icons render in exports
-  try {
-    ctrl.loadState(docToState(doc));
-    const ev = effectiveLayout(doc);
-    if (ev.layout.mode === 'auto') {
-      const current = ctrl.currentPositions();
-      const parentOf = parentMap(doc);
-      const nodes = doc.objects.map((o) => ({
-        id: o.id,
-        parent: parentOf.get(o.id),
-        size: { width: DEFAULT_SHAPE[o.kind]?.w ?? 120, height: DEFAULT_SHAPE[o.kind]?.h ?? 60 },
-        pinnedAt: ev.pins.has(o.id) ? (ev.positions.get(o.id) ?? current[o.id]) : undefined,
-      }));
-      const edges = doc.links.map((l) => ({ from: l.from, to: l.to, label: l.label }));
-      const geometry = dagreLayoutGeometry(nodes, edges, { dir: ev.layout.dir });
-      ctrl.applyPositions(geometry.positions);
-      const positioned = ctrl.snapshot;
-      ctrl.loadState({
-        ...positioned,
-        objects: positioned.objects.map((o) => {
-          const size = o.kind === 'group' ? geometry.sizes[o.id] : undefined;
-          return size ? { ...o, w: size.width, h: size.height, size: { w: size.width, h: size.height } } : o;
-        }),
-      });
-    }
-    const faded = fadeSets(doc, ev);
-    ctrl.setFaded(faded.objects, faded.links);
-    const bounds = unionRects(ctrl.snapshot.objects);
-    if (bounds) ctrl.applyCamera(fitRect(bounds, { w: width, h: height }));
-    return { svg: standaloneSvg(svg, width, height), width, height };
-  } finally {
-    ctrl.destroy();
-  }
+  const result = renderDocumentSvg({
+    path: '',
+    source,
+    width: options.width,
+    height: options.height,
+    theme: options.theme,
+    // The headless PNG capture screenshots the page: the render must fill the
+    // frame and paint its own palette, not sit offscreen.
+    placement: 'inline',
+    drawingStylePackage: options.stylePackage,
+    requireDrawingStyle: true,
+    // The headless PNG capture and the C4 golden assert these markers, and the
+    // stylesheet freezes transitions on them so no capture catches a mid-frame.
+    svgAttributes: { 'data-cli-render': 'true' },
+  });
+  if (result.kind !== 'svg') throw cliError(result.diagnostics, result.message);
+  return { svg: result.svg, width: result.width, height: result.height };
 }
