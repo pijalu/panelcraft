@@ -1047,15 +1047,15 @@ offer a parser-safe copy of the diagram for a reader or a language model.
 $ npm run check                                  # tsc + eslint: clean
 $ npx vitest run web/src/ui/codeview web/src/engine/format
  Test Files  40 passed (40)
-      Tests  458 passed (458)
+      Tests  468 passed (468)
 $ npm run build                                  # ok
 $ npx playwright test e2e/resource-code-view.spec.ts e2e/doc01-context-menu.spec.ts
-  15 passed (5.3s)
+  16 passed (5.3s)
 $ npm test
  Test Files  192 passed (192)
-      Tests  2189 passed (2189)                  # coverage thresholds met
+      Tests  2199 passed (2199)                  # coverage thresholds met
 $ npx playwright test                            # full suite
-  372 passed (2.2m)
+  373 passed (2.2m)
 $ go build ./... && go test ./... && go vet ./...  # ok
 $ bash scripts/check-selfcontained.sh            # OK — no external-origin loads
 $ bash scripts/check-docs.sh                     # OK — 9 docs, links resolve, .pcd valid
