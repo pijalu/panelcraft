@@ -1,0 +1,155 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+
+# UX-ADOPTION — Diagram browser and canvas adoption
+
+**Status:** in progress — Goal 0 complete, Goals 1–12 pending.
+**Logged:** 2026-11-20
+**Requirements:** [Diagram browser and canvas adoption UX](../UX-ADOPTION-UPDATE.md)
+**Plan:** [Goal-ready implementation plan](../UX-ADOPTION-IMPLEMENTATION-PLAN.md)
+
+## Purpose
+
+One log for the whole workstream. The plan owns the task breakdown; this file owns
+the evidence. A goal is complete only when its row links to a section below that
+lists the commands actually run, their real output, and the screenshots reviewed.
+"Should pass" is not evidence, and a green build of the previous goal proves
+nothing about the next one.
+
+Commit the goal before marking it complete. If a goal cannot be finished, record
+the concrete blocker and the exact unblocking input here and leave its row
+`blocked` — an unfinished requirement stays visible instead of disappearing.
+
+## Goal status
+
+| Goal | Status | Deliverable | Evidence |
+|---|---|---|---|
+| 0 | done | Ratified contracts and acceptance fixtures | [§ Goal 0](#goal-0--ratify-contracts-and-acceptance-fixtures) |
+| 1 | pending | Text/raster resource format, trailing printer section | — |
+| 2 | pending | Nested-group format, validation, layout, conversion | — |
+| 3 | pending | Pure containment and stacking operations | — |
+| 4 | pending | Read-only document preview renderer | — |
+| 5 | pending | Diagrams home, Back action, preserved editor session | — |
+| 6 | pending | Resource resolution, raster drawing, broken-resource state | — |
+| 7 | pending | Image ingest, picker import, selected-object paste | — |
+| 8 | pending | Resource folding, parser-driven structure copy | — |
+| 9 | pending | Behavior-preserving animation-channel isolation | — |
+| 10 | pending | Selection-driven simultaneous connection emphasis | — |
+| 11 | pending | Container gestures, membership editor, ordering commands | — |
+| 12 | pending | Integrated acceptance, performance, docs, archival | — |
+
+## Goal 0 — Ratify contracts and acceptance fixtures
+
+**Objective:** decide every user-visible rule before production code changes.
+**Completed:** 2026-11-20.
+
+### Decisions ratified
+
+| Subject | Decision | Where it is normative |
+|---|---|---|
+| SVG storage | Sanitized SVG **source text**, one quoted `text` line per source line; lines join with `\n` | [FILE-FORMAT §3.1](../FILE-FORMAT.md), errata E-28 |
+| Raster storage | PNG (alpha preserved) and JPEG as canonical Base64 of the **original bytes**, explicit `media`; no re-encode | FILE-FORMAT §3.1 |
+| Payload exclusivity | SVG = ≥1 `text` line, raster = exactly 1 `data` line; both or neither is `E121`; any other media type is `E115` | FILE-FORMAT §3.1, E-28 |
+| Legacy files | `data` SVG keeps parsing, is normalised to `text` on load, so printing migrates the file and every later round-trip is byte-stable | FILE-FORMAT §3.1, E-28 |
+| Resource section position | All `icon` declarations print **last**, after the layout section, in document order; the parser still accepts them anywhere | FILE-FORMAT §2, §11, E-29 |
+| Resource limits | 64 KiB SVG source and 512 KiB raster per declaration, 4 MiB decoded per document, 64 declarations, 2048 × 2048 px per raster | FILE-FORMAT §3.1 (`P208`) |
+| Broken resources | Object, label, geometry and reference survive; one placeholder with an accessible reason in canvas, exports and CLI; no network fetch, no built-in substitution, no blank document | FILE-FORMAT §3.1 |
+| Raster media check | Declared type must match the bytes' signature (`P221`); filename and MIME hints are never trusted | FILE-FORMAT §3.1, §10 |
+| Containers | One parent projection; full enclosure including touching edges; smallest-area parent; equal-area ties by document order; affected objects only; idempotent | FILE-FORMAT §3.4, E-30 |
+| Nesting diagnostics | `P105` unknown member, `P223` self/duplicate member, `P224` multi-parent, `P225` depth over 8, `P226` cycle; ambiguous documents are errors, never silent wins | FILE-FORMAT §3.4, §10 |
+| Mermaid nesting | Nested subgraphs convert in **both** directions; the previous "nested groups are a declared drop" entry is removed when Goal 2 regenerates the matrix | FILE-FORMAT §8, §9 |
+| Ordering commands | Four commands on visual order, contiguous block moves, auto objects receive real `z`, renumber before leaving the safe-integer range, automatic stacking only at creation | FILE-FORMAT §3, E-31 |
+| Keyboard and focus | Home Tab/arrow/`Enter` contract, focus return to the originating card, no new global shortcuts, keyboard-only group placement, membership and Arrange reachable as form/menu controls | [UX contract §2.6](../UX-ADOPTION-UPDATE.md) |
+| Image paste context | Canvas focus plus exactly one selected object only; every other surface keeps today's behavior; rejections are non-destructive | UX contract §2.6 |
+| Structure-only copy | Parses the clean document and prints without `icon` declarations; never strips text | UX contract §2.6 |
+
+ADR-0006 carries the amendment and keeps the superseded wording as history.
+
+### Existing tests and documentation that change on purpose
+
+These currently assert the pre-workstream behavior. Replacing them with positive
+assertions of the new behavior is part of the named goal — deleting coverage
+without a replacement assertion is not acceptable.
+
+| Location | Today's assertion | Changes in |
+|---|---|---|
+| `web/src/engine/model/validate.test.ts` "group inside group (nested) → P105" | nested group is invalid | Goal 2 |
+| `web/src/engine/model/validate.ts`, `internal/pdl/validation.go` nested-group branch | emits `P105 … (v1: flat groups)` | Goal 2 |
+| `web/src/engine/format/mermaidExport.ts` + `.test.ts` nested-group drop | declares nested groups as dropped | Goal 2 |
+| `web/src/engine/format/printer.test.ts`-family icon-position assertions | icons print after imports, before objects | Goal 1 |
+| `web/src/engine/format/parser.test.ts` icon payload cases | `data` is the only accepted payload | Goal 1 |
+| `web/src/engine/render/iconAssets*` unresolved-icon behavior | unusable icons draw nothing | Goal 6 |
+| `e2e/doc01-context-menu.spec.ts` "no stacking command is advertised" | stacking commands absent from menu and guide | Goal 11 |
+| `docs/USER-GUIDE.md` stacking/menu/containers/paste paragraphs | no commands, no nesting, no resource workflow | Goals 5, 7, 8, 10, 11 |
+| `docs/MERMAID-MATRIX.md` (generated) | nested-group drop listed | Goal 2 |
+| `e2e/lib/*` startup helpers (~99 specs assume the editor is the first screen) | `page.goto('/')` lands in the editor | Goal 5 |
+
+### Acceptance cases
+
+Named cases the matrix in the plan resolves to. Files marked *(new)* do not exist
+yet; a case is evidence only after the command that runs it is recorded below.
+
+| Requirement | Unit / pure case | Browser case |
+|---|---|---|
+| Initial preview home and Back | `web/src/ui/diagramsHome.test.tsx` *(new)* — search filter, bounded cache key, lazy activation | `e2e/diagrams-home.spec.ts` *(new)* — initial home, New/Import/Open/Search, Back |
+| Editor-state preservation | `web/src/ui/editorSession.test.ts` *(new)* — session ownership survives hide/show | `e2e/diagrams-home.spec.ts` *(new)* — viewport, selection, tabs, caret, both undo stacks |
+| Incident-link emphasis | `web/src/ui/selectionEmphasis.test.ts` *(new)* — projection, per-link speed/sparks/flip/bidir, cancellation | `e2e/selection-emphasis.spec.ts` *(new)* — simultaneous start, direction, counts, parallel links |
+| Reduced motion | same unit file — static emphasis, no travel | `e2e/selection-emphasis.spec.ts` *(new)* — live media change while selected |
+| SVG text and raster persistence | `web/src/engine/format/iconResources.test.ts` *(new)* + `internal/pdl/icon_resources_test.go` *(new)* | `e2e/item15-project-icons.spec.ts`, `e2e/icon-paste.spec.ts` |
+| Resources last in the file | printer/corpus idempotence cases; comment attachment after reorder | `e2e/resource-code-view.spec.ts` *(new)* — Format, save, reopen |
+| Broken resources | `web/src/engine/render/iconAssets.test.ts` — resolver categories | `e2e/resource-rendering.spec.ts` *(new)* — placeholder in canvas, picker, SVG/PNG export |
+| Safe local images | allowlist + signature + limit fixtures, shared TS⇄Go | network-blocked specs, `scripts/check-selfcontained.sh` |
+| One-action resource assignment | `web/src/workspace/iconIngest.test.ts` + one-diff/one-undo case | `e2e/icon-paste.spec.ts` — real clipboard and file input |
+| Full-enclosure nesting | `web/src/engine/model/containment.test.ts` *(new)* — enclosure, ties, cycles, idempotence | `e2e/container-membership.spec.ts` *(new)* — draw/create/move/resize/nest |
+| Manual membership | `web/src/engine/model/containment.test.ts` *(new)* — group-owned edits, candidate validity | `e2e/container-membership.spec.ts` *(new)* — Properties change/remove |
+| Front/back commands | `web/src/engine/model/stackingOps.test.ts` *(new)* — neighbour crossing, extremes, multi-select block | `e2e/doc01-context-menu.spec.ts` (rewritten positively) |
+| LLM-readable source | `web/src/engine/format/structureCopy.test.ts` *(new)* — exact copy vs structure copy | `e2e/resource-code-view.spec.ts` *(new)* — folded payloads, both copy paths |
+
+### Evidence
+
+```text
+$ bash scripts/check-docs.sh
+check-docs: OK — 9 docs, all links resolve, .pcd blocks valid
+
+$ bash scripts/check-jargon.sh main
+OK — no opaque identifier-only references added since main
+
+$ git diff --check
+(no output — no whitespace errors)
+```
+
+Reviewed by reading the rendered sections: FILE-FORMAT §2/§3.1/§3.4/§8/§9/§10/§11/§13/§15,
+ADR-0006 amendment, the UX contract §2.6, and this log's tables. No production code,
+corpus fixture, or dependency was touched in Goal 0.
+
+### Handoff
+
+```text
+Goal and scope: 0 — ratify contracts and acceptance fixtures
+Completed behavior: none (documentation only, by design)
+Files/contracts changed: FILE-FORMAT.md (§2, §3, §3.1, §3.4, §8, §9, §10, §11, §13, §15),
+  adr/0006-document-scoped-icons.md (amendment), UX-ADOPTION-UPDATE.md (§2.6, Phase 0),
+  this log
+Tests actually run: check-docs, check-jargon, git diff --check (output above)
+Screenshot/vision evidence: not applicable — no UI change
+Decisions and ADR/spec references: ADR-0006 amendment; FILE-FORMAT E-28…E-31
+Remaining unchecked work: USER-GUIDE wording per shipping goal; every Goal 1–12 item
+Known risks or blocked cases: none blocked; Goal 1 must keep legacy `data` SVG parseable
+  while normalising it to `text`, which makes old corpus IR goldens a reviewed diff
+Next goal and dependency status: Goal 1 may start; Goals 2, 4 and 9 unblocked as well
+Worktree/branch state: branch feat/ux-adoption, docs committed per goal
+```
+
+## Handoff template for Goals 1–12
+
+```text
+Goal and scope:
+Completed behavior:
+Files/contracts changed:
+Tests actually run (commands + results):
+Screenshot/vision evidence:
+Decisions and ADR/spec references:
+Remaining unchecked work:
+Known risks or blocked cases:
+Next goal and dependency status:
+Worktree/branch state:
+```

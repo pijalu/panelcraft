@@ -1,9 +1,10 @@
 # Diagram browser and canvas adoption UX
 
-**Status:** requirements clarified; detailed implementation plan written; no implementation started
+**Status:** requirements and format/interaction contracts ratified (Goal 0 complete); implementation goals 1–12 still pending
 **Purpose:** durable requirements and TODO for the next work session. This file is a
 backlog specification, not evidence that the behavior already exists.
 **Execution plan:** [Goal-ready implementation plan](UX-ADOPTION-IMPLEMENTATION-PLAN.md)
+**Evidence log:** [Milestone log](milestones/UX-ADOPTION.md)
 
 ## 1. Product intent
 
@@ -115,6 +116,56 @@ existing Base64 SVG files while making new SVG imports text-based.
 - Each command is one undo step and preserves the relative order of unaffected objects.
 - Links retain their existing paint rule below objects; these commands order objects.
 
+### 2.6 Ratified interaction contracts
+
+These were decided in Goal 0 so that no later goal has to invent a user-visible rule.
+They are requirements, not shipped behavior.
+
+**Keyboard and focus — Diagrams home**
+
+- Opening the app or pressing **Back to diagrams** puts focus on the home's search field.
+There is no new global shortcut for Back: it lives in the header and in the existing
+application-menu workspace section, so Tab reaches it and no existing shortcut is stolen.
+- Tab order on the home is: header actions → search field → New/Import → cards in visual
+order. Cards form one composite widget: arrow keys move between cards, `Home`/`End` jump to
+the first/last card, `Enter` or `Space` opens the focused card.
+- Each card exposes an accessible name of "<diagram name>, <path>, <state>", states being
+loading, ready, or invalid. An invalid card is still focusable and its reason is announced.
+- Returning with **Back to diagrams** restores focus to the card that opened the drawing. If
+that card no longer exists (file deleted or renamed), focus goes to the search field instead.
+- Opening a drawing moves focus to the editor's canvas region so the existing canvas keys
+(`1`–`9`, arrows, Space-drag, `F`) work without an extra click.
+
+**Keyboard and focus — containers and membership**
+
+- The group tool keeps its palette key and quick placement, so a group can be placed with the
+keyboard alone; drag-to-draw is the pointer equivalent, not the only path.
+- `Escape` cancels an armed tool or an in-flight boundary drag without touching the document.
+- **Contained by** and the member list are ordinary form controls: reachable by Tab, changed with
+the arrow keys, committed on change; each commit is one undo step and focus stays on the
+control that was used.
+
+**Keyboard and focus — ordering commands**
+
+- The four ordering commands have no global shortcut. They are reached through the canvas
+context menu's Arrange group (menu key or right-click, arrows and `Enter` as today) and the
+Properties Arrange section, because they act on a selection and the reference experience
+exposes them contextually. This keeps the shortcut budget untouched.
+
+**Image paste context**
+
+- An image on the clipboard is imported only when the **canvas** has focus and exactly one
+object is selected. Code-editor paste, multi-selection, no selection, links-only selection,
+and dialogs keep their current behavior; an image pasted into code stays text (or nothing).
+- A rejected paste (permission denied, empty clipboard, unsupported format, oversized image,
+decoder failure) leaves the document unchanged and reports the reason without a modal.
+
+**Resource source in the code view**
+
+- Payload lines are folded, not elided: selection, normal copy, search and Format always see
+the real bytes. **Copy structure without resources** is a separate command that prints the
+parsed document without its `icon` declarations.
+
 ## 3. Current-state impact already established
 
 ### Workspace and shell
@@ -173,14 +224,20 @@ gates. The phases below remain the product-level summary.
 
 ### Phase 0 — specification and compatibility
 
-- [ ] Approve this backlog as a milestone/work package before implementation.
-- [ ] Amend the project-icon ADR for SVG text, raster resources, trailing declarations, and
-      broken-resource rendering.
-- [ ] Specify the resource payload grammar, IR version, backwards compatibility, security
-      limits, and structure-only copy behavior in `FILE-FORMAT.md`.
-- [ ] Specify nested-group invariants and deterministic containment reconciliation. Remove
-      the flat-group restriction and define Mermaid import/export behavior for nesting.
-- [ ] Update `SPEC.md`, `USER-GUIDE.md`, and the ordering-menu acceptance contract.
+- [x] Approve this backlog as a milestone/work package before implementation — recorded in
+      [the milestone log](milestones/UX-ADOPTION.md).
+- [x] Amend the project-icon ADR for SVG text, raster resources, trailing declarations, and
+      broken-resource rendering ([ADR-0006](adr/0006-document-scoped-icons.md)).
+- [x] Specify the resource payload grammar, IR version, backwards compatibility, security
+      limits, and structure-only copy behavior in `FILE-FORMAT.md` §3.1 (errata E-28/E-29).
+- [x] Specify nested-group invariants and deterministic containment reconciliation
+      (`FILE-FORMAT.md` §3.4, errata E-30). Remove the flat-group restriction and define Mermaid
+      import/export behavior for nesting (§8, §9).
+- [x] Ratify keyboard, focus, paste-context and ordering-command contracts (§2.6 above,
+      `FILE-FORMAT.md` §3 ordering rules).
+- [ ] `USER-GUIDE.md` describes each behavior **when the goal that ships it lands** (Goals 5,
+      7, 8, 10, 11 and 12 name the sections). Writing it earlier would document behavior the
+      application does not have.
 
 ### Phase 1 — format and pure operations first
 

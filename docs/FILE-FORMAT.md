@@ -43,13 +43,19 @@ theme dark                   ← light | dark (render hint only)
 drawingStyle hand-drawn      ← optional drawing-style id (IR v15)
 
 import billing as "../billing/system.pcd"    ← 0..n, see §5
-<icons>                      ← 0..n, see §3.1
 
 <objects>                    ← 0..n, see §3
 <links>                      ← 0..n, see §4
 <flows>                      ← 0..n, see §6
 <layout>                     ← 0..1, see §7 (top-level layout state)
+<resources>                  ← 0..n, see §3.1 (document icons, payload last)
 ```
+
+Every statement group is optional; the order above is what the printer emits.
+Document icons deliberately come **last**: their payloads (SVG source text, PNG
+or JPEG Base64) are the only part of a file that is not the drawing, so they sit
+behind an obvious boundary at the end instead of pushing the objects off the
+first screen. The code view folds them by default (§3.1).
 
 `pcd 1.0` — if absent or major version > implementation's, the file is rejected with a
 version diagnostic (never silently mis-parsed).
@@ -94,7 +100,9 @@ source { … }                ← embedded source text, IR v10 (§3.3)
   it. Values are plain numbers (`size 200 96`); the printer renders them with the
   same number formatting as `position`/`waypoint`.
 
-* `group` renders as boundary rectangle around `contains` members (C4 boundary).
+* `group` renders as a boundary rectangle around `contains` members (C4
+  boundary). A group may contain another group, so boundaries nest; the membership
+  and nesting rules are in §3.4.
 * `note` renders as sticky annotation; `attach` is optional (free-floating otherwise).
 
 * **Stacking order (CX-03, IR v6)**: `z <int>` is an optional safe integer that
@@ -108,6 +116,30 @@ source { … }                ← embedded source text, IR v10 (§3.3)
   always paint below objects. The same projection drives the canvas, hit-testing,
   the mini-map, SVG/PNG export and CLI rendering. Mermaid export declares
   `object stacking order` as dropped.
+
+  **Ordering commands (user rule).** Four commands — *Bring to front*,
+  *Bring forward*, *Send backward*, *Send to back* — are offered in the
+  properties panel and in the canvas context menu's Arrange group; the
+  application menu does not gain them. Each operates on the **visual order**
+  above, not on raw numbers:
+
+  - *Bring to front* / *Send to back* move the selection above/below every other
+    object in the drawing.
+  - *Bring forward* / *Send backward* swap the selection with exactly one visual
+    neighbour. The command is disabled when there is no neighbour to cross.
+  - A multi-selection moves as one block and keeps its internal order; the block
+    becomes contiguous at its destination.
+  - An *auto* object that is ordered explicitly receives a real `z` value — the
+    file records the choice rather than relying on document position, because a
+    later insertion would otherwise silently reorder it.
+  - When raising or lowering would leave the safe-integer range of `z`, every
+    explicit `z` in the document is renumbered to consecutive integers in the
+    current visual order and the command is re-applied. No stored value becomes
+    `Infinity`, wraps around, or collides with another object's order, and
+    objects that did not move keep their relative order.
+  - **Automatic stacking** writes ordering only at creation: a boundary created
+    around fully enclosed objects is placed below those contents, and a new outer
+    boundary below its child boundary. It never re-writes a later explicit choice.
 
 Example:
 
@@ -131,7 +163,12 @@ group ctx "Checkout context" { contains api db }
 note n1 "PCI scope ends at PSP" { attach erp }
 ```
 
-### 3.1 Document icons (IR v9)
+### 3.1 Document icons — resources (IR v9, payload v16)
+
+> Status: the v16 payload forms below are the **ratified contract**, implemented in the
+> resource goal of the [adoption plan](UX-ADOPTION-IMPLEMENTATION-PLAN.md); until that
+> lands, do not assume a build accepts `text` payloads. The section states what the format
+> is, not what today's build parses.
 
 An object's `icon name` property first pointed only at the built-in set. A file
 may now carry its **own** icons, so a diagram stays self-contained when it is
@@ -139,42 +176,88 @@ mailed, committed or rendered by the CLI — no sidecar file, no network, no ico
 font (the offline-only rule). A declaration is a top-level statement:
 
 ```
-IconStmt := "icon" Id "{" IconLine* "}"
-IconLine := "label" QuotedText      ← 0..1 human label (the picker name)
-          | "media" QuotedText      ← REQUIRED, this version: "image/svg+xml"
-          | "data"  QuotedText      ← REQUIRED, canonical Base64 of the SVG
+IconStmt  := "icon" Id "{" IconLine* "}"
+IconLine  := "label" QuotedText                ← 0..1 human label (the picker name)
+           | "media" QuotedText                ← REQUIRED: image/svg+xml | image/png | image/jpeg
+           | "text"  QuotedText                ← SVG source, one line per source line
+           | "data"  QuotedText                ← canonical Base64 (PNG, JPEG, legacy SVG)
 ```
+
+Two payload forms, never mixed inside one declaration: an **SVG** declaration
+carries one or more `text` lines, a **raster** declaration carries exactly one
+`data` line. Both kinds are called a *resource*; the statement keyword stays
+`icon`, because the only thing a document can attach a payload to is an object's
+icon slot.
 
 ```
 icon brand {
   label "Company mark"
   media "image/svg+xml"
-  data "<Base64 of the SVG, one line>"
+  text "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\">"
+  text "  <path d=\"M0 0h10v10z\"/>"
+  text "</svg>"
 }
 ```
+
+That fragment is exactly what the canonical printer emits for a three-line
+source: SVG stays **source text**, so a reader (or a language model) can see the
+drawing and skip the payload section without decoding anything. Base64 is kept
+only where text is impossible — a raster.
 
 * **Handles** follow the identifier rule (§1). The built-in namespace is
   **reserved**: reusing a built-in handle is an error (`P207`), so `icon cloud`
   never means two different pictures in two files. Duplicate handles are `P206`.
-* **Resolution order**: built-ins are always available; a `P210` warning marks a
-  name that resolves to nothing, and the object then draws without an icon (no
-  silent substitution, no broken band in the layout).
-* **Payload**: canonical Base64 only — standard alphabet, `=` padding, no
-  whitespace, length a multiple of four (`E114` when it is not). The decoded
-  bytes must be UTF-8 SVG; a non-SVG media type is a syntax error (`E115`),
-  because this version cannot draw it and the printer would emit an unusable file.
-* **Safety** (`P209`): the SVG is checked against an element/attribute allowlist —
-  no `<script>`, no event handlers, no `<foreignObject>`, no `<style>`, no
-  embedded `<image>`, no external `href`, no `url()`/`@import`/`javascript:` — and
-  the same rule table runs in the browser engine and the Go CLI, gated by one
-  shared fixture. Anything that fails is reported, never executed and never
-  fetched: the renderer embeds the payload as a `data:` URI, and an SVG drawn as
-  an image runs in static mode.
-* **Limits** (`P208`): 64 KiB decoded per icon, 256 KiB per document, 64
-  declarations per document.
-* **Printing**: declarations come after imports and before objects, in document
-  order, with the canonical line order label → media → data and the payload
-  untouched (it is already canonical), so `parse → print → parse` is byte-stable.
+* **Payload forms.** SVG = one or more `text` lines; PNG/JPEG = exactly one
+  `data` line. A declaration with both forms, or with none, is `E121`; `media`
+  naming any other type is `E115` (this version cannot draw it, and the printer
+  would emit an unusable file).
+* **Line joining.** `text` lines join with `\n` in document order and nothing
+  else is added, so a source that ends with a newline prints a final `text ""`
+  line and round-trips through `parse → print → parse` byte for byte. Each line
+  uses the ordinary string escape grammar of §1; no new escaping rule exists.
+* **Base64** (`data`) is canonical: standard alphabet, `=` padding, no
+  whitespace, length a multiple of four (`E114` when it is not). Bytes are stored
+  as supplied — a raster is never re-encoded, so the file holds the image the
+  author pasted.
+* **Legacy SVG payloads keep parsing.** A `data` payload whose `media` is
+  `image/svg+xml` is decoded on load and normalised to the `text` form, so
+  `parse → print` migrates an old file and every later round-trip is stable. The
+  IR accepts both shapes; the canonical form is `text`.
+* **Resolution order**: built-ins are always available, then document
+  declarations. A name that resolves to nothing is `P210`.
+* **Broken resources never blank the document.** A missing, unsafe, malformed,
+  undecodable or oversized payload leaves the object, its label, its geometry and
+  its `icon name` reference untouched; the object draws a broken-image
+  placeholder with an accessible reason (the same placeholder in canvas, exports
+  and CLI render), and the rest of the file renders normally. There is no silent
+  fallback to a built-in icon and no network fetch, ever.
+* **Safety** (`P209`): SVG source is checked against an element/attribute
+  allowlist — no `<script>`, no event handlers, no `<foreignObject>`, no
+  `<style>`, no embedded `<image>`, no external `href`, no
+  `url()`/`@import`/`javascript:` — and again when it is drawn. The same rule
+  table runs in the browser engine and the Go CLI, gated by one shared fixture.
+  A payload that fails is reported, never executed and never fetched.
+* **Media checks** (`P221`): the decoded bytes of an `image/png` or `image/jpeg`
+  payload must start with that format's signature. Declared type and real bytes
+  must agree, and a filename or MIME hint is never trusted over the bytes.
+* **Limits** (`P208`), per declaration and per document:
+
+  | Limit | Value |
+  |---|---|
+  | SVG source per declaration | 64 KiB of source text |
+  | PNG/JPEG decoded bytes per declaration | 512 KiB |
+  | Decoded payload bytes per document | 4 MiB |
+  | Declarations per document | 64 |
+  | Raster pixel dimensions (checked where the image is decoded) | 2048 × 2048 |
+
+  The first four are checked by both engines from the file alone. Pixel
+  dimensions need a decoder, so they are enforced when an image is ingested and
+  when a resource is resolved; an oversized raster becomes a broken resource with
+  its reason, not a parse failure.
+* **Printing**: all declarations come **last**, after the layout section (§2), in
+  document order, with the canonical line order `label → media → text…/data` and
+  the payload untouched, so `parse → print → parse` is byte-stable. Comments stay
+  attached to their own declaration when the section is reordered.
 * **Management is a document operation**: renaming a handle rewrites every
   reference (`icon name` on objects and `icon …` in inline style blocks) in one
   undoable step; removal reports the usages and clears them
@@ -310,6 +393,56 @@ The three "same file" mechanisms stay distinct: `import` (§5) reuses another fi
 objects read-only inside this diagram, a flow `goto` (§6) jumps between flows, and
 `drilldown` opens a subordinate diagram. None is presented as a substitute for
 another.
+
+## 3.4 Containers and membership (IR v16)
+
+> Status: ratified contract — nested membership is implemented by the nesting goal of the
+> [adoption plan](UX-ADOPTION-IMPLEMENTATION-PLAN.md). Until that lands, a nested group is
+> rejected instead of validated.
+
+A `group` is a boundary with members, and boundaries may nest. Membership has
+exactly **one author**: the group lists its members with `contains`, and no member
+names its group. There is one parent projection — *object → direct parent group* —
+and validation, automatic layout, the properties panel and every canvas operation
+read the same projection. The renderer and the CLI never re-derive parents by
+their own rule.
+
+**Valid documents**
+
+| Rule | Diagnostic |
+|---|---|
+| `contains` names an object that does not exist | `P105` error |
+| a group contains itself, or lists one id twice | `P223` error |
+| an object is a direct member of more than one group | `P224` error |
+| boundary nesting deeper than 8 levels | `P225` error |
+| membership is cyclic (a group's descendant contains it) | `P226` error |
+
+Nested membership is otherwise valid and is the normal way to express a
+container inside an environment. Each invalid case is reported and the document
+stays readable: the offending group keeps its geometry and members, so the author
+can fix the code instead of losing the drawing. Validation never *chooses*
+between two claiming groups — an ambiguous document is an error, not a silent
+last-writer-wins.
+
+**Automatic membership from geometry (canvas rule).** Drawing, moving or
+resizing an object or boundary reconsiders only the objects that gesture touched:
+
+1. A candidate parent must **fully enclose** the object, including edges that
+   merely touch, and must be a `group`.
+2. The candidate with the **smallest area** becomes the direct parent, so an
+   object inside two nested boundaries belongs to the inner one.
+3. Equal-area candidates resolve by document order — the earlier group wins.
+   The result never depends on the order objects were dragged.
+4. Partial overlap, an empty intersection, zero-size geometry or a candidate that
+   would create a cycle has no effect at all.
+5. Repeating the same gesture, or dragging the object away and back, produces the
+   same membership; unrelated objects keep their membership.
+6. A manual membership change made in the properties panel persists until a later
+   geometry gesture involving that object or its container recalculates it.
+
+The gesture shows the prospective parent as transient feedback only; a single
+committed undo step carries the geometry, the affected membership and the
+automatic stacking.
 
 ## 4. Links
 
@@ -685,14 +818,21 @@ SPEC §8.2).
 Edges: `-->`, `---`, `-.->`, `==>`, labels (`|text|` and `--text-->`), chained
 `a --> b --> c` (expanded), `&` multi-endpoints (expanded to pairs).
 
-Everything else (classes, themes, flowcharts-v2 specifics like `&` subgraph links,
-nested subgraph ids): warning + skipped, never silent.
+Everything else (classes, themes, flowcharts-v2 specifics like `&` subgraph links):
+warning + skipped, never silent.
+
+**Nested subgraphs.** Mermaid nests subgraphs, and the format nests groups (§3.4),
+so nesting is converted in both directions rather than flattened: an inner
+`subgraph` becomes a `group` that the outer group `contains`, and export writes
+the same shape back. Nesting deeper than the §3.4 limit of 8 levels is refused
+with the same diagnostic the format uses, instead of silently collapsing levels.
 
 ## 9. Mermaid export (lossy, declared)
 
 `PDL → flowchart <dir>` with:
 
-* Objects → shapes per inverse mapping table; groups → `subgraph`.
+* Objects → shapes per inverse mapping table; groups → `subgraph`, nested groups →
+  nested `subgraph` blocks (§3.4 nesting is representable).
 * Links → `-->` with `|label|`; type retained in label prefix when non-`uses`
   (`"requests: POST /checkout"`) — cheap, lossless-enough convention.
 * Tags → mermaid `classDef` (one class per tag), applied via `class` statements.
@@ -717,7 +857,7 @@ fallback flowchart.
 | P102 | error | import cycle |
 | P103 | error | import path escapes workspace |
 | P104 | error | flow message references a non-existent explicit link id |
-| P105 | error | group `contains` unknown id / nested group in group (v1: flat groups) |
+| P105 | error | group `contains` unknown id |
 | P106 | error | note `attach` unknown id |
 | P200 | warning | missing import file (renderable without it) |
 | P201 | warning | orphan object (no links, no flow references) |
@@ -738,7 +878,12 @@ fallback flowchart.
 | P218 | error | embedded decomposition over the §3.2 limits (depth 8 / 64 children / 256 KiB) |
 | P219 | error | one logical child embedded by two owners |
 | P220 | error | embedded decomposition cycle or link back into an embedded ancestor |
+| P221 | error | raster payload bytes do not match the declared PNG/JPEG media type |
 | P222 | error | a decomposition child could not be read (complete export refuses to continue) |
+| P223 | error | group contains itself or repeats one member id (§3.4) |
+| P224 | error | an object is a direct member of more than one group (§3.4) |
+| P225 | error | group nesting deeper than 8 boundary levels (§3.4) |
+| P226 | error | group membership cycle (§3.4) |
 
 Exit codes per SPEC FR-X. All findings carry `line:col` of the offending token.
 
@@ -749,6 +894,9 @@ Exit codes per SPEC FR-X. All findings carry `line:col` of the offending token.
 * Quotes on all strings; every recorded link id is emitted, referenced or not.
 * Printer is idempotent: `format(format(x)) == format(x)` — golden-tested.
 * Formatter preserves comments by attaching them to the following statement.
+* Resource declarations (`icon …`) print **last**, after the layout section, in
+  document order, each with `label`, `media`, then its payload lines. Their
+  payload characters are never rewritten, so the trailing section is byte-stable.
 
 ## 12. Forward compatibility policy
 
@@ -765,7 +913,8 @@ version     = number , [ "." number ] ;
 stmt        = meta | import | icon | object | link | flow | layoutstmt ;
 meta        = ("title" string) | ("level" ident) | ("theme" ident) ;
 import      = "import" ident "as" path ;
-icon        = "icon" ident "{" , [ "label" string ] , "media" string , "data" string , "}" ;
+icon        = "icon" ident "{" , [ "label" string ] , "media" string ,
+              ( { "text" string } | "data" string ) , "}" ;
 object      = kind ident , [ string ] , [ "{" , { attr } , "}" ] ;
 attr        = ("description" , string) | ("technology" , string) | ("tag" , ident { ident })
             | ("property" , ident , string) | ("contains" , ident { ident })
@@ -983,3 +1132,27 @@ Rulings made while implementing M1 (docs/milestones/M1.md D-M1-*). The grammar i
   attributes still become raw data, and the two new ones are never silently
   downgraded to it. Diagnostics P211–P220 and P222 are semantic (§10) and therefore never
   abort a parse.
+
+**Resources and containers (IR v16)**
+- E-28 Payload forms (§3.1): an SVG declaration carries one or more `text`
+  lines, a raster (PNG/JPEG) exactly one `data` line; a declaration with both
+  or neither is `E121`, and a media type outside the three is `E115`. `text`
+  lines join with `\n`, so a source ending in a newline prints a trailing
+  `text ""` and stays byte-stable. A legacy `data` SVG payload is decoded on
+  load and normalised to `text`: printing an old file migrates it, and every
+  later round-trip is stable. A PNG/JPEG payload whose bytes do not start with
+  that format's signature is `P221` (semantic — the file still parses and the
+  object still draws a broken-resource placeholder).
+- E-29 Resource section order (§2, §11): `icon` statements print after the
+  layout section. The parser still accepts them anywhere, because the section
+  order is a printer rule, not a grammar rule; a file with icons in the middle
+  parses and is rewritten to the canonical trailing position.
+- E-30 Nested groups (§3.4): `P105` now means only “`contains` names no
+  object”; self/duplicate membership is `P223`, multi-parent `P224`, depth over
+  8 levels `P225`, cycles `P226`. One parent projection is shared by validation,
+  layout, properties and canvas, so a document with two claiming groups reports
+  `P224` instead of resolving through map overwrite order.
+- E-31 Stacking commands (§3): the four ordering commands operate on visual
+  order and renumber explicit `z` values to consecutive integers before they
+  would leave the safe-integer range. This is a runtime rule, not a grammar
+  change — the file still holds plain `z <int>` lines.

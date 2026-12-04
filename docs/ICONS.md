@@ -81,7 +81,8 @@ of the reserved namespace: a document icon may not reuse it (validation `P207`).
 ## Project icons (not listed here)
 
 Icons declared inside a `.pcd` file belong to **that document**, not to this
-set. They are the author's own asset, stored as canonical Base64 in the file
+set. They are the author's own asset: SVG is kept as sanitized source **text** and
+PNG/JPEG as canonical Base64, in the trailing resource section of the file
 (see [FILE-FORMAT.md](FILE-FORMAT.md) §3.1 and
 [ADR-0006](adr/0006-document-scoped-icons.md)), sanitized on ingest and on
 render, and never uploaded anywhere.

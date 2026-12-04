@@ -1,7 +1,9 @@
 # Diagram browser and canvas adoption — implementation plan
 
-**Status:** proposed; no implementation goals have started
+**Status:** Goal 0 complete (contracts ratified); Goals 1–12 pending
 **Requirements:** [Diagram browser and canvas adoption UX](UX-ADOPTION-UPDATE.md)
+**Evidence log:** [Diagram browser and canvas adoption](milestones/UX-ADOPTION.md) — decisions,
+per-goal command output, screenshot review, handoffs
 **Purpose:** divide the approved UX into independently completable goals without weakening
 format parity, local-only behavior, accessibility, undo, or existing playback semantics.
 
@@ -41,7 +43,7 @@ run successfully and its evidence has been recorded.
 
 | Goal | Status | Deliverable | Depends on | Safe parallel work |
 |---|---|---|---|---|
-| 0 | pending | Ratified format contracts and acceptance matrix | UX approval | None; this freezes later contracts |
+| 0 | done | Ratified format contracts and acceptance matrix | UX approval | None; this freezes later contracts |
 | 1 | pending | Text/raster resource format and trailing printer section | 0 | Goals 2, 4, 9 |
 | 2 | pending | Nested-group format, validation, layout, and conversion | 0 | Goals 1, 4, 9 |
 | 3 | pending | Pure containment reconciliation and stacking operations | 2 | Goals 5, 6, 8, 9 |
@@ -177,6 +179,12 @@ and spark count come from each link, not a shared playback step override.
 ## 4. Goal-ready work packages
 
 ### Goal 0 — Ratify contracts and acceptance fixtures
+
+**Status:** done — decisions and evidence in the [milestone log](milestones/UX-ADOPTION.md).
+
+**Windows ratified:** [ADR-0006 amendment](adr/0006-document-scoped-icons.md), `FILE-FORMAT.md`
+§3.1 (resources), §3.4 (containers), errata E-28–E-31, and the interaction contract in
+[UX contract §2.6](UX-ADOPTION-UPDATE.md).
 
 **Objective:** turn the agreed UX into exact format, geometry, animation, accessibility,
 and compatibility contracts before production code changes.
@@ -756,6 +764,10 @@ full gate is green, docs describe shipped behavior, no active TODO masquerades a
 and the worktree is clean after generated artifacts.
 
 ## 5. Cross-goal acceptance matrix
+
+The matrix states *what* must be proven. The **named** unit and browser cases, the
+existing tests that intentionally change, and the recorded command output live in the
+[milestone log](milestones/UX-ADOPTION.md) — one list, not two copies that drift apart.
 
 | Requirement | Pure/unit evidence | Browser evidence | Non-regression evidence |
 |---|---|---|---|
