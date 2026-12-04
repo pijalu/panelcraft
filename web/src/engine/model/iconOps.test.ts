@@ -4,8 +4,8 @@
 // management dialog relies on, so they are pinned here without any UI.
 import { describe, expect, it } from 'vitest';
 import {
-  addIcon, declarationProblem, handleProblem, iconInventory, iconUsageCount, iconUsages,
-  removeIcon, renameIcon, replaceIcon,
+  addIcon, addIconAndAssign, declarationProblem, handleProblem, iconHandleBase, iconInventory,
+  iconUsageCount, iconUsages, removeIcon, renameIcon, replaceIcon, uniqueIconHandle,
 } from './iconOps';
 import type { Doc, IconDecl } from './types';
 
@@ -75,6 +75,60 @@ describe('icon handles (§3.1)', () => {
     const replaced = replaceIcon(one, decl('brand', EVIL.replace('<script>x</script>', '')));
     expect(replaced.icons[0]?.svg).not.toBe(one.icons[0]?.svg);
     expect(replaced.icons[0]?.pos).toEqual({ line: 2, col: 1 });
+  });
+});
+
+describe('uniqueIconHandle', () => {
+  it('slugifies a file name or label into a usable handle', () => {
+    expect(iconHandleBase('Company logo (2024).png')).toBe('company-logo-2024');
+    expect(iconHandleBase('3d-cube.svg')).toBe('d-cube');
+    expect(iconHandleBase('  ')).toBe('icon');
+    expect(iconHandleBase('x'.repeat(120)).length).toBe(64);
+  });
+
+  it('avoids built-ins and existing declarations, batch after batch', () => {
+    let current = doc({ icons: [decl('brand')] });
+    const taken: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const handle = uniqueIconHandle(current, 'brand');
+      expect(handleProblem(current, handle)).toBeNull();
+      taken.push(handle);
+      current = addIcon(current, decl(handle));
+    }
+    expect(taken).toEqual(['brand2', 'brand3', 'brand4']);
+    // a built-in name is never handed out, even with a clean document
+    expect(uniqueIconHandle(doc(), 'cloud')).toBe('cloud2');
+  });
+});
+
+describe('addIconAndAssign', () => {
+  it('adds the declaration and points the objects at it in one transition', () => {
+    const before = doc({
+      objects: [
+        { kind: 'system', id: 'a', pos: { line: 3, col: 1 } },
+        { kind: 'system', id: 'b', style: { icon: 'cloud', fill: '#fff' }, pos: { line: 4, col: 1 } },
+        { kind: 'system', id: 'c', pos: { line: 5, col: 1 } },
+      ],
+    });
+    const res = addIconAndAssign(before, decl('shot'), ['b']);
+    expect(res.handle).toBe('shot');
+    expect(res.assigned).toEqual(['b']);
+    expect(res.doc.icons.map((i) => i.id)).toEqual(['shot']);
+    expect(res.doc.objects[1]?.icon).toBe('shot');
+    // the stale override is cleared, and the rest of the style survives
+    expect(res.doc.objects[1]?.style).toEqual({ fill: '#fff' });
+    expect(res.doc.objects[0]?.icon).toBeUndefined();
+    // the input document is never mutated (the caller's `before` is its undo)
+    expect(before.icons).toEqual([]);
+    expect(before.objects[1]?.icon).toBeUndefined();
+  });
+
+  it('refuses an unknown object or a taken handle without changing anything', () => {
+    const before = doc({ objects: [{ kind: 'system', id: 'a', pos: { line: 3, col: 1 } }] });
+    expect(() => addIconAndAssign(before, decl('shot'), ['nope'])).toThrow(/no object nope/);
+    expect(() => addIconAndAssign(before, decl('cloud'), ['a'])).toThrow(/built-in/);
+    expect(() => addIconAndAssign(before, decl('shot', EVIL), ['a'])).toThrow(/script/);
+    expect(before.icons).toEqual([]);
   });
 });
 

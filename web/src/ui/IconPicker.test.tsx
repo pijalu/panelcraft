@@ -5,7 +5,7 @@
 // rename every reference in one committed change, and never remove an icon that
 // is still in use without saying so.
 import { describe, expect, it, afterEach, vi } from 'vitest';
-import { render, fireEvent, cleanup, screen } from '@testing-library/preact';
+import { render, fireEvent, cleanup, screen, waitFor } from '@testing-library/preact';
 import { IconField, IconManagerDialog, IconPicker } from './IconPicker';
 import { encodeIconSvg } from '../engine/format/iconSvg';
 import type { Doc, IconDecl } from '../engine/model/types';
@@ -207,28 +207,30 @@ describe('IconManagerDialog', () => {
     expect(screen.getByText('used 2×')).toBeTruthy();
   });
 
-  it('adds a pasted, sanitized icon as one committed change', () => {
+  it('adds a pasted, sanitized icon as one committed change', async () => {
     const commits = open();
     fireEvent.input(screen.getByTestId('icon-add-label'), { target: { value: 'Ops badge' } });
     fireEvent.input(screen.getByTestId('icon-add-data'), {
       target: { value: `${SVG.replace('</svg>', '<script>x</script></svg>')}` },
     });
     fireEvent.click(screen.getByTestId('icon-add'));
-    expect(commits).toHaveLength(1);
+    // ingest validates the payload before anything is written, so the commit
+    // lands one microtask after the click
+    await waitFor(() => expect(commits).toHaveLength(1));
     const added = commits[0]?.doc.icons.map((i) => i.id) ?? [];
     expect(added).toEqual(['brand', 'ops-badge']);
     expect(commits[0]?.doc.icons[1]?.label).toBe('Ops badge');
     // the script never reaches the document
-    const stored = commits[0]?.doc.icons[1]?.data ?? '';
-    expect(atob(stored)).not.toContain('script');
+    const stored = commits[0]?.doc.icons[1]?.svg ?? '';
+    expect(stored).not.toContain('script');
   });
 
-  it('refuses input that cannot be made safe', () => {
+  it('refuses input that cannot be made safe', async () => {
     const commits = open();
     fireEvent.input(screen.getByTestId('icon-add-data'), { target: { value: '<div>nope</div>' } });
     fireEvent.click(screen.getByTestId('icon-add'));
+    await waitFor(() => expect(screen.getByTestId('icon-manager-error').textContent).toContain('SVG'));
     expect(commits).toEqual([]);
-    expect(screen.getByTestId('icon-manager-error').textContent).toContain('SVG');
   });
 
   it('renames the handle and every reference in a single commit', () => {

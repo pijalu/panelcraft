@@ -15,14 +15,24 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { IconDecl, Doc } from '../engine/model/types';
 import { builtinIcon, searchBuiltinIcons, type BuiltinIcon } from '../engine/model/icons';
 import {
-  addIcon, declarationProblem, handleProblem, iconInventory, removeIcon, renameIcon, replaceIcon,
+  addIcon, declarationProblem, handleProblem, iconHandleBase, iconInventory, removeIcon,
+  renameIcon, replaceIcon, uniqueIconHandle,
 } from '../engine/model/iconOps';
 import { ICONS } from '../engine/render/icons';
 import { resolveDeclaration, decodeFailure } from '../engine/render/resourceResolver';
-import { ingestIconInput } from '../workspace/iconIngest';
+import {
+  declarationOf, ingestImage, type ImageIngestOutcome, type ImageInput, type ImagePayload,
+} from '../workspace/imageIngest';
+import { browserRasterDecoder } from './rasterDecoder';
+import {
+  imageInputFor, labelFromName, pasteMaterial, readClipboardImage, type ClipboardPayload,
+} from './imagePaste';
 import { s } from './strings';
 
 const iconLabel = (decl: IconDecl): string => decl.label ?? decl.id;
+
+/** What the file pickers offer: the three formats ingest actually accepts. */
+const IMAGE_FILE_ACCEPT = '.svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg';
 
 /** Inline thumbnail of a built-in glyph (paths from the drawn module). */
 function BuiltinThumb(props: { name: string }) {
@@ -351,30 +361,35 @@ export interface IconManagerProps {
 function useIconActions(props: IconManagerProps) {
   const [error, setError] = useState<string | null>(null);
 
-  const add = (draft: string, labelled: string): boolean => {
-    const ingested = ingestIconInput(draft);
-    if (ingested.svg === null) {
-      setError(ingested.error ?? s('that icon cannot be used'));
-      return false;
-    }
+  /** Declaration for a validated payload, in the stored shape for its media type. */
+  const asDeclaration = (
+    id: string,
+    label: string | undefined,
+    payload: ImagePayload,
+    pos: IconDecl['pos'],
+    comments?: string[],
+  ): IconDecl => declarationOf(payload, {
+    id,
+    ...(label === undefined ? {} : { label }),
+    pos,
+    ...(comments === undefined ? {} : { comments }),
+  });
+
+  /** Ingest, name, and commit — the one path every add/replace surface shares. */
+  const ingested = async (input: ImageInput): Promise<ImageIngestOutcome> => {
+    const outcome = await ingestImage(input, browserRasterDecoder);
+    if (!outcome.ok) setError(outcome.error);
+    return outcome;
+  };
+
+  const add = async (input: ImageInput, labelled: string): Promise<boolean> => {
+    const outcome = await ingested(input);
+    if (!outcome.ok) return false;
+    const label = labelled.trim() === '' ? undefined : labelled.trim();
     // A handle is required before the payload can be stored: derive one from the
-    // label when the author did not name it, then make it unique.
-    const base = (labelled.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'icon')
-      .replace(/^[^a-z]+/, '');
-    let handle = base === '' ? 'icon' : base;
-    for (let i = 2; handleProblem(props.doc, handle) !== null && i < 100; i += 1) handle = `${base}${i}`;
-    const handleIssue = handleProblem(props.doc, handle);
-    if (handleIssue !== null) {
-      setError(handleIssue);
-      return false;
-    }
-    const decl: IconDecl = {
-      id: handle,
-      label: labelled.trim() === '' ? undefined : labelled.trim(),
-      mediaType: 'image/svg+xml',
-      svg: ingested.svg,
-      pos: { line: 0, col: 0 },
-    };
+    // label (or the file name), then avoid built-ins and existing declarations.
+    const handle = uniqueIconHandle(props.doc, iconHandleBase(label ?? 'icon'));
+    const decl = asDeclaration(handle, label, outcome.payload, { line: 0, col: 0 });
     const payload = declarationProblem(decl);
     if (payload !== null) {
       setError(payload);
@@ -383,6 +398,17 @@ function useIconActions(props: IconManagerProps) {
     props.onCommit(addIcon(props.doc, decl), `icon add: ${handle}`);
     setError(null);
     return true;
+  };
+
+  /** The same add, with the image the clipboard already holds. */
+  const addFromClipboard = async (labelled = ''): Promise<boolean> => {
+    const read = await readClipboardImage();
+    if (!read.ok) {
+      setError(read.error);
+      return false;
+    }
+    const name = labelled !== '' ? labelled : read.name ?? '';
+    return add(read.input, name);
   };
 
   const rename = (from: string, to: string): boolean => {
@@ -409,35 +435,29 @@ function useIconActions(props: IconManagerProps) {
     setError(null);
   };
 
-  const replace = (id: string, input: string): void => {
+  /** Replace the payload of an existing handle, whatever media type it becomes. */
+  const replace = async (id: string, input: ImageInput): Promise<void> => {
     const current = props.doc.icons.find((d) => d.id === id);
     if (current === undefined) return;
-    const ingested = ingestIconInput(input);
-    if (ingested.svg === null) {
-      setError(ingested.error ?? s('that icon cannot be used'));
-      return;
-    }
-    const decl: IconDecl = {
-      id: current.id,
-      ...(current.label === undefined ? {} : { label: current.label }),
-      mediaType: 'image/svg+xml',
-      svg: ingested.svg,
-      pos: current.pos,
-      ...(current.comments === undefined ? {} : { comments: current.comments }),
-    };
+    const outcome = await ingested(input);
+    if (!outcome.ok) return;
+    const decl = asDeclaration(
+      current.id, current.label, outcome.payload, current.pos, current.comments,
+    );
     props.onCommit(replaceIcon(props.doc, decl), `icon replace: ${id}`);
     setError(null);
   };
 
-  return { error, setError, add, rename, remove, replace };
+  return { error, setError, add, addFromClipboard, rename, remove, replace };
 }
 
-/** Read a chosen file as text and hand it to the add form or a replace. */
-function readIconFile(file: File, onText: (text: string, name: string) => void, onError: () => void): void {
-  file
-    .text()
-    .then((text) => onText(text, file.name.replace(/\.svg$/i, '')))
-    .catch(onError);
+/** Read a chosen file's bytes: the format is decided by them, not by the name. */
+async function fileInput(file: File): Promise<ImageInput | null> {
+  try {
+    return { kind: 'bytes', bytes: new Uint8Array(await file.arrayBuffer()) };
+  } catch {
+    return null;
+  }
 }
 
 /** One declaration row: preview, handle, usage count and its actions. */
@@ -447,7 +467,7 @@ function IconRow(props: {
   renaming: { from: string; to: string } | null;
   onRenaming(next: { from: string; to: string } | null): void;
   onRename(from: string, to: string): void;
-  onReplace(id: string, text: string): void;
+  onReplace(id: string, input: ImageInput): void;
   onRemove(id: string, refs: number): void;
   onError(): void;
 }) {
@@ -471,7 +491,8 @@ function IconRow(props: {
         ) : (
           <>
             <strong>{iconLabel(decl)}</strong>
-            <span class="muted">{decl.id}</span>
+            {/* the handle is only interesting when it differs from the label */}
+            {iconLabel(decl) !== decl.id && <span class="muted">{decl.id}</span>}
           </>
         )}
       </span>
@@ -490,11 +511,15 @@ function IconRow(props: {
           {s('replace')}
           <input
             type="file"
-            accept=".svg,image/svg+xml"
+            accept={IMAGE_FILE_ACCEPT}
             data-testid={`icon-replace-${decl.id}`}
             onChange={(e) => {
               const file = (e.target as HTMLInputElement).files?.[0];
-              if (file !== undefined) readIconFile(file, (text) => props.onReplace(decl.id, text), props.onError);
+              if (file === undefined) return;
+              void fileInput(file).then((input) => {
+                if (input === null) props.onError();
+                else props.onReplace(decl.id, input);
+              });
             }}
           />
         </label>
@@ -506,10 +531,27 @@ function IconRow(props: {
   );
 }
 
-/** Add form: label + payload (paste or import), and the Add action. */
-function IconAddForm(props: { onAdd(draft: string, label: string): boolean; onError(): void }) {
+/**
+ * Add form: a name, and the image itself — pasted as markup, pasted as a
+ * clipboard image, or picked from a file. All three end in the same ingest, so
+ * they accept the same formats and refuse the same ones with the same sentence.
+ */
+function IconAddForm(props: {
+  onAdd(input: ImageInput, label: string): Promise<boolean>;
+  onAddClipboard(label: string): Promise<boolean>;
+  onError(): void;
+}) {
   const [label, setLabel] = useState('');
   const [draft, setDraft] = useState('');
+  const reset = (): void => {
+    setDraft('');
+    setLabel('');
+  };
+  const submit = (input: ImageInput, name = label): void => {
+    void props.onAdd(input, name).then((ok) => {
+      if (ok) reset();
+    });
+  };
   return (
     <div class="icon-manager-add">
       <label class="field">
@@ -529,37 +571,57 @@ function IconAddForm(props: { onAdd(draft: string, label: string): boolean; onEr
           placeholder={s('paste an SVG icon…')}
           value={draft}
           onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
-        />
-      </label>
-      <label class="icon-file icon-import">
-        {s('import .svg…')}
-        <input
-          type="file"
-          accept=".svg,image/svg+xml"
-          data-testid="icon-import-file"
-          onChange={(e) => {
-            const file = (e.target as HTMLInputElement).files?.[0];
-            if (file === undefined) return;
-            readIconFile(file, (text, name) => {
-              setDraft(text);
-              setLabel(name);
-            }, props.onError);
+          onPaste={(e) => {
+            // An image on the clipboard is an image, not text: take the bytes
+            // instead of letting the browser paste a placeholder string.
+            const material = pasteMaterial(e.clipboardData as unknown as ClipboardPayload);
+            if (material === null || material.kind !== 'image') return;
+            e.preventDefault();
+            const item = (e.clipboardData as DataTransfer | null)?.items[material.index] ?? null;
+            void imageInputFor(item).then((read) => {
+              if (read === null) props.onError();
+              else submit(read.input, label !== '' ? label : read.name ?? '');
+            });
           }}
         />
       </label>
-      <button
-        type="button"
-        data-testid="icon-add"
-        disabled={draft.trim() === ''}
-        onClick={() => {
-          if (props.onAdd(draft, label)) {
-            setDraft('');
-            setLabel('');
-          }
-        }}
-      >
-        {s('Add icon')}{' '}
-      </button>
+      <div class="icon-manager-add-actions">
+        <label class="icon-file icon-import">
+          {s('import image…')}
+          <input
+            type="file"
+            accept={IMAGE_FILE_ACCEPT}
+            data-testid="icon-import-file"
+            onChange={(e) => {
+              const file = (e.target as HTMLInputElement).files?.[0];
+              if (file === undefined) return;
+              void fileInput(file).then((input) => {
+                if (input === null) props.onError();
+                else submit(input, label !== '' ? label : labelFromName(file.name) ?? '');
+              });
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          data-testid="icon-paste-clipboard"
+          onClick={() => {
+            void props.onAddClipboard(label);
+          }}
+        >
+          {s('paste image')}{' '}
+        </button>
+        <button
+          type="button"
+          data-testid="icon-add"
+          disabled={draft.trim() === ''}
+          onClick={() => {
+            submit({ kind: 'text', text: draft });
+          }}
+        >
+          {s('Add icon')}{' '}
+        </button>
+      </div>
     </div>
   );
 }
@@ -595,7 +657,8 @@ export function IconManagerDialog(props: IconManagerProps) {
           ))}
         </ul>
         <IconAddForm
-          onAdd={(draft, label) => actions.add(draft, label)}
+          onAdd={(input, label) => actions.add(input, label)}
+          onAddClipboard={(label) => actions.addFromClipboard(label)}
           onError={() => actions.setError(s('that file could not be read'))}
         />
         {actions.error !== null && (

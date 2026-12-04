@@ -269,6 +269,23 @@ only where text is impossible — a raster.
   undoable step; removal reports the usages and clears them
   only when the author confirms. Deleting an icon never leaves a dangling
   reference behind by accident.
+* **Ingest chooses, then the editor stores.** Paste and file import accept SVG
+  markup, a `data:` URI, PNG and JPEG. The **bytes** decide the format: a PNG or
+  JPEG by signature, markup by its first non-blank byte, and GIF/WebP are refused
+  by name rather than converted silently (`P221` covers the file-side check;
+  ingest refuses before anything is written). Decoding is a real decode, so a
+  payload with a plausible header and damaged data is refused at ingest as well
+  rather than stored and reported later.
+* **Handles are generated, not guessed.** An image without a name gets a handle
+  derived from its file name or label, then made free: the built-in namespace and
+  every existing declaration are avoided, so pasting the same image twice yields
+  `logo`, `logo2`, … A generated handle is a valid `Id` (§1) and can always be
+  renamed afterwards.
+* **Add-and-assign is one document operation.** Importing an image for an object
+  adds the declaration *and* writes `icon name` on that object in one change, so
+  a single undo removes both. A stale inline `style { icon … }` override is
+  cleared in the same change, because it would otherwise keep drawing instead of
+  the icon just added.
 * **Exports**: the payload is local bytes, so SVG/PNG and the CLI renderer carry
   it as-is. Mermaid has no equivalent and declares `icons` dropped (§9).
 * Provenance and licensing of the built-in set: [ICONS.md](ICONS.md).

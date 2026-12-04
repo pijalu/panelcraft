@@ -46,6 +46,8 @@ import { useActiveDocument, useEmbeddedTree } from './useDocumentSource';
 import type { DocumentRef } from '../workspace/documents';
 import type { DocumentSource } from './useDocumentSource';
 import { ShellBanners } from './ShellBanners';
+import { ImagePasteAlert } from './ImagePasteAlert';
+import type { ImagePasteHandle } from './useImagePaste';
 import { DropZone, HostedPanel, StorageActions, StorageLabel } from './WorkspacePanels';
 import { useCanvasRevealPort } from './useCanvasReveal';
 import type { IllustrationId } from '../engine/anim/illustrations';
@@ -763,6 +765,8 @@ function AppBody(p: {
   /** IR v9: icons declared in the open file, and the manager trigger. */
   projectIcons: IconDecl[];
   onManageIcons: () => void;
+  /** Image paste: the canvas column reports a refused paste here. */
+  imagePaste: ImagePasteHandle;
   /** IR v10: drill-down trail, findings and the two hierarchy edits. */
   drill: DrilldownHandle;
   /** Parsed document of the open file (hierarchy + source authoring). */
@@ -823,6 +827,7 @@ function AppBody(p: {
         onPresent={p.onPresent}
         drill={p.drill}
         gallery={gallery}
+        paste={p.imagePaste}
         onCanvasContextMenu={(event) => {
           event.preventDefault();
           setMenu({ x: event.clientX, y: event.clientY });
@@ -868,6 +873,8 @@ function CenterColumn(props: {
   drill: DrilldownHandle;
   gallery: GalleryPrompt;
   onCanvasContextMenu: (e: MouseEvent) => void;
+  /** Refused image pastes report themselves in the canvas column they belong to. */
+  paste: ImagePasteHandle;
 }) {
   const { canvas, player } = props;
   const parent = props.drill.parent;
@@ -905,6 +912,7 @@ function CenterColumn(props: {
         diverged={props.diverged}
       />
       <DrillBar drill={props.drill} />
+      <ImagePasteAlert paste={props.paste} />
       <CanvasSplit
         canvas={canvas}
         player={player}
@@ -1086,6 +1094,7 @@ return (
         linkLabelRef={inspect.linkLabelRef}
         projectIcons={icons.projectIcons}
         onManageIcons={icons.openManager}
+        imagePaste={icons.imagePaste}
         drill={layer.drill}
         doc={layer.doc}
         onSourceOpen={layer.openSource}

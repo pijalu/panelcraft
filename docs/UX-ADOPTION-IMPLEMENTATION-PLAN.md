@@ -50,7 +50,7 @@ run successfully and its evidence has been recorded.
 | 4 | done | Read-only document preview renderer | 0 | Goals 1, 2, 9 |
 | 5 | done | Diagrams home, Back action, preserved editor session | 4 | Goals 3, 6, 8, 9 |
 | 6 | done | Resource resolution, raster drawing, broken-resource state | 1 | Goals 3, 5, 8, 9 |
-| 7 | pending | SVG/PNG/JPEG ingest, picker import, selected-object paste | 6 | Goals 3, 5, 8, 10 |
+| 7 | done | SVG/PNG/JPEG ingest, picker import, selected-object paste | 6 | Goals 3, 5, 8, 10 |
 | 8 | pending | Resource folding and parser-driven structure copy | 1 | Goals 3, 5, 6, 9 |
 | 9 | pending | Behavior-preserving animation-channel isolation | 0 | Goals 1, 2, 4 |
 | 10 | pending | Selection-driven simultaneous connection emphasis | 5, 9 | Goals 7, 8; serialize shared shell edits |

@@ -67,6 +67,7 @@ export function useDocumentPipeline(p: {
   const icons = useProjectIcons({
     activePath, manager: ws.manager, version: ws.version, revision: code.snapshot,
     ctrlRef: canvas.ctrlRef, commitDoc: code.commitDoc,
+    selection: canvas.snap?.selection,
   });
   // IR v9: the canvas resolves `icon name` against the open file's declarations,
   // so a changed handle can never keep drawing the previous picture.

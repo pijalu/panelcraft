@@ -1920,6 +1920,45 @@ marker .pc-arrow[fill='none'] {
   flex-direction: column;
 }
 
+/* A refused image paste is information inside the canvas column it belongs to,
+   not a modal: the diagram, the selection and the caret stay usable while it is
+   shown, and it never covers the mini-map. */
+.image-paste-note {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--pc-control-min) + 2 * var(--pc-space-2));
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  gap: var(--pc-space-2);
+  max-width: min(32rem, calc(100vw - 2 * var(--pc-space-4)));
+  padding: var(--pc-space-2) var(--pc-space-3);
+  border: 1px solid var(--pc-panel-border);
+  border-radius: var(--pc-radius-md);
+  background: var(--pc-panel-bg);
+  color: var(--pc-fg);
+  box-shadow: var(--pc-menu-shadow);
+  font-size: var(--pc-text-sm);
+  transform: translateX(-50%);
+}
+
+.image-paste-error,
+.image-paste-reading {
+  margin: 0;
+}
+
+.image-paste-dismiss {
+  flex: none;
+  padding: 0 var(--pc-space-1);
+  min-height: var(--pc-control-min);
+  min-width: var(--pc-control-min);
+  border: 0;
+  background: transparent;
+  color: var(--pc-muted);
+  font-size: var(--pc-text-md);
+  cursor: pointer;
+}
+
 .banner {
   display: flex;
   align-items: center;
@@ -4818,6 +4857,15 @@ marker .pc-arrow[fill='none'] {
 .icon-manager-add .field,
 .icon-manager-add textarea {
   width: 100%;
+}
+
+/* The three ways to supply an image sit on one row: they are alternatives, not
+   a sequence, so stacking them read as three steps. */
+.icon-manager-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pc-space-2);
 }
 
 .icon-manager-error {

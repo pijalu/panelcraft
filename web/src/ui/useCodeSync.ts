@@ -281,7 +281,7 @@ useEffect(() => {
       const path = manager.activePath;
       if (path !== null) manager.saveText(path, printDoc(doc));
     }
-    machine.canvasChanged(doc);
+    machine.docWritten(doc);
     machine.markSaved(printDoc(doc));
   };
 

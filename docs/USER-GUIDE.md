@@ -225,6 +225,25 @@ entering it; it does not silently copy work between browser, server and director
   the header's `⟲ History` lists the last actions across canvas and code with
   routed Undo/Redo.
 
+### Icons and images
+- **Paste an image onto an object**: select exactly one object, put an SVG, PNG or JPEG on
+  the clipboard, and press Ctrl/Cmd+V. The image is stored inside the file as an icon and
+  drawn on that object in one step, so a single undo removes the assignment and the stored
+  image together. Pasting twice gives the second image its own name (`icon`, `icon2`).
+- **Formats**: SVG markup, a `data:` URI, PNG and JPEG. The bytes decide the format, not the
+  file name or the type your system reports, so a GIF renamed to `.png` is refused as a GIF.
+  GIF and WebP are not converted silently; the app says so instead.
+- **Limits**: one image may be up to 512 KiB and 2048 pixels on a side (SVG source up to
+  64 KiB). An image that is too large, cannot be decoded, or is not a supported format leaves
+  the diagram exactly as it was and reports why in a dismissible notice above the canvas.
+- **From the icon picker**: the same formats can be imported with **Project icons → import
+  image…**, pasted straight into that field, or taken from the clipboard with **paste image**.
+  **replace** swaps the image of an existing icon while keeping its name, so every object that
+  uses it updates. Reading the clipboard on demand needs permission; if you refuse it, the
+  picker says so and changes nothing.
+- **Text and object pastes are unaffected**: Ctrl/Cmd+V in the code view still pastes text,
+  and a copied object still pastes as a copy of that object.
+
 ### Saved state
 - The header pill says `Saved · HH:MM` or `Unsaved`, and shows a problem chip
   while the buffer has parse errors. With errors the canvas keeps the last good

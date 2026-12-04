@@ -30,7 +30,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | 4 | done | Read-only document preview renderer | [§ Goal 4](#goal-4--read-only-document-preview-renderer) |
 | 5 | done | Diagrams home, Back action, preserved editor session | [§ Goal 5](#goal-5--diagrams-home-and-preserved-editor-session) |
 | 6 | done | Resource resolution, raster drawing, broken-resource state | [§ Goal 6](#goal-6--resource-resolution-raster-drawing-broken-resource-state) |
-| 7 | pending | Image ingest, picker import, selected-object paste | — |
+| 7 | done | Image ingest, picker import, selected-object paste | [§ Goal 7](#goal-7--image-ingest-picker-import-selected-object-paste) |
 | 8 | pending | Resource folding, parser-driven structure copy | — |
 | 9 | pending | Behavior-preserving animation-channel isolation | — |
 | 10 | pending | Selection-driven simultaneous connection emphasis | — |
@@ -801,6 +801,201 @@ Known risks: the resolver reads raster headers rather than decoding pixels, so a
 Next goal and dependency status: ingest, picker import and selected-object paste build on
   `resolveDeclaration`/`ingestIconInput` and the picker's broken state
 Worktree/branch state: feat/ux-adoption, committed per goal
+```
+
+## Goal 7 — Image ingest, picker import, selected-object paste
+
+**Objective:** make paste/import create *and* assign a resource in one undoable action,
+without touching how text and diagram objects are pasted.
+**Completed:** 2026-12-04.
+
+### Implemented
+
+- `web/src/workspace/imageIngest.ts` (new) is the `ImageIngest` port: bytes or text in, a
+  validated payload or one sentence out. Two rules carry it.
+  - **The bytes decide the format.** A file called `logo.png` carrying GIF bytes is a GIF and
+    is refused as one; the OS MIME type and the file name are never consulted. PNG and JPEG
+    are recognised by signature, GIF and WebP by name (they are refused rather than converted
+    silently), and markup is recognised by its first non-blank byte.
+  - **Anything decoded goes through the `RasterDecoder` port.** The browser implementation
+    (`web/src/ui/rasterDecoder.ts`) decodes with `createImageBitmap`, falls back to an `<img>`
+    over a short-lived object URL, and always revokes it; tests use a fake. So "the decoder
+    rejected these bytes" and "the image is 3000 px wide" are cases we can pin without a
+    browser, and the editor never stores an image the canvas would fail to draw.
+  - Limits are those of the format: 64 KiB of SVG source, 512 KiB and 2048 px a side for
+    rasters, checked before the decoder is asked (a megabyte blob is refused, not decoded).
+  - `declarationOf` turns a payload into the stored shape its media type uses — SVG source
+    text or canonical Base64 bytes — so no surface can build a declaration the printer would
+    have to guess at.
+- `web/src/engine/model/iconOps.ts`: `iconHandleBase` (a file name or label → a usable handle)
+  and `uniqueIconHandle` (the base, then `base2`, `base3`…), which avoids the built-in
+  namespace *and* every existing declaration, so a second paste of the same image cannot
+  shadow the first. `addIconAndAssign` adds the declaration and points objects at it in one
+  pure transition, clearing a stale `style { icon … }` override so the pasted image is what is
+  drawn.
+- `web/src/ui/CanvasController.ts`: `pushIconAssignment` is the one history entry behind a
+  paste. A document write alone never reaches the canvas — the canvas *is* the projection —
+  so the command assigns the icon in canvas state and writes the whole document, and undo
+  restores the captured objects and the exact prior file.
+- `web/src/ui/codeview/sync.ts`: `docWritten` lets the code view adopt a document the shell
+  wrote, instead of debouncing it. Without it the buffer stayed a version behind the file and
+  the next canvas emission merged against that stale buffer, dropping the new declaration.
+- `web/src/ui/imagePaste.ts` (new) holds the two decisions as pure functions: `pasteTargetOf`
+  (canvas context means no editor, no field, no open dialog, exactly one object, focus on the
+  canvas or nowhere in particular) and `pasteMaterial` (image bytes first, then SVG or `data:`
+  text, everything else untouched). `readClipboardImage` is the explicit read, where denial is
+  an answer rather than an exception.
+- `web/src/ui/useImagePaste.ts` (new) performs the action: gate → ingest → one commit. A
+  refusal writes nothing, so the message is the whole outcome.
+- `web/src/ui/ImagePasteAlert.tsx` (new) shows that message inside the canvas column as a
+  status with a dismiss control — the diagram, the selection and the caret stay usable.
+- `web/src/ui/IconPicker.tsx`: the manager's add form and every "replace" now take bytes and
+  accept SVG, PNG and JPEG (`accept` lists all three); pasting an image into the form's field
+  takes the bytes rather than a placeholder string; a `paste image` action reads the clipboard
+  explicitly and reports denial; a replaced handle keeps its id, label, position and comments
+  while its media type follows the new bytes.
+- `web/src/ui/useProjectIcons.ts` / `useDocumentPipeline.ts` / `App.tsx` wire the paste to the
+  canvas selection and place the notice in the canvas column.
+
+### Evidence
+
+```text
+$ npm run check
+> tsc --noEmit && tsc -p tsconfig.sw.json --noEmit && eslint .
+(no output — clean)
+
+$ npm test
+Test Files  187 passed (187)
+     Tests  2139 passed (2139)
+
+$ npx vitest run web/src/workspace web/src/ui/imagePaste.test.ts web/src/engine/model/iconOps.test.ts
+Test Files  26 passed (26)
+     Tests  298 passed (298)
+
+$ npm run build
+✓ built in ~145ms
+
+$ npx playwright test e2e/item15-project-icons.spec.ts e2e/icon-paste.spec.ts
+19 passed (5.7s)
+
+$ npx playwright test
+358 passed (2.1m)
+
+$ bash scripts/check-selfcontained.sh
+check-selfcontained: OK — no external-origin resource loads in web/dist
+
+$ bash scripts/check-docs.sh
+check-docs: OK — 9 docs, all links resolve, .pcd blocks valid
+
+$ bash scripts/check-jargon.sh main
+OK — no opaque identifier-only references added since main
+
+$ go test ./...
+ok  github.com/pijalu/panelcraft/cmd/panelcraft  3.230s
+ok  github.com/pijalu/panelcraft/internal/corpus
+ok  github.com/pijalu/panelcraft/internal/ir
+ok  github.com/pijalu/panelcraft/internal/pdl
+ok  github.com/pijalu/panelcraft/internal/server
+ok  github.com/pijalu/panelcraft/internal/storage
+```
+
+`web/src/workspace/imageIngest.test.ts` (16 cases) covers: signature sniffing for PNG, JPEG,
+GIF, WebP and markup (with a BOM and leading whitespace); SVG text and SVG bytes ingesting
+identically; a raster keeping canonical Base64 of exactly the bytes that were decoded, with
+their size; JPEG routed to the JPEG decoder; GIF and WebP refused by name without the decoder
+being called; a file whose name and type claim PNG while the bytes are GIF refused; the byte
+limit refused *before* decoding; the 2048 px limit; a decoder refusal and a throwing decoder
+producing the same sentence; empty and junk payloads; a `data:` URI stored as its bytes; a
+`data:` URI that lies about its type; and the legacy bare-Base64 SVG meaning preserved.
+
+`web/src/ui/imagePaste.test.ts` (10 cases) covers the gate (single selection, no links, no
+dialog, never a text surface or the code editor, focus on the canvas or nowhere) and the
+material (first image entry, GIF offered so it can be refused, files fallback, SVG and `data:`
+text, ordinary text ignored) plus the explicit read (bytes, SVG text, denial, empty clipboard,
+missing API).
+
+`web/src/engine/model/iconOps.test.ts` (3 new cases) covers handle slugging, uniqueness across
+repeated adds and against built-ins, and the atomic add-and-assign: the stale override is
+cleared, the rest of the style survives, the input document is never mutated, and an unknown
+object or taken handle throws before anything changes.
+
+`e2e/icon-paste.spec.ts` (15 cases) is the browser half, with the real Chromium clipboard
+(`navigator.clipboard.write` after granting the permission, then a real `ControlOrMeta+V`) and
+real file inputs:
+
+- a clipboard PNG becomes one declaration plus one assignment, the canvas draws it from
+  embedded bytes, and **one** undo restores the code to the byte-for-byte prior document;
+- pasting again yields `icon` then `icon2`, each referenced from its own object block;
+- a decodable image wider than 2048 px is refused with that limit named, the file unchanged,
+  and the notice dismisses without side effects;
+- a copied object still pastes as an object and produces no icon;
+- a text paste into the code editor still inserts text and raises no notice;
+- importing a PNG stores the file's own bytes and, after a reload, still draws them; pasting
+  an image into the manager's field adds the same declaration; replacing an SVG declaration
+  with a PNG keeps the handle and switches the stored shape;
+- a GIF named `.png`, a WebP, a damaged PNG and an oversized PNG are each refused with their
+  own sentence and leave the document untouched;
+- permission denial and an empty clipboard are reported, in words, with nothing written;
+- the manager and an assigned object are captured in the dark theme.
+
+### Findings worth recording
+
+- **A document write is not a canvas change.** The first implementation committed the new
+  document and saw the code view update while the canvas kept drawing nothing: the projection
+  only takes object state, so `icon name` has to be assigned in canvas state as well. That is
+  why the action is one canvas command (`pushIconAssignment`) rather than two writes — and it
+  is also what keeps it to one undo entry.
+- **A debounced render made the code view a version behind the file.** After the commit, the
+  canvas emission merged against the *buffer*, which the debounce had not yet updated, so the
+  icon block disappeared from the code view. `docWritten` adopts a shell-written document
+  immediately; while the user is typing it still defers, because replacing the buffer under
+  the caret is exactly what the buffer-stays-verbatim rule forbids.
+- **Chromium refuses to put undecodable image bytes on the clipboard at all**, so the
+  "decoder failure" case cannot be reached through a real paste; it is covered through a real
+  file input with a truncated PNG. The clipboard path carries the pixel-limit case instead.
+
+### Vision review
+
+Captures in `test-results/screenshots/`: `icon-paste-assigned-light`, `icon-paste-refused-light`,
+`icon-paste-manager-light`, `icon-paste-manager-error-light`, `icon-paste-manager-dark`,
+`icon-paste-assigned-dark`. Reviewed against the style checklist: the pasted raster sits centred
+in the same icon band as a built-in glyph and the card keeps its shape; the Icon field shows the
+handle and its swatch; the code view shows the declaration the file actually holds; the refusal
+notice is readable in both themes and does not cover the mini-map.
+
+Three defects were found and fixed here: the notice was centred on the viewport and covered the
+mini-map (now anchored inside the canvas column); the manager repeated the handle under a label
+that was already the same string, and showed a file name with its extension as a label; and the
+three "supply an image" controls read as three steps because they were stacked (now one row).
+
+### Handoff
+
+```text
+Goal and scope: 7 — Image ingest, picker import and selected-object paste
+Completed behavior: SVG/PNG/JPEG ingest through one port (bytes decide the format, real decode,
+  byte and pixel limits, canonical Base64); unique handles avoiding built-ins and existing
+  declarations; paste or import adds the declaration and assigns it as one document change,
+  one code sync and one canvas undo; refusals (GIF, WebP, oversized, undecodable, denial, empty
+  clipboard) leave the document unchanged with a visible sentence; text paste in the code
+  editor and copied-object paste keep their behaviour
+Files/contracts changed: workspace/imageIngest.ts (new), ui/rasterDecoder.ts (new),
+  ui/imagePaste.ts (new), ui/useImagePaste.ts (new), ui/ImagePasteAlert.tsx (new),
+  engine/model/iconOps.ts, ui/CanvasController.ts (pushIconAssignment), ui/codeview/sync.ts
+  (docWritten), ui/useCodeSync.ts, ui/useProjectIcons.ts, ui/useDocumentPipeline.ts, ui/App.tsx,
+  ui/IconPicker.tsx, ui/app.css, ui/strings.ts, e2e/icon-paste.spec.ts (new)
+Tests actually run: commands and output above
+Screenshot/vision evidence: 6 captures reviewed (light and dark, assigned and refused); three
+  defects fixed
+Decisions and ADR/spec references: FILE-FORMAT §3.1 (SVG `text`, raster `data`, limits) and the
+  Goal 0 decision that no filename or MIME type is trusted over the bytes
+Remaining unchecked work: none in this goal
+Known risks: the paste gate treats "focus on nothing in particular" as the canvas, because a
+  canvas click does not move focus; a paste aimed at a panel that holds no text field and no
+  dialog is therefore read as a canvas paste. The notice is transient by design, so a reader
+  who misses it gets no record — the history feed carries the applied change instead
+Next goal and dependency status: resource folding and structure-only copy (Goal 8) build on the
+  same declarations and the code view's spans
+Worktree/branch state: feat/ux-adoption
 ```
 
 ## Handoff template for Goals 1–12

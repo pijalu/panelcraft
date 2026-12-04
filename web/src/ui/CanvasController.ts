@@ -85,6 +85,7 @@ import { ValueChange, UndoStack, type CoalescableCommand } from '../workspace/un
 import type { Doc, Kind } from '../engine/model/types';
 import type { LinkRename } from '../engine/model/linkOps';
 import { s, type StringKey } from './strings';
+import { writeObjectIcon } from './iconCommands';
 
 export interface DiagramObject {
   id: string;
@@ -860,6 +861,61 @@ export class CanvasController {
   /** Push an atomic, undoable document edit (IR v9 project icons). */
   pushDocCommand(label: string, write: (doc: Doc) => void, before: Doc, after: Doc): void {
     this.undo.push(new DocChange(write, before, after, label));
+  }
+
+  /**
+   * Add a declaration *and* draw it on objects as ONE history entry (IR v16).
+   *
+   * A document write alone never reaches the canvas: the canvas is the
+   * projection, so `icon name` has to be assigned in canvas state as well, and
+   * the two must not be undoable apart. Both halves are therefore one command:
+   * undo restores the canvas objects it captured and writes the exact prior
+   * document (declaration and reference gone), redo puts both back.
+   *
+   * Returns the objects it assigned, so the caller can word the entry.
+   */
+  pushIconAssignment(args: {
+    /** Objects that should draw `handle`. */
+    ids: readonly string[];
+    /** Declaration handle to assign. */
+    handle: string;
+    /** Document before and after the declaration was added. */
+    before: Doc;
+    after: Doc;
+    /** The caller's normal persist path (`commitDoc`). */
+    write: (doc: Doc) => void;
+    label: string;
+  }): string[] {
+    const ids = new Set(args.ids);
+    if (ids.size === 0) return [];
+    const before = this.state.objects.filter((o) => ids.has(o.id));
+    if (before.length === 0) return [];
+    const after = before.map((o) =>
+      this.patched(o, writeObjectIcon(o, args.handle)));
+    const apply = (recs: DiagramObject[]): void => {
+      const byId = new Map(recs.map((r) => [r.id, r]));
+      this.state = {
+        ...this.state,
+        objects: this.state.objects.map((o) => byId.get(o.id) ?? o),
+      };
+      this.render();
+    };
+    this.undo.push({
+      label: args.label,
+      coalesceKey: undefined,
+      coalesce: () => null,
+      undo: () => {
+        apply(before);
+        args.write(args.before);
+      },
+      redo: () => {
+        apply(after);
+        args.write(args.after);
+      },
+    });
+    apply(after);
+    args.write(args.after);
+    return after.map((o) => o.id);
   }
 
   fitSelection(): void {

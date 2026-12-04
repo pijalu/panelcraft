@@ -64,6 +64,13 @@ export interface SyncMachine {
   textChanged(text: string): void;
   /** Canvas IR changed (palette, drag, properties). */
   canvasChanged(doc: Doc): void;
+  /**
+   * The shell wrote a whole document itself (icon declaration, decomposition,
+   * drawing style). Unlike a canvas change this is the newest text there is, so
+   * the buffer adopts it now: a debounced render would leave the code view — and
+   * therefore the next merge base — a version behind the file.
+   */
+  docWritten(doc: Doc): void;
   /** Format-on-save hook: canonicalize + apply + markSaved (FR-K4). */
   formatNow(): void;
   /** Consumer confirms the canvas has applied the pending doc. */
@@ -150,6 +157,21 @@ class SyncMachineImpl implements SyncMachine {
       return;
     }
     this.pendingCanvas = doc; // flushed from reachClean (last wins)
+  };
+
+  docWritten = (doc: Doc): void => {
+    // Someone is typing: the pending render already carries their next document,
+    // and replacing the buffer under the caret is exactly what the format-on-save
+    // rule forbids (the buffer stays what the user typed).
+    if (this.state !== 'clean') {
+      this.pendingCanvas = doc;
+      return;
+    }
+    const text = printDoc(doc);
+    if (text === this.buffer) return;
+    this.buffer = text;
+    this.bufferCanon = text;
+    this.emit();
   };
 
   formatNow = (): void => {

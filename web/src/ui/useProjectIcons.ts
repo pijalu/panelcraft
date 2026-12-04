@@ -10,6 +10,8 @@ import type { CanvasController } from './CanvasController';
 import type { WorkspaceManager } from '../workspace/workspace';
 import { parsePDL } from '../engine/format/parser';
 import type { Doc, IconDecl } from '../engine/model/types';
+import { useImagePaste, type ImagePasteHandle } from './useImagePaste';
+import { s } from './strings';
 
 export interface ProjectIconsHandle {
   /** Declarations of the open file (empty when nothing parses). */
@@ -21,6 +23,8 @@ export interface ProjectIconsHandle {
   closeManager(): void;
   /** Commit one atomic, undoable icon change. */
   commit(next: Doc, label: string): void;
+  /** Canvas image paste: one gesture, one declaration + assignment, one undo. */
+  imagePaste: ImagePasteHandle;
 }
 
 export function useProjectIcons(deps: {
@@ -32,6 +36,8 @@ export function useProjectIcons(deps: {
   revision: unknown;
   ctrlRef: { current: CanvasController | null };
   commitDoc: (doc: Doc) => void;
+  /** Canvas selection, so an image paste knows which object it fills. */
+  selection?: { objects: readonly string[]; links: readonly string[] };
 }): ProjectIconsHandle {
   const { activePath, manager, version, revision, ctrlRef, commitDoc } = deps;
   const doc = useMemo<Doc | null>(() => {
@@ -46,6 +52,26 @@ export function useProjectIcons(deps: {
     ctrl.pushDocCommand(label, commitDoc, doc, next);
     commitDoc(next);
   };
+  // Image paste is an icon action with a canvas trigger, so it is wired here:
+  // the declaration travels in the document, the assignment in the canvas, and
+  // both are pushed as one history entry.
+  const selection = deps.selection;
+  const imagePaste = useImagePaste({
+    doc,
+    selection,
+    assign: ({ handle, before, after, ids }) => {
+      const ctrl = ctrlRef.current;
+      if (ctrl === null) return;
+      ctrl.pushIconAssignment({
+        ids,
+        handle,
+        before,
+        after,
+        write: commitDoc,
+        label: s('image paste: {name}', { name: handle }),
+      });
+    },
+  });
   return {
     projectIcons: doc?.icons ?? [],
     doc,
@@ -53,5 +79,6 @@ export function useProjectIcons(deps: {
     openManager: () => setManagerOpen(true),
     closeManager: () => setManagerOpen(false),
     commit,
+    imagePaste,
   };
 }

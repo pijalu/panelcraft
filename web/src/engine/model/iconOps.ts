@@ -69,6 +69,89 @@ export function handleProblem(doc: Doc, handle: string, ignore?: string): string
   return null;
 }
 
+/** Longest handle we will hand out, matching {@link ICON_HANDLE}. */
+const HANDLE_MAX = 64;
+
+/**
+ * First guess at a handle for an image: the file name or label, made into
+ * something a PDL identifier can be. `Company logo (2024).png` → `company-logo-2024`,
+ * and a name that starts with a digit loses the digits rather than the name
+ * (`3d-cube` → `d-cube`), because a handle must start with a letter.
+ */
+export function iconHandleBase(label: string, fallback = 'icon'): string {
+  const slug = label
+    .replace(/\.[A-Za-z0-9]{1,5}$/, '') // a file extension is not part of the name
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^[-_]+|[-_]+$/g, '')
+    .replace(/^[^a-z]+/, '');
+  const base = slug === '' ? fallback : slug;
+  return base.slice(0, HANDLE_MAX);
+}
+
+/**
+ * A handle that is free in this document: the base itself, then `base2`, `base3`…
+ * Both the built-in namespace and every existing declaration are avoided, so a
+ * second paste of the same image cannot shadow the first. The loop is bounded by
+ * the number of taken handles, which is finite, and each attempt is distinct.
+ */
+export function uniqueIconHandle(doc: Doc, base: string): string {
+  const seed = iconHandleBase(base);
+  const free = (candidate: string): boolean => handleProblem(doc, candidate) === null;
+  if (free(seed)) return seed;
+  for (let i = 2; ; i += 1) {
+    const suffix = String(i);
+    const stem = seed.slice(0, HANDLE_MAX - suffix.length);
+    const candidate = `${stem}${suffix}`;
+    if (free(candidate)) return candidate;
+  }
+}
+
+/** Object with `handle` as its icon, and any stale style override cleared. */
+function withAssignedIcon(o: Obj, handle: string): Obj {
+  const next: Obj = { ...o, icon: handle };
+  if (o.style?.icon !== undefined) {
+    const style = { ...o.style };
+    delete style.icon;
+    if (Object.keys(style).length === 0) delete next.style;
+    else next.style = style;
+  }
+  return next;
+}
+
+/** What an add-and-assign changed, so the caller can word one undo entry. */
+export interface AssignResult {
+  doc: Doc;
+  /** Handle that was created. */
+  handle: string;
+  /** Objects that now draw it, in document order. */
+  assigned: string[];
+}
+
+/**
+ * Add a declaration *and* point objects at it in one transition. This is what
+ * makes a paste one undoable action: the caller commits the returned document
+ * once, so undo removes the assignment and the declaration together — the exact
+ * prior document, not two half-steps that can be undone independently.
+ *
+ * Throws on a bad handle, a bad payload or an unknown object id, so a refusal
+ * leaves the caller's document untouched.
+ */
+export function addIconAndAssign(
+  doc: Doc,
+  decl: IconDecl,
+  ids: readonly string[],
+): AssignResult {
+  const withIcon = addIcon(doc, decl);
+  const wanted = new Set(ids);
+  const known = new Set(withIcon.objects.map((o) => o.id));
+  const missing = [...wanted].filter((id) => !known.has(id));
+  if (missing.length > 0) throw new Error(`no object ${missing.join(', ')} in this file`);
+  const objects = withIcon.objects.map((o) => (wanted.has(o.id) ? withAssignedIcon(o, decl.id) : o));
+  const assigned = withIcon.objects.filter((o) => wanted.has(o.id)).map((o) => o.id);
+  return { doc: { ...withIcon, objects }, handle: decl.id, assigned };
+}
+
 /** Why a raster declaration cannot be stored, or `null` when it is acceptable. */
 function rasterProblem(mediaType: string, data: string | undefined): string | null {
   const bytes = data === undefined ? null : decodeIconBase64(data);
