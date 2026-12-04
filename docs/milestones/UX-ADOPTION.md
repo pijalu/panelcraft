@@ -963,10 +963,14 @@ in the same icon band as a built-in glyph and the card keeps its shape; the Icon
 handle and its swatch; the code view shows the declaration the file actually holds; the refusal
 notice is readable in both themes and does not cover the mini-map.
 
-Three defects were found and fixed here: the notice was centred on the viewport and covered the
+Four defects were found and fixed here: the notice was centred on the viewport and covered the
 mini-map (now anchored inside the canvas column); the manager repeated the handle under a label
-that was already the same string, and showed a file name with its extension as a label; and the
-three "supply an image" controls read as three steps because they were stacked (now one row).
+that was already the same string, and showed a file name with its extension as a label; the three
+"supply an image" controls read as three steps because they were stacked (now one row); and the
+manager's error line put ordinary foreground text on the saturated warning colour — 2.7:1,
+well under the 4.5:1 the style guide requires. It now uses the paired wash/text warning tokens,
+which exist precisely so the surface and the text on it are checked together (8.1:1 light,
+12.0:1 dark).
 
 ### Handoff
 

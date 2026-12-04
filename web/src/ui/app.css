@@ -4872,8 +4872,11 @@ marker .pc-arrow[fill='none'] {
   margin: 8px 0 0;
   padding: 6px 8px;
   font-size: var(--pc-text-sm);
-  color: var(--pc-fg);
-  background: var(--pc-warn);
+  /* the paired warn tokens: the wash behind it and the text on it are checked
+     together for contrast, unlike --pc-warn on its own (which is a stroke and
+     text colour, not a surface) */
+  color: var(--pc-warn-bg-fg);
+  background: var(--pc-warn-bg);
   border-radius: var(--pc-radius-sm);
 }
 
