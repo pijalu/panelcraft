@@ -1,6 +1,6 @@
 # Diagram browser and canvas adoption — implementation plan
 
-**Status:** Goals 0–4 complete; Goals 5–12 pending
+**Status:** Goals 0–6 complete; Goals 7–12 pending
 **Requirements:** [Diagram browser and canvas adoption UX](UX-ADOPTION-UPDATE.md)
 **Evidence log:** [Diagram browser and canvas adoption](milestones/UX-ADOPTION.md) — decisions,
 per-goal command output, screenshot review, handoffs
@@ -49,7 +49,7 @@ run successfully and its evidence has been recorded.
 | 3 | done | Pure containment reconciliation and stacking operations | 2 | Goals 5, 6, 8, 9 |
 | 4 | done | Read-only document preview renderer | 0 | Goals 1, 2, 9 |
 | 5 | done | Diagrams home, Back action, preserved editor session | 4 | Goals 3, 6, 8, 9 |
-| 6 | pending | Resource resolution, raster drawing, broken-resource state | 1 | Goals 3, 5, 8, 9 |
+| 6 | done | Resource resolution, raster drawing, broken-resource state | 1 | Goals 3, 5, 8, 9 |
 | 7 | pending | SVG/PNG/JPEG ingest, picker import, selected-object paste | 6 | Goals 3, 5, 8, 10 |
 | 8 | pending | Resource folding and parser-driven structure copy | 1 | Goals 3, 5, 6, 9 |
 | 9 | pending | Behavior-preserving animation-channel isolation | 0 | Goals 1, 2, 4 |

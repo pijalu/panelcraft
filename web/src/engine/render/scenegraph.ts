@@ -11,7 +11,10 @@
 // - links: path d + label repositioned in place
 // - removals/order changes → remove nodes / re-append in z order
 
-import { iconStructuralKey, shapeGlyphs, type ElSpec, type SceneObject } from './shapes';
+import {
+  iconProblemText, iconStructuralKey, shapeGlyphs, type ElSpec, type SceneObject,
+} from './shapes';
+import { decodeFailure } from './resourceResolver';
 import type { Polyline, RouteMode } from './router';
 import type { Point, Rect } from './viewport';
 import { routeToPath } from './routePath';
@@ -116,6 +119,17 @@ interface LabelEntry {
   leader: SVGLineElement;
 }
 
+/**
+ * Accessible name of an object. A broken icon is part of the description, not a
+ * silent omission: the reader learns that the picture is missing and why, while
+ * the label and geometry stay exactly as authored.
+ */
+function ariaLabelOf(o: SceneObject): string {
+  const base = `${o.kind.replace(/_/g, ' ')} ${o.name ?? o.id}`;
+  const problem = iconProblemText(o);
+  return problem === '' ? base : `${base}, ${problem}`;
+}
+
 export function structuralKey(o: SceneObject): string {
   const style = o.style;
   const styleKey = style ? `${style.fill ?? ''}/${style.stroke ?? ''}/${style.text ?? ''}` : '';
@@ -176,6 +190,13 @@ export class SceneRenderer {
     requestedId: '', definition: TECHNICAL_STYLE, fallback: false,
   };
   private scene: Scene = { objects: [], links: [] };
+  /**
+   * Resource identities the browser accepted from the header but could not
+   * decode. Kept here (not in the document model) because it is a fact about the
+   * running browser, not about the file: the same bytes may draw on one machine
+   * and fail on another, and the file must never be rewritten to say so.
+   */
+  private readonly undecodable = new Set<string>();
 
   constructor(svg: SVGSVGElement, options: { measure?: TextMeasurer; idPrefix?: string } = {}) {
     this.svg = svg;
@@ -385,11 +406,12 @@ export class SceneRenderer {
     // F-22: scene nodes are reachable by assistive tech and keyboard navigation
     g.setAttribute('role', 'button');
     g.setAttribute('tabindex', '-1');
-    g.setAttribute('aria-label', `${obj.kind.replace(/_/g, ' ')} ${obj.name ?? obj.id}`);
+    g.setAttribute('aria-label', ariaLabelOf(obj));
     this.applyStyleOverrides(g, obj);
     for (const [index, spec] of shapeGlyphs(obj).entries()) {
       for (const styled of this.styledSpecs(spec, `object:${obj.id}:${index}`, SceneRenderer.specKind(spec))) this.applySpec(g, styled);
     }
+    this.watchResourceImages(g);
     return g;
   }
 
@@ -582,7 +604,7 @@ export class SceneRenderer {
     this.scene = scene;
     this.labelPlacements = layoutLinkLabels(scene, { measure: this.measure });
     const stats: PatchStats = { created: 0, updated: 0, removed: 0, reordered: false };
-    this.patchObjects(stackObjects(scene.objects), stats);
+    this.patchObjects(stackObjects(scene.objects).map((o) => this.effectiveObject(o)), stats);
     this.patchLinks(scene.links, stats);
     const labelled = new Set<string>();
     for (const link of scene.links) {
@@ -612,11 +634,12 @@ export class SceneRenderer {
     g.setAttribute('class', `pc-obj pc-kind-${obj.kind}`);
     g.classList.toggle('pc-dashed', obj.dashed === true);
     g.classList.toggle('pc-ghost', obj.ghost === true);
-    g.setAttribute('aria-label', `${obj.kind.replace(/_/g, ' ')} ${obj.name ?? obj.id}`);
+    g.setAttribute('aria-label', ariaLabelOf(obj));
     this.applyStyleOverrides(g, obj);
     for (const [index, spec] of shapeGlyphs(obj).entries()) {
       for (const styled of this.styledSpecs(spec, `object:${obj.id}:${index}`, SceneRenderer.specKind(spec))) this.applySpec(g, styled);
     }
+    this.watchResourceImages(g);
     this.positionObject(g, obj);
     this.objEntries.set(obj.id, { el: g, obj });
     stats.updated++;
@@ -629,6 +652,36 @@ export class SceneRenderer {
     this.positionObject(prev.el, obj);
     this.objEntries.set(obj.id, { el: prev.el, obj });
     stats.updated++;
+  }
+
+  /**
+   * The object as it must be drawn right now: a project resource whose bytes
+   * this browser failed to decode is presented exactly like a broken
+   * declaration, so one placeholder covers every "this picture is not here"
+   * cause. Everything downstream — glyphs, accessible name, structural key —
+   * reads the one field, which is what keeps the three surfaces in agreement.
+   */
+  private effectiveObject(obj: SceneObject): SceneObject {
+    const res = obj.iconResource;
+    if (res?.kind !== 'project' || !this.undecodable.has(res.identity)) return obj;
+    return { ...obj, iconResource: decodeFailure(res) };
+  }
+
+  /**
+   * Watch the embedded images of one object: an `error` event means the bytes
+   * passed the header checks and the decoder still refused them. Record the
+   * identity and repaint, which replaces the image with the shared placeholder.
+   */
+  private watchResourceImages(g: SVGGElement): void {
+    for (const img of g.querySelectorAll('image[data-resource-identity]')) {
+      const identity = img.getAttribute('data-resource-identity') ?? '';
+      if (identity === '' || this.undecodable.has(identity)) continue;
+      img.addEventListener('error', () => {
+        if (this.undecodable.has(identity)) return;
+        this.undecodable.add(identity);
+        this.render(this.scene);
+      });
+    }
   }
 
   private patchObjects(objects: SceneObject[], stats: PatchStats): void {

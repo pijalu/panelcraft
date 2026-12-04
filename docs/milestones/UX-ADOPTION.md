@@ -2,7 +2,7 @@
 
 # UX-ADOPTION — Diagram browser and canvas adoption
 
-**Status:** in progress — Goal 0 complete, Goals 1–12 pending.
+**Status:** in progress — Goals 0–6 complete, Goals 7–12 pending.
 **Logged:** 2026-11-20
 **Requirements:** [Diagram browser and canvas adoption UX](../UX-ADOPTION-UPDATE.md)
 **Plan:** [Goal-ready implementation plan](../UX-ADOPTION-IMPLEMENTATION-PLAN.md)
@@ -29,7 +29,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | 3 | done | Pure containment and stacking operations | [§ Goal 3](#goal-3--pure-containment-and-stacking-operations) |
 | 4 | done | Read-only document preview renderer | [§ Goal 4](#goal-4--read-only-document-preview-renderer) |
 | 5 | done | Diagrams home, Back action, preserved editor session | [§ Goal 5](#goal-5--diagrams-home-and-preserved-editor-session) |
-| 6 | pending | Resource resolution, raster drawing, broken-resource state | — |
+| 6 | done | Resource resolution, raster drawing, broken-resource state | [§ Goal 6](#goal-6--resource-resolution-raster-drawing-broken-resource-state) |
 | 7 | pending | Image ingest, picker import, selected-object paste | — |
 | 8 | pending | Resource folding, parser-driven structure copy | — |
 | 9 | pending | Behavior-preserving animation-channel isolation | — |
@@ -96,7 +96,7 @@ yet; a case is evidence only after the command that runs it is recorded below.
 | Reduced motion | same unit file — static emphasis, no travel | `e2e/selection-emphasis.spec.ts` *(new)* — live media change while selected |
 | SVG text and raster persistence | `web/src/engine/format/iconResources.test.ts` *(new)* + `internal/pdl/icon_resources_test.go` *(new)* | `e2e/item15-project-icons.spec.ts`, `e2e/icon-paste.spec.ts` |
 | Resources last in the file | printer/corpus idempotence cases; comment attachment after reorder | `e2e/resource-code-view.spec.ts` *(new)* — Format, save, reopen |
-| Broken resources | `web/src/engine/render/iconAssets.test.ts` — resolver categories | `e2e/resource-rendering.spec.ts` *(new)* — placeholder in canvas, picker, SVG/PNG export |
+| Broken resources | `web/src/engine/render/resourceResolver.test.ts` — resolver categories, placeholder, decode failure | `e2e/resource-rendering.spec.ts` *(new)* — placeholder in canvas, picker, SVG/PNG export, CLI render |
 | Safe local images | allowlist + signature + limit fixtures, shared TS⇄Go | network-blocked specs, `scripts/check-selfcontained.sh` |
 | One-action resource assignment | `web/src/workspace/iconIngest.test.ts` + one-diff/one-undo case | `e2e/icon-paste.spec.ts` — real clipboard and file input |
 | Full-enclosure nesting | `web/src/engine/model/containment.test.ts` *(new)* — enclosure, ties, cycles, idempotence | `e2e/container-membership.spec.ts` *(new)* — draw/create/move/resize/nest |
@@ -630,6 +630,171 @@ Known risks: the home is a layer over a mounted editor, so the editor keeps runn
   cache bound is per home visit, and previews still compose the canvas controller
 Next goal and dependency status: Goal 6 consumes the port and the card surface for broken
   resources; Goals 8 and 10 depend on the shell state this goal introduced
+Worktree/branch state: feat/ux-adoption, committed per goal
+```
+
+## Goal 6 — Resource resolution, raster drawing, broken-resource state
+
+**Objective:** resolve a document's SVG/PNG/JPEG icons into local drawable assets and show
+one honest broken-image placeholder wherever a reference cannot be drawn.
+**Completed:** 2026-12-04.
+
+### Implemented
+
+- `web/src/engine/render/resourceResolver.ts` (new) answers one question once — *what should
+  this `icon name` draw?* — with three outcomes: a shipped glyph (`builtin`), local bytes
+  ready to embed (`project`), or a typed failure (`broken`). Every surface asks it, so a
+  handle cannot mean one picture on the canvas and another in the file a colleague opens.
+  - SVG source text is re-checked against the format allowlist **at render**, because a file
+    written by another tool never passed through our editor; the `data:` URI is re-encoded
+    from that checked source, so the embedded bytes are provably the ones that passed.
+  - The legacy Base64 `data` SVG takes the same path, and rasters are verified rather than
+    trusted: canonical Base64, declared media type against the bytes' signature, the 512 KiB
+    and 2048 px limits, then the PNG IHDR / JPEG frame header for the pixel size. Only the
+    header is read, which is the cheap guard that keeps a huge or truncated image off the
+    canvas.
+  - Reasons are stable strings (`unknown-handle`, `unsafe-svg`, `signature-mismatch`, …) with
+    the offending content named after the category (`unsafe-svg (script)`), so a reader
+    learns *what* to remove instead of only that something is wrong.
+  - Every outcome carries an `identity`. The renderer's structural diff keys on it, so a
+    replaced payload repaints and an unchanged one does not.
+- `web/src/engine/render/shapes.ts`: one icon band for every kind — an embedded raster or SVG
+  is fitted into the box a built-in glyph uses (`preserveAspectRatio="xMidYMid meet"`), so a
+  1×1 PNG and a 512×128 JPEG occupy the same square and switching format never moves the
+  label. A broken reference draws a dashed empty square with a `?` in the same band; a
+  repaired icon therefore lands in the space the placeholder held.
+- `web/src/engine/render/scenegraph.ts`: the object's accessible name carries the reason
+  (`system Shop, icon logo cannot be drawn: …`), and an image the browser accepts from the
+  header but cannot decode is swapped for that same placeholder rather than left as the
+  browser's own broken-image glyph.
+- `web/src/ui/CanvasController.ts`, `useDocumentPipeline.ts` and
+  `engine/preview/documentPreview.ts` publish and resolve through the resolver; SVG export,
+  PNG export and `panelcraft render` inherit it because all three serialize the rendered
+  canvas (the CLI runs the same bundle in headless Chrome).
+- `web/src/ui/IconPicker.tsx`: the thumbnail is the canvas's own resolution, and a payload
+  whose pixels do not decode is withdrawn from the offer with its reason — the picker may not
+  advertise an icon the canvas would refuse.
+- `web/src/engine/render/iconAssets.ts` and its test are deleted: one resolution, not two.
+
+### Evidence
+
+```text
+$ npm run check
+> tsc --noEmit && tsc -p tsconfig.sw.json --noEmit && eslint .
+(no output — clean)
+
+$ npm test
+Test Files  185 passed (185)
+     Tests  2109 passed (2109)
+
+$ npm run build
+✓ built in 145ms
+
+$ npx playwright test e2e/item15-project-icons.spec.ts e2e/resource-rendering.spec.ts
+9 passed (3.6s)
+
+$ npx playwright test
+344 passed (2.1m)
+
+$ go test ./...
+ok  github.com/pijalu/panelcraft/cmd/panelcraft  3.223s
+ok  github.com/pijalu/panelcraft/internal/corpus
+ok  github.com/pijalu/panelcraft/internal/ir
+ok  github.com/pijalu/panelcraft/internal/pdl
+ok  github.com/pijalu/panelcraft/internal/server
+ok  github.com/pijalu/panelcraft/internal/storage
+
+$ go vet ./... && staticcheck ./...
+(no output — clean)
+
+$ gocyclo -over 15 cmd internal web
+(no output — OK)
+
+$ bash scripts/check-selfcontained.sh
+check-selfcontained: OK — no external-origin resource loads in web/dist
+
+$ bash scripts/check-docs.sh
+check-docs: OK — 9 docs, all links resolve, .pcd blocks valid
+
+$ bash scripts/check-jargon.sh main
+OK — no opaque identifier-only references added since main
+
+$ bash scripts/check-repo-clean.sh --worktree
+repo-hygiene gate: OK (no generated content tracked, worktree clean)
+```
+
+`web/src/engine/render/resourceResolver.test.ts` (22 cases) covers: a built-in glyph; SVG
+source text; a legacy Base64 SVG re-encoded from the checked source; a PNG with alpha and its
+pixel size; a real JPEG and its frame size; an unknown handle; malformed, unsafe and
+remote-referencing SVG with the offending content named; non-canonical Base64, non-UTF-8 and
+empty payloads; bytes that contradict the declared media type; an undecodable frame header;
+the 2048 px side limit; the PNG header read independently of the file; first-declaration-wins
+and identity comparison of a resource table; that a replaced payload changes identity; the
+icon band being identical for drawable, broken and built-in icons; that a document with
+broken resources stays fully drawable; and that resources resolve from a parsed file.
+
+`web/src/engine/render/scenegraph.test.ts` (3 new cases) covers the browser-refused image:
+the placeholder replaces the image with the same title and accessible reason, the failure
+survives re-renders of the same bytes, repaired bytes (new identity) draw again, and an
+unrelated object is untouched.
+
+`cmd/panelcraft/render_test.go` `TestRenderChromeProjectResources` renders one of every
+resource plus a broken handle through headless Chrome and asserts the output SVG carries the
+SVG, PNG and JPEG `data:` URIs, the shared band, the placeholder, the reason text, every
+object's label, and no `href` outside `data:`/`#`.
+
+### Bugs the tests caught
+
+- A JPEG that passes the resolver's header check but has no scan data drew **Chrome's**
+  broken-image glyph on the canvas (found in the light-theme capture). The renderer now
+  records an image `error` for that identity and repaints with the shared placeholder, so a
+  half-downloaded file reads like every other unusable resource.
+- The picker made the same promise twice: the "Damaged PNG" row showed an empty thumbnail
+  while the canvas refused the icon. The thumbnail now withdraws itself with the reason.
+- Collapsing every unsafe payload into one category lost the actionable part. The pre-existing
+  picker case ("marks a stored payload it cannot draw") asserts the reason contains `script`
+  and failed until the category carried its detail again.
+
+### Vision review
+
+Captures in `test-results/screenshots/`: `goal06-resources-light`, `goal06-resources-dark`,
+`goal06-resource-picker`. Reviewed against the style checklist: the four drawable formats sit
+centred in one icon band with identical card heights (no layout jump between formats, and
+none between a drawable and a broken icon); placeholders are dashed in `--pc-muted` and legible
+in both themes; labels and connections survive a missing icon; the picker's two unusable rows
+carry the same marker and state why.
+
+Two defects were found here and fixed: the browser's own broken-image glyph standing in for
+the reason (canvas) and an empty thumbnail (picker). One capture-only change: the fixture SVG
+had a default-black path, invisible on the dark card — the bytes are the author's, so the
+fixture now carries an explicit fill and the capture reviews the rendering rather than the
+fixture.
+
+### Handoff
+
+```text
+Goal and scope: 6 — Resource resolution, raster drawing, broken-resource state
+Completed behavior: one local resolver feeds canvas, previews, picker thumbnails, SVG/PNG
+  export and CLI render; SVG text (re-sanitized at render), legacy Base64 SVG, PNG with alpha
+  and JPEG draw in one icon band; unknown, unsafe, malformed, oversized, signature-mismatched
+  and browser-undecodable resources draw one placeholder with an accessible reason while the
+  label, geometry, connection and the rest of the document stay intact; no fetch, no script,
+  no remote reference and no execute path for any payload
+Files/contracts changed: engine/render/resourceResolver.ts (new), shapes/scenegraph/measure,
+  ui/CanvasController + useDocumentPipeline + IconPicker, engine/preview/documentPreview,
+  e2e/resource-rendering.spec.ts (new), e2e/fixtures/photo-32x16.jpg (new),
+  cmd/panelcraft/render_test.go; removed engine/render/iconAssets*
+Tests actually run: commands and output above
+Screenshot/vision evidence: 3 captures reviewed (light, dark, picker); two defects fixed
+Decisions and ADR/spec references: FILE-FORMAT §3.1 (text/raster payloads, limits, P208/P221)
+  and the Goal 0 decision that broken resources keep object, label, geometry and reference
+Remaining unchecked work: none in this goal; ingest/paste belongs to the next goal
+Known risks: the resolver reads raster headers rather than decoding pixels, so a payload with
+  a valid header and damaged data is caught one step later (image `error` → placeholder), which
+  is why the undecodable path exists in the scene renderer; the failure set lives per renderer
+  instance and is keyed by payload identity, so it never outlives the bytes it describes
+Next goal and dependency status: ingest, picker import and selected-object paste build on
+  `resolveDeclaration`/`ingestIconInput` and the picker's broken state
 Worktree/branch state: feat/ux-adoption, committed per goal
 ```
 

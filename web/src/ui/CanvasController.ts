@@ -12,11 +12,11 @@ import {
   type SceneLink,
 } from '../engine/render/scenegraph';
 import {
-  assetFor,
-  sameIconAssets,
-  type IconAsset,
-  type IconAssets,
-} from '../engine/render/iconAssets';
+  resolveResource,
+  sameResources,
+  type ResolvedResource,
+  type ResourceTable,
+} from '../engine/render/resourceResolver';
 import { planLink, crossingEntities, portPoint, type RoutePlan, type Side, type Polyline } from '../engine/render/router';
 import {
   invert,
@@ -540,11 +540,11 @@ export class CanvasController {
   private editingChromeVisible = true;
   private grid: GridSettings = defaultGrid();
   /**
-   * IR v9: payloads of the open document, keyed by handle. The canvas resolves an
-   * object's icon *here* (by its current name) instead of carrying a copy on the
-   * object, so changing the name can never draw the previous icon.
+   * IR v16: resolved resources of the open document, keyed by handle. The canvas
+   * resolves an object's icon *here* (by its current name) instead of carrying a
+   * copy on the object, so changing the name can never draw the previous icon.
    */
-  private iconAssets: IconAssets = new Map();
+  private iconResources: ResourceTable | null = null;
   private spaceDown = false;
   private suppressContextMenu = false;
   private routes = new Map<string, Polyline>();
@@ -677,7 +677,7 @@ export class CanvasController {
     const text = o.name && o.name.length > 0 ? o.name : o.id;
     if (o.size !== undefined) return { ...o, lines: explicitLines(o, text, this.measure) };
     const fit = autoSize(
-      { text, kind: o.kind, icon: objectIcon(o), iconAsset: this.iconAssetFor(o) },
+      { text, kind: o.kind, icon: objectIcon(o), iconResource: this.iconResourceFor(o) },
       this.measure,
     );
     // grow-only: a short label keeps the kind's default box, a long one gets
@@ -696,7 +696,7 @@ export class CanvasController {
     if (patch.name !== undefined || patch.icon !== undefined || patch.style?.icon !== undefined) {
       const text = next.name && next.name.length > 0 ? next.name : o.id;
       const fit = autoSize(
-        { text, kind: o.kind, icon: objectIcon(next), iconAsset: this.iconAssetFor(next) },
+        { text, kind: o.kind, icon: objectIcon(next), iconResource: this.iconResourceFor(next) },
         this.measure,
       );
       next.lines = o.size === undefined ? fit.lines : explicitLines(next, text, this.measure);
@@ -840,20 +840,21 @@ export class CanvasController {
   }
 
   /**
-   * IR v9: publish the document's icon payloads. Called whenever the open file's
-   * declarations change, so `icon name` always resolves against what the file says.
+   * IR v16: publish the document's resolved resources. Called whenever the open
+   * file's declarations change, so `icon name` always resolves against what the
+   * file says — including a handle that resolves to nothing (broken placeholder).
    */
-  setIconAssets(assets: IconAssets): void {
+  setIconResources(resources: ResourceTable | null): void {
     // Publishing is idempotent: callers do it from a render effect, and an
     // unconditional repaint there is an infinite loop (repaint → render effect).
-    if (sameIconAssets(this.iconAssets, assets)) return;
-    this.iconAssets = assets;
+    if (sameResources(this.iconResources, resources)) return;
+    this.iconResources = resources;
     this.render();
   }
 
-  /** Payload for the object's *current* icon name, or `undefined`. */
-  private iconAssetFor(o: DiagramObject): IconAsset | undefined {
-    return assetFor(objectIcon(o), this.iconAssets);
+  /** Resolution of the object's *current* icon name, or `undefined`. */
+  private iconResourceFor(o: DiagramObject): ResolvedResource | undefined {
+    return resolveResource(objectIcon(o), this.iconResources);
   }
 
   /** Push an atomic, undoable document edit (IR v9 project icons). */
@@ -1436,7 +1437,7 @@ export class CanvasController {
           z: o.z,
           dashed: o.dashed,
           icon: objectIcon(o),
-          iconAsset: this.iconAssetFor(o),
+          iconResource: this.iconResourceFor(o),
           labelLines: o.lines,
           style: o.style,
         })),

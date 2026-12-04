@@ -21,7 +21,7 @@ import { parsePDL } from '../format/parser';
 import type { Diagnostic } from '../format/diagnostics';
 import { dagreLayoutGeometry } from '../layout/dagre';
 import { fitRect, unionRects } from '../render/viewport';
-import { iconAssetsOf } from '../render/iconAssets';
+import { iconResourcesOf } from '../render/resourceResolver';
 import { parentMap } from '../model/parents';
 import { resolveImportGhosts, type ImportErrorCode } from '../model/imports';
 import type { Dir, Doc } from '../model/types';
@@ -350,7 +350,7 @@ function drawScene(
   const ctrl = new CanvasController(svg, { idPrefix: `pv${previewSeq}-` });
   try {
     ctrl.setDrawingStyle(drawingStyle);
-    ctrl.setIconAssets(iconAssetsOf(doc));
+    ctrl.setIconResources(iconResourcesOf(doc));
     const state = docToState(doc);
     ctrl.loadState(state);
     assertLive(input.signal);

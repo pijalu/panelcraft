@@ -90,6 +90,20 @@ describe('IconPicker', () => {
     open({ project: [decl('evil', EVIL)] });
     expect(screen.getByTitle(/script/)).toBeTruthy();
   });
+
+  it('stops advertising a payload whose pixels the browser cannot decode', () => {
+    // A real PNG header (8×4) over bytes that are not a PNG stream: the
+    // declaration resolves, the thumbnail fails to load, and the picker must say
+    // so — otherwise it offers an icon the canvas draws as a placeholder.
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAYAAACzzX7w';
+    open({ project: [{ id: 'half', mediaType: 'image/png', data: png, pos: { line: 2, col: 1 } }] });
+    const thumb = screen.getByTestId('icon-option-half').querySelector('img');
+    expect(thumb).not.toBeNull();
+    fireEvent.error(thumb as Element);
+    expect(screen.getByTestId('icon-option-half').querySelector('img')).toBeNull();
+    expect(screen.getByTestId('icon-option-half').querySelector('.icon-thumb-broken')).not.toBeNull();
+    expect(screen.getByTitle(/could not be decoded/)).toBeTruthy();
+  });
 });
 
 describe('IconField — one accessible combobox', () => {

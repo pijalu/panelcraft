@@ -11,7 +11,11 @@ import type { Kind } from '../model/types';
 import { isIcon } from './icons';
 import { contentHeight, rightContentReserve } from './shapes';
 
-/** Only a drawable icon reserves height (an unknown name renders nothing). */
+/**
+ * Only a drawable icon reserves height (an unknown name renders nothing).
+ * A broken resource still counts: it draws a placeholder in the same band, so
+ * repairing it never shifts the label.
+ */
 const hasDrawableIcon = (icon: string | undefined, custom?: unknown): boolean =>
   icon !== undefined && (custom !== undefined || isIcon(icon));
 
@@ -123,8 +127,8 @@ export interface AutoSizeInput {
   kind: Kind;
   /** Optional inline icon reserves the same right-side region as the renderer. */
   icon?: string;
-  /** Project icon payload for that name, when the document declares one. */
-  iconAsset?: unknown;
+  /** Resolved resource for that name, when the document declares one. */
+  iconResource?: unknown;
 }
 
 /**
@@ -140,7 +144,7 @@ export function autoSize(
   const reserve = rightContentReserve(input.kind);
   const w = clamp(Math.round(widest + 2 * PADDING.x + reserve), MIN_BOX.w, MAX_BOX.w);
   // UX08-WP07: the icon has its own top band, so it grows the box's height.
-  const h = clamp(contentHeight(input.kind, lines.length, hasDrawableIcon(input.icon, input.iconAsset)), MIN_BOX.h, MAX_BOX.h);
+  const h = clamp(contentHeight(input.kind, lines.length, hasDrawableIcon(input.icon, input.iconResource)), MIN_BOX.h, MAX_BOX.h);
   return { w, h, lines };
 }
 

@@ -469,6 +469,24 @@ function primitiveSpec(style: DrawingStylePackage, kind: DrawingStyleKind): Draw
 }
 
 /**
+ * Specs a style draws exactly once, as authored: a style with no variation and no
+ * corner treatment returns the original geometry by identity (Technical, and the
+ * untouched primitives of a paint-only style like Cyber), and non-geometry specs
+ * (labels, embedded resource images, a resource's accessible title) are never
+ * roughened — inferring a path for them would draw a second, meaningless shape.
+ */
+function unchangedByStyle(
+  source: ElSpec,
+  style: DrawingStylePackage,
+  spec: DrawingStylePrimitiveSpec,
+  chamfer: boolean,
+): boolean {
+  if (style.id === TECHNICAL_STYLE.id) return true;
+  if (spec.roughness === 0 && spec.bowing === 0 && !chamfer) return true;
+  return source.tag === 'text' || source.tag === 'image' || source.tag === 'title';
+}
+
+/**
  * Project one glyph/route/background. Input specs and scene state are never
  * mutated. Non-vector content is returned by identity for every style.
  */
@@ -480,11 +498,7 @@ export function drawingStyleSpecs(
 ): ElSpec[] {
   const spec = primitiveSpec(style, kind);
   const chamfer = cutsCorners(source, kind, style);
-  // A style with no variation and no corner treatment is the original geometry,
-  // returned by identity — Technical and the untouched primitives of a paint-only
-  // style like Cyber both take this exit.
-  if (style.id === TECHNICAL_STYLE.id || (spec.roughness === 0 && spec.bowing === 0 && !chamfer)) return [source];
-  if (source.tag === 'text' || source.tag === 'image') return [source];
+  if (unchangedByStyle(source, style, spec, chamfer)) return [source];
   const paths: ElSpec[] = [];
   for (let pass = 0; pass < spec.passes; pass++) {
     const random = randomSource(`${style.id}:${kind}:${seed}:${pass}`);

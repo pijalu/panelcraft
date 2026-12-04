@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // SPDX-License-Identifier: GPL-3.0-only
-// IR v9 project icons on the canvas: the controller resolves an object's icon
-// payload by its *current* name, so picking a different icon in the properties
-// panel swaps the drawn glyph immediately.
+// IR v16 project resources on the canvas: the controller resolves an object's
+// icon by its *current* name, so picking a different icon in the properties panel
+// swaps the drawn glyph immediately, and a handle that resolves to nothing draws
+// the broken-resource placeholder instead of silently disappearing.
 //
 // This is a regression test: the first implementation copied the payload onto the
 // canvas object at load time, so after a pick the object kept drawing the old
@@ -10,7 +11,7 @@
 // brand mark).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { CanvasController } from './CanvasController';
-import { iconAssetsOf } from '../engine/render/iconAssets';
+import { iconResourcesOf } from '../engine/render/resourceResolver';
 import { encodeIconSvg } from '../engine/format/iconSvg';
 import { parsePDL } from '../engine/format/parser';
 import { docToState } from '../workspace/workspace';
@@ -53,7 +54,7 @@ beforeEach(() => {
   ctrl = new CanvasController(svg);
   const d = doc();
   ctrl.loadState(docToState(d));
-  ctrl.setIconAssets(iconAssetsOf(d));
+  ctrl.setIconResources(iconResourcesOf(d));
 });
 
 afterEach(() => {
@@ -83,15 +84,23 @@ describe('project icons on the canvas', () => {
     expect(project[0]?.tagName.toLowerCase()).toBe('image');
   });
 
-  it('draws nothing for a name the document does not deliver', () => {
+  it('draws a broken placeholder for a name the document does not deliver', () => {
     ctrl.updateObject('shop', { style: { icon: 'ghost' } });
+    const group = svg.querySelector('g.pc-obj[data-id="shop"]') as SVGGElement;
     expect(glyphs('shop')).toEqual([]);
+    expect(group.querySelector('.pc-glyph-broken-box')).not.toBeNull();
+    // the reason reaches assistive tech and the tooltip, not just the drawing
+    expect(group.querySelector('title')?.textContent).toContain('cannot be drawn');
+    expect(group.getAttribute('aria-label')).toContain('cannot be drawn');
+    // and the object keeps its label and geometry
+    expect(group.getAttribute('aria-label')).toContain('Webshop');
   });
 
   it('forgets a payload as soon as the document stops declaring it', () => {
     const d = doc();
-    ctrl.setIconAssets(iconAssetsOf({ ...d, icons: [] }));
+    ctrl.setIconResources(iconResourcesOf({ ...d, icons: [] }));
     expect(glyphs('shop')).toEqual([]);
+    expect(svg.querySelector('g.pc-obj[data-id="shop"] .pc-glyph-broken-box')).not.toBeNull();
   });
 
   it('publishing the same payloads again is not a repaint', () => {
@@ -102,11 +111,11 @@ describe('project icons on the canvas', () => {
     const counted = new CanvasController(svg, { onState: () => seen.push('state') });
     const d = doc();
     counted.loadState(docToState(d));
-    counted.setIconAssets(iconAssetsOf(d));
+    counted.setIconResources(iconResourcesOf(d));
     const first = seen.length;
-    counted.setIconAssets(iconAssetsOf(d));
+    counted.setIconResources(iconResourcesOf(d));
     expect(seen.length).toBe(first);
-    counted.setIconAssets(iconAssetsOf({ ...d, icons: [] }));
+    counted.setIconResources(iconResourcesOf({ ...d, icons: [] }));
     expect(seen.length).toBe(first + 1);
     counted.destroy();
   });

@@ -3042,6 +3042,34 @@ marker .pc-arrow[fill='none'] {
   fill: var(--pc-muted);
 }
 
+/* A resolved project resource is a picture, not a painted glyph: the embedded
+   bytes carry their own colour (or their own alpha), so the muted glyph fill
+   must not win over the image. Rasters and SVGs share the box, so neither kind
+   can shift the label when the other is used. */
+.pc-glyph-project {
+  fill: none;
+}
+
+/* Broken resource (Goal 6): a dashed empty square with a question mark in the
+   same band a drawable icon would use. Deliberately quiet — it says "this one
+   picture is missing", not "this object is broken" — and it is dashed in the
+   frame's own ink so it reads the same in light and dark themes. */
+.pc-glyph-broken-box {
+  fill: none;
+  stroke: var(--pc-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+  opacity: 0.8;
+}
+
+.pc-glyph-broken-mark {
+  fill: var(--pc-muted);
+  stroke: none;
+  font-size: var(--pc-text-xs);
+  font-weight: 600;
+  user-select: none;
+}
+
 .pc-badge-dot {
   fill: var(--pc-accent);
 }

@@ -5,10 +5,10 @@
 
 import type { Kind } from '../model/types';
 import { ICON_BOX, iconGlyphs, isIcon } from './icons';
-import { iconDataUri, type IconAsset } from './iconAssets';
+import type { ResolvedResource } from './resourceResolver';
 
 export interface ElSpec {
-  tag: 'rect' | 'path' | 'circle' | 'text' | 'line' | 'image';
+  tag: 'rect' | 'path' | 'circle' | 'text' | 'line' | 'image' | 'title';
   attrs: Record<string, number | string>;
   text?: string;
 }
@@ -25,10 +25,14 @@ export interface SceneObject {
   z?: number;
   /** style-override passthrough (IR style block, FR-C6) */
   dashed?: boolean;
-  /** inline icon name (M5-WP7, engine/render/icons.ts) */
+  /** Inline icon name: a built-in glyph, or the handle of a document resource. */
   icon?: string;
-  /** Project icon payload for that name, when the document declares one (IR v9). */
-  iconAsset?: IconAsset;
+  /**
+   * What that name resolves to (IR v16): a built-in glyph, drawable local bytes
+   * (SVG text re-checked at render, PNG with alpha, JPEG) or a typed broken
+   * result. Resolved once by the controller, drawn by every surface.
+   */
+  iconResource?: ResolvedResource;
   /** Pre-wrapped label lines; auto-fit uses two, explicit narrow shapes may use more. */
   labelLines?: string[];
   /** Style overrides from the property panel (F-11). */
@@ -131,11 +135,11 @@ function labelTopFor(icon: ContentBox['icon'], inline: boolean, glyphTop: number
 }
 
 /** The icon name only counts when something can draw it — a built-in glyph or a
- * document icon the loader accepted — otherwise nothing is rendered, so nothing
- * may reserve space (an invisible band would push the label off centre). */
+ * resolved resource (drawable or broken). A broken reference still reserves the
+ * band: the placeholder must not move the label when the icon is repaired. */
 const drawableIcon = (obj: SceneObject): string | undefined => {
   if (obj.icon === undefined) return undefined;
-  if (obj.iconAsset !== undefined) return obj.icon;
+  if (obj.iconResource !== undefined) return obj.icon;
   return isIcon(obj.icon) ? obj.icon : undefined;
 };
 
@@ -383,27 +387,79 @@ function ghostBadge(obj: SceneObject): ElSpec {
 
 /**
  * Identity of the icon an object draws, for the renderer's structural key: the
- * *name* and, for a project icon, the payload it resolves to. Without this an
- * icon change took the move-only patch path and the old glyph stayed on screen.
+ * *name* and, for a resolved resource, its identity. Without this an icon change
+ * took the move-only patch path and the old glyph stayed on screen.
  */
 export const iconStructuralKey = (obj: SceneObject): string =>
-  `${obj.icon ?? ''}#${obj.iconAsset?.key ?? ''}`;
+  `${obj.icon ?? ''}#${obj.iconResource?.identity ?? ''}`;
 
-/** Keep the icon in the shared top-center band (UX08-WP07). */
+/**
+ * Reason an icon is not drawn, for the object's accessible description. Empty
+ * when the icon resolves (or is absent) — a broken reference must be announced,
+ * not silently skipped.
+ */
+export const iconProblemText = (obj: SceneObject): string => {
+  const res = obj.iconResource;
+  return res?.kind === 'broken' ? res.message : '';
+};
+
+/**
+ * Broken-resource placeholder: the icon band only, so the object keeps its label,
+ * geometry and reference. A dashed square with a question mark reads as "nothing
+ * here" instead of as a missing shape, and the `<title>` carries the reason for
+ * hover and assistive tech.
+ */
+function brokenIconGlyph(box: NonNullable<ContentBox['icon']>, message: string): ElSpec[] {
+  const { x, y, size } = box;
+  return [
+    { tag: 'title', attrs: {}, text: message },
+    {
+      tag: 'rect',
+      attrs: {
+        x, y, width: size, height: size, rx: 2,
+        class: 'pc-glyph pc-glyph-broken-box',
+        'stroke-dasharray': '3 2',
+      },
+    },
+    {
+      tag: 'text',
+      attrs: {
+        x: x + size / 2, y: y + size / 2,
+        class: 'pc-glyph-broken-mark',
+        'text-anchor': 'middle', 'dominant-baseline': 'central',
+      },
+      text: '?',
+    },
+  ];
+}
+
+/**
+ * Keep the icon in the shared top-center band of the content box, the region
+ * glyphs, labels and auto-fit all measure against. The square band is the same
+ * for every resource kind: an SVG or raster is fitted inside it with
+ * `preserveAspectRatio`, so a 1×1 PNG and a 512×128 JPEG occupy the box a
+ * built-in glyph would have taken — no layout jump between icon types, and no
+ * jump when a broken icon is repaired.
+ */
 function withIcon(obj: SceneObject, glyphs: ElSpec[]): ElSpec[] {
   const box = contentBox(obj);
   if (box.icon === null) return glyphs;
-  // A project icon is embedded as a data URI of its sanitized source: local
-  // bytes (never a fetch), and the browser draws an SVG served as an image in
-  // static mode, where scripts and external references cannot run anyway.
-  if (obj.iconAsset !== undefined) {
+  const res = obj.iconResource;
+  if (res?.kind === 'broken') return glyphs.concat(brokenIconGlyph(box.icon, res.message));
+  if (res?.kind === 'project') {
     const { x, y, size } = box.icon;
+    // Local bytes as a `data:` URI: never a fetch, and an SVG served as an image
+    // runs no script, so re-sanitized source stays inert even in an export.
     return glyphs.concat([{
       tag: 'image',
       attrs: {
-        x, y, width: size, height: size, href: iconDataUri(obj.iconAsset),
-        class: 'pc-glyph-icon pc-glyph-project',
+        x, y, width: size, height: size, href: res.dataUri,
+        class: `pc-glyph-icon pc-glyph-project pc-glyph-${res.mediaType === 'image/svg+xml' ? 'svg' : 'raster'}`,
         preserveAspectRatio: 'xMidYMid meet',
+        // Carries the resolved identity so the renderer can recognise *this*
+        // payload failing to decode and swap in the same placeholder a broken
+        // declaration gets (a valid header over damaged pixel data).
+        'data-resource-identity': res.identity,
       },
     }]);
   }

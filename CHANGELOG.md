@@ -5,6 +5,28 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Changed — one resource resolution for every surface
+
+- A document's own icons now draw in the canvas, the preview cards, the picker, SVG and PNG
+  export and `panelcraft render` from a single resolution, so a handle cannot mean one picture
+  on screen and another in the file a colleague opens. Sanitized SVG source text, legacy
+  Base64 SVG, PNG with alpha and JPEG all resolve to local `data:` bytes fitted into the same
+  icon band — a 1×1 PNG and a 512×128 JPEG occupy the square a built-in glyph uses, so
+  switching format or fixing a broken icon never moves the label.
+- SVG text is re-checked against the format allowlist at render time, because a file written by
+  another tool never passed through the editor, and the embedded bytes are re-encoded from the
+  checked source rather than the stored Base64.
+- A reference that cannot be drawn — unknown handle, unsafe or malformed SVG, a media type that
+  contradicts the bytes, an oversized or dimension-limited raster, or bytes the browser turns
+  out not to decode — shows one dashed placeholder with an accessible reason in the object's
+  title and label, while the object's name, geometry, connections and the rest of the document
+  stay exactly as authored. Nothing is fetched: scripts, event handlers, `foreignObject`,
+  external hrefs and remote references never reach the drawing.
+- The picker no longer advertises a payload the canvas would refuse: an undecodable thumbnail
+  reports why instead of showing an empty slot.
+
+Details and evidence: [UX adoption log](docs/milestones/UX-ADOPTION.md).
+
 ### Fixed — playback start no longer moves the editor diagram
 
 - Playing a flow from the editor's own transport used to glide the canvas to the

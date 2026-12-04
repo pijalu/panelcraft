@@ -18,7 +18,7 @@ import { useProjectIcons, type ProjectIconsHandle } from './useProjectIcons';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import type { Doc } from '../engine/model/types';
 import type { DocumentSource } from './useDocumentSource';
-import { iconAssetsOf } from '../engine/render/iconAssets';
+import { iconResourcesOf } from '../engine/render/resourceResolver';
 import type { DrawingStyleRegistry } from '../engine/render/drawingStyle';
 
 export interface DocumentPipeline {
@@ -70,10 +70,10 @@ export function useDocumentPipeline(p: {
   });
   // IR v9: the canvas resolves `icon name` against the open file's declarations,
   // so a changed handle can never keep drawing the previous picture.
-  // Memoised on the parsed document: `iconAssetsOf` builds a fresh Map, and a
+  // Memoised on the parsed document: `iconResourcesOf` builds a fresh Map, and a
   // new dep value every render would re-run the publish effect forever.
-  const assets = useMemo(
-    () => (icons.doc === null ? null : iconAssetsOf(icons.doc)),
+  const resources = useMemo(
+    () => (icons.doc === null ? null : iconResourcesOf(icons.doc)),
     [icons.doc],
   );
   const requestedStyle = p.source.doc?.drawingStyle;
@@ -87,8 +87,8 @@ export function useDocumentPipeline(p: {
   }, [canvas.ctrlRef, resolvedStyle]);
   useEffect(() => {
     const ctrl = canvas.ctrlRef.current;
-    if (ctrl !== null && assets !== null) ctrl.setIconAssets(assets);
-  }, [canvas.ctrlRef, assets]);
+    if (ctrl !== null && resources !== null) ctrl.setIconResources(resources);
+  }, [canvas.ctrlRef, resources]);
   return { canvas, inspect, code, icons };
 }
 

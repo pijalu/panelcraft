@@ -18,7 +18,7 @@ import {
   addIcon, declarationProblem, handleProblem, iconInventory, removeIcon, renameIcon, replaceIcon,
 } from '../engine/model/iconOps';
 import { ICONS } from '../engine/render/icons';
-import { iconAssetsOf, iconDataUri, iconProblem } from '../engine/render/iconAssets';
+import { resolveDeclaration, decodeFailure } from '../engine/render/resourceResolver';
 import { ingestIconInput } from '../workspace/iconIngest';
 import { s } from './strings';
 
@@ -35,14 +35,38 @@ function BuiltinThumb(props: { name: string }) {
   );
 }
 
-/** Thumbnail of a project icon; an unusable payload shows why instead of drawing. */
+/**
+ * Thumbnail of a document resource: SVG text, legacy Base64 SVG, PNG with alpha or
+ * JPEG all come from the same resolution the canvas uses, so the picker cannot
+ * advertise an icon the canvas would refuse (or hide one it would draw). A
+ * payload that resolves to nothing shows *why* instead of a picture — and so does
+ * a payload the browser turns out not to be able to decode, which is the same
+ * thing said one step later.
+ */
 function ProjectThumb(props: { decl: IconDecl }) {
-  const asset = useMemo(() => iconAssetsOf({ icons: [props.decl] } as Doc).get(props.decl.id), [props.decl]);
-  const problem = useMemo(() => iconProblem(props.decl), [props.decl]);
-  if (problem !== null || asset === undefined) {
-    return <span class="icon-thumb icon-thumb-broken" title={problem ?? s('icon cannot be drawn')}>!</span>;
-  }
-  return <img class="icon-thumb" src={iconDataUri(asset)} alt="" />;
+  const res = useMemo(() => resolveDeclaration(props.decl), [props.decl]);
+  // Keyed by identity rather than a boolean: repaired bytes are a different
+  // identity, so the thumbnail retries instead of staying broken forever.
+  const [failed, setFailed] = useState<string | null>(null);
+  if (res.kind === 'broken') return <BrokenThumb message={res.message} />;
+  if (failed === res.identity) return <BrokenThumb message={decodeFailure(res).message} />;
+  return (
+    <img
+      class="icon-thumb"
+      src={res.dataUri}
+      alt=""
+      onError={() => setFailed(res.identity)}
+    />
+  );
+}
+
+/** The thumbnail slot of an icon that has no picture, with the reason in words. */
+function BrokenThumb(props: { message: string }) {
+  return (
+    <span class="icon-thumb icon-thumb-broken" title={props.message} role="img" aria-label={props.message}>
+      !
+    </span>
+  );
 }
 
 export interface IconPickerProps {

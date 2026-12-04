@@ -381,6 +381,62 @@ describe('selection (FR-C4 visual)', () => {
   });
 });
 
+describe('resource decode failures', () => {
+  const resource = {
+    kind: 'project' as const,
+    handle: 'shot',
+    mediaType: 'image/png',
+    dataUri: 'data:image/png;base64,iVBORw0KGgo=',
+    width: 8,
+    height: 4,
+    identity: 'asset:shot:image/png:abc12345',
+  };
+
+  const failImage = (id: string): void => {
+    const image = r.elementFor(id)?.querySelector('image.pc-glyph-project');
+    expect(image).not.toBeNull();
+    image?.dispatchEvent(new Event('error'));
+  };
+
+  it('swaps an image the browser cannot decode for the shared placeholder', () => {
+    r.render(scene([obj('a', { icon: 'shot', iconResource: resource })]));
+    expect(r.elementFor('a')?.querySelector('image.pc-glyph-project')).not.toBeNull();
+
+    // The header passed the resolver, the decoder still refused the pixels: the
+    // object must not keep the browser's own broken-image glyph, which says
+    // nothing and looks different from every other unreadable resource.
+    failImage('a');
+    const group = r.elementFor('a');
+    expect(group?.querySelector('image.pc-glyph-project')).toBeNull();
+    expect(group?.querySelector('.pc-glyph-broken-box')).not.toBeNull();
+    expect(group?.querySelector('.pc-glyph-broken-mark')?.textContent).toBe('?');
+    expect(group?.querySelector('title')?.textContent).toContain('could not be decoded');
+    expect(group?.getAttribute('aria-label')).toContain('could not be decoded');
+    // label and geometry survive the substitution
+    expect(group?.querySelector('.pc-label')?.textContent).toBe('a');
+  });
+
+  it('keeps the failure across re-renders and forgets it for new bytes', () => {
+    r.render(scene([obj('a', { icon: 'shot', iconResource: resource })]));
+    failImage('a');
+    // A later render of the same payload stays broken: retrying on every frame
+    // would repaint a doomed image forever.
+    r.render(scene([obj('a', { icon: 'shot', iconResource: resource })]));
+    expect(r.elementFor('a')?.querySelector('.pc-glyph-broken-box')).not.toBeNull();
+    // Repaired bytes carry a new identity, so the object draws again.
+    r.render(scene([obj('a', { icon: 'shot', iconResource: { ...resource, identity: 'asset:shot:image/png:def67890' } })]));
+    expect(r.elementFor('a')?.querySelector('image.pc-glyph-project')).not.toBeNull();
+    expect(r.elementFor('a')?.querySelector('.pc-glyph-broken-box')).toBeNull();
+  });
+
+  it('leaves an object without a resource untouched by a failing neighbour', () => {
+    r.render(scene([obj('a', { icon: 'shot', iconResource: resource }), obj('b')]));
+    failImage('a');
+    expect(r.elementFor('b')?.querySelector('.pc-label')?.textContent).toBe('b');
+    expect(r.elementFor('b')?.querySelector('.pc-glyph-broken-box')).toBeNull();
+  });
+});
+
 describe('pointsToPath + structuralKey', () => {
   it('pointsToPath renders M/L commands', () => {
     expect(pointsToPath([])).toBe('');

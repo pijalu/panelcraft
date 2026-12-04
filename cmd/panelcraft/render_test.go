@@ -4,10 +4,15 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/xml"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -179,6 +184,97 @@ func assertDarkPNG(t *testing.T, raw []byte) {
 	if lightLabelPixels != 0 {
 		t.Errorf("dark PNG contains %d near-white pixels from unreadable connector-label backgrounds", lightLabelPixels)
 	}
+}
+
+// hrefPattern captures the target of every href in a rendered SVG.
+var hrefPattern = regexp.MustCompile(`href="([^"]*)"`)
+
+func TestRenderChromeProjectResources(t *testing.T) {
+	chrome := chromeForTest(t)
+	dir := t.TempDir()
+	source := resourceRenderSource(t)
+	input := writeFile(t, dir, "resources.pcd", source)
+	out := filepath.Join(dir, "resources.svg")
+	var stdout, stderr strings.Builder
+	if got := runRender([]string{input, "--out", out, "--width", "800", "--chrome", chrome}, &stdout, &stderr); got != 0 {
+		t.Fatalf("render resources exit %d: %s", got, stderr.String())
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The headless renderer runs the same web bundle as the app, so a resource
+	// must resolve to the same local bytes here as it does on screen: the proof
+	// is the `data:` URI of each supported format inside the exported file.
+	for _, want := range []string{
+		`data:image/svg+xml;base64,`,
+		`data:image/png;base64,`,
+		`data:image/jpeg;base64,`,
+		`preserveAspectRatio="xMidYMid meet"`,
+		// A handle with no drawable payload is a placeholder, not a blank object.
+		`pc-glyph-broken-box`,
+		"cannot be drawn",
+		// …and every object keeps the label it was authored with.
+		"SVG resource", "Raster resource", "Photo resource", "Missing resource",
+	} {
+		if !bytes.Contains(raw, []byte(want)) {
+			t.Fatalf("rendered SVG missing %q", want)
+		}
+	}
+	// Nothing may *load* off-document: every reference is inline bytes or an
+	// in-document fragment. A namespace declaration (`xmlns`) is not a fetch, so
+	// the check is on hrefs, not on every URL-shaped string.
+	for _, href := range hrefPattern.FindAllStringSubmatch(string(raw), -1) {
+		if !strings.HasPrefix(href[1], "data:") && !strings.HasPrefix(href[1], "#") {
+			t.Fatalf("rendered SVG loads %q instead of local bytes", href[1])
+		}
+	}
+}
+
+// resourceRenderSource is a document carrying one of every drawable resource plus
+// a handle that resolves to nothing, for the headless-render parity check.
+func resourceRenderSource(t *testing.T) string {
+	t.Helper()
+	// A 8×4 PNG whose left half is transparent (alpha must survive) and a
+	// 32×16 JPEG: two different aspects, one icon band.
+	shape := image.NewNRGBA(image.Rect(0, 0, 8, 4))
+	for y := 0; y < 4; y++ {
+		for x := 0; x < 8; x++ {
+			alpha := uint8(255)
+			if x < 4 {
+				alpha = 0
+			}
+			shape.SetNRGBA(x, y, color.NRGBA{R: 220, G: 40, B: 40, A: alpha})
+		}
+	}
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, shape); err != nil {
+		t.Fatalf("encode PNG: %v", err)
+	}
+	photo := image.NewRGBA(image.Rect(0, 0, 32, 16))
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 32; x++ {
+			photo.SetRGBA(x, y, color.RGBA{R: 40, G: 120, B: 220, A: 255})
+		}
+	}
+	var jpegBuf bytes.Buffer
+	if err := jpeg.Encode(&jpegBuf, photo, nil); err != nil {
+		t.Fatalf("encode JPEG: %v", err)
+	}
+	svg := `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M4 4h16v16H4z'/></svg>`
+	jpegBytes := jpegBuf.Bytes()
+	// A JPEG truncated to its marker prefix: the signature is right, the frame
+	// header is gone, so the resolver reports it instead of guessing a size.
+	truncated := base64.StdEncoding.EncodeToString(jpegBytes[:2])
+	return "pcd 1.0\ntitle \"Resources\"\n" +
+		"icon mark {\n  label \"SVG\"\n  media \"image/svg+xml\"\n  text \"" + svg + "\"\n}\n" +
+		"icon shot {\n  label \"PNG\"\n  media \"image/png\"\n  data \"" + base64.StdEncoding.EncodeToString(pngBuf.Bytes()) + "\"\n}\n" +
+		"icon photo {\n  label \"JPEG\"\n  media \"image/jpeg\"\n  data \"" + base64.StdEncoding.EncodeToString(jpegBytes) + "\"\n}\n" +
+		"icon broken {\n  label \"Truncated\"\n  media \"image/jpeg\"\n  data \"" + truncated + "\"\n}\n" +
+		"system svgobj \"SVG resource\" {\n  icon mark\n}\n" +
+		"system rasterobj \"Raster resource\" {\n  icon shot\n}\n" +
+		"system photoobj \"Photo resource\" {\n  icon photo\n}\n" +
+		"system brokenobj \"Missing resource\" {\n  icon broken\n}\n"
 }
 
 func TestRenderChromeMermaidC4(t *testing.T) {
