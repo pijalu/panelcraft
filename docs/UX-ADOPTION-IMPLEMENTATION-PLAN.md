@@ -1,6 +1,6 @@
 # Diagram browser and canvas adoption — implementation plan
 
-**Status:** Goals 0–6 complete; Goals 7–12 pending
+**Status:** Goals 0–9 complete; Goals 10–12 pending
 **Requirements:** [Diagram browser and canvas adoption UX](UX-ADOPTION-UPDATE.md)
 **Evidence log:** [Diagram browser and canvas adoption](milestones/UX-ADOPTION.md) — decisions,
 per-goal command output, screenshot review, handoffs
@@ -574,6 +574,8 @@ bash scripts/check-docs.sh
 
 **Objective:** make animation layers and player controls owner-scoped so selection emphasis
 cannot clear, pause, settle, or duplicate playback/camera work.
+
+**Status:** done — implementation and evidence in the [milestone log](milestones/UX-ADOPTION.md#goal-9--animation-channels-isolated-without-changing-playback).
 
 **Mode:** behavior-preserving refactor; no selection feature in this goal.
 

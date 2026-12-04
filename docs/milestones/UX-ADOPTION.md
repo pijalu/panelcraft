@@ -32,7 +32,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | 6 | done | Resource resolution, raster drawing, broken-resource state | [§ Goal 6](#goal-6--resource-resolution-raster-drawing-broken-resource-state) |
 | 7 | done | Image ingest, picker import, selected-object paste | [§ Goal 7](#goal-7--image-ingest-picker-import-selected-object-paste) |
 | 8 | done | Resource folding, parser-driven structure copy | [§ Goal 8](#goal-8--resource-folding-and-structure-only-copy) |
-| 9 | pending | Behavior-preserving animation-channel isolation | — |
+| 9 | done | Behavior-preserving animation-channel isolation | [§ Goal 9](#goal-9--animation-channels-isolated-without-changing-playback) |
 | 10 | pending | Selection-driven simultaneous connection emphasis | — |
 | 11 | pending | Container gestures, membership editor, ordering commands | — |
 | 12 | pending | Integrated acceptance, performance, docs, archival | — |
@@ -1104,6 +1104,131 @@ Known risks: the hand-unfolded record is keyed by icon handle per editor, so ope
   multi-line summary is still clipped by the editor's own horizontal scroll rather than wrapped
 Next goal and dependency status: Goal 9 (animation channels) is independent; Goal 12's docs pass
   should mention the fold summary shape in the acceptance screenshots
+Worktree/branch state: feat/ux-adoption
+```
+
+## Goal 9 — Animation channels isolated without changing playback
+
+**Objective:** give animation layers and transport controls an owner, so one animator can no
+longer clear, pause, settle, duplicate or delete another's work — while playback looks exactly
+as it did.
+**Completed:** 2026-12-04.
+
+### Implemented
+
+- `web/src/engine/anim/ports.ts`: the player no longer keeps a registry of what it started. An
+  `AnimHandle` is now the ownership record and carries the transport controls itself (`pause`,
+  `resume`, `finish` beside `cancel`), so a control can only reach the animation whose handle it
+  was given — the previous `pauseAll`/`resumeAll`/`finishAll`/`cancelAll` swept one global set
+  that also held the camera glide. `waapiPlayer` is a factory: one instance per channel.
+- Each control keeps the meaning it had: `pause` freezes only a running animation (a settled one
+  would otherwise become resumable and replay from the top), `resume` continues only a paused
+  one, and `finish` jumps a finite animation to its end but freezes an endless one — a ping-pong
+  spark has no end frame — and leaves an already finished animation alone.
+- `web/src/engine/anim/engine.ts`: every `FlowAnimator` owns a channel identity (`pc-anim-N`).
+  Its layer is now `g.pc-anim-layer[data-pc-anim-channel="…"]` inside `.pc-world`; `ensureLayer`
+  finds its own layer (still by query, so a scene wipe self-heals), `clearVisuals` empties its own
+  layer, and `stop()` removes its own layer instead of "the" layer in the SVG. `pause`, `resume`
+  and `settle` iterate the handles the current beat created.
+- `web/src/ui/useFlowStage.ts`: the camera glide and the beat get separate player instances at the
+  wiring site, so the two channels are distinct by construction rather than by convention.
+- `web/src/engine/anim/channels.test.ts` (new): two animators on one SVG keep one layer each, a
+  replay in one channel leaves the other's badge untouched, `stop`/`pause`/`resume`/`settle` reach
+  only their own handles, the camera glide is never paused, settled or cancelled, five
+  play/pause/resume/settle/stop cycles cancel every handle exactly once and leave no layer and no
+  `pc-dim`/`pc-dim-history`/`pc-emph` class behind, and a wiped world gets a fresh layer that
+  still belongs to the channel.
+- `web/src/engine/anim/ports.test.ts` (new): handle-level isolation in the WAAPI player itself —
+  owning animation only, endless freeze, already-settled left alone, inert handle without WAAPI.
+- `web/src/engine/anim/engine.test.ts`: the three transport tests now assert on the handles the
+  beat created (how many were paused/resumed/settled) instead of on a global player method.
+
+### Evidence actually run
+
+```bash
+$ npx vitest run web/src/engine/anim web/src/ui/flows
+ Test Files  21 passed (21)
+      Tests  286 passed (286)      # 272 before this goal; +14 new isolation tests
+$ npm run check                  # tsc (both configs) + eslint: clean
+$ npm test
+ Test Files  194 passed (194)
+      Tests  2213 passed (2213)    # coverage thresholds enforced
+$ npm run build                  # ok
+$ npx playwright test
+  374 passed (2.2m)              # full suite, including every playback spec
+$ npx playwright test e2e/flow01-canvas-flows.spec.ts e2e/s3-flows.spec.ts e2e/flow02-sparks.spec.ts
+  5 passed (8.2s)
+$ npx playwright test <17 animation/presentation/camera specs>
+  57 passed (30.3s)              # bug09-transport, bug15 filmstrip, spark route, presentation
+                                 # chrome and caret, default camera start, framing, p2-illustrations,
+                                 # p2-present, ux08 flow presentation/authoring, …
+$ go build ./... && go test ./... # every package ok
+$ bash scripts/check-docs.sh      # OK — 9 docs, links resolve, .pcd blocks valid
+$ bash scripts/check-selfcontained.sh  # OK — no external-origin resource loads
+$ bash scripts/check-jargon.sh main    # OK — no opaque identifier-only references
+```
+
+### Screenshot/vision evidence (before vs after, the same captures)
+
+Captures were taken on the unmodified tree first, then on the refactor, and compared pixel by
+pixel (`pixelmatch`, threshold 0.1) against a same-code noise floor measured by running the same
+specs twice on each side — these captures are taken while animations are in flight, so a
+run-to-run delta is expected and must not be read as a visual change.
+
+| Set | Captures | Identical | Worst before/after delta | Worst same-code noise |
+|---|---|---|---|---|
+| The three gated flow specs | 22 | 6 | 607px (0.047%) | 1051px (0.081%) |
+| 17 animation/presentation/camera specs | 136 | 39 | 23461px | 23461px |
+| …per capture, delta inside that capture's own noise envelope | 136 | 125 | — | — |
+
+The eleven captures that exceeded their own noise envelope all sit on a camera glide that was in
+flight when the picture was taken, for example `p2-present-dark` (delta 4054px, noise 51px). The
+cause is the side effect this goal removes, seen from the outside: pausing or stepping used to
+freeze the camera glide mid-flight through the global player, so a capture could catch a
+half-finished framing. Screening both sides after giving the glide time to land shows **17px and
+21px** differences on `p2-present-light`/`p2-present-dark` — the font antialias noise floor — so
+the end state is unchanged and only that transient is gone. The two crops were reviewed side by
+side: same objects, same badge, same dock; the earlier picture is simply zoomed in, because the
+framing had stopped part-way.
+
+### A pre-existing flake, measured rather than assumed
+
+`e2e/bug15-spark-beat-timeline.spec.ts` failed once while the refactor was being verified. It was
+not accepted as "probably flaky": the failing run's capture list localised it to the settled
+assertions of the `multiple` scenario, and repeating the run six times on the *unmodified* tree
+reproduced it twice, with the error `multiple token inside canvas` (`x + width` 888 against a
+canvas edge at 836). The capture races the camera glide, exactly the race the spec's own comment
+documents, and it is untouched by this goal: 2 failures in 6 runs before, 1 in 8 after. It is
+recorded here for the next goal instead of being papered over — the honest fix is to wait for the
+world transform to settle rather than for a fixed timeout, and that means changing a camera
+assertion, which this goal must not do.
+
+### Handoff
+
+```text
+Goal and scope: 9 — Isolate animation channels without changing playback
+Completed behavior: each FlowAnimator owns its animation layer (channel id on the layer) so a
+  second animator's stop/clear cannot delete the first one's tokens, rings or badges; the player
+  keeps no registry, so pause/resume/settle/cancel reach only the handles the beat created and the
+  camera glide is never frozen or settled by a transport control; the camera and the beat get
+  separate player instances in the app wiring
+Files/contracts changed: engine/anim/ports.ts (AnimHandle gains pause/resume/finish; AnimPlayer
+  drops the *All methods; waapiPlayer is a factory), engine/anim/engine.ts (channel id, per-channel
+  layer, owned handles), ui/useFlowStage.ts (one player per channel), engine/anim/engine.test.ts,
+  engine/anim/channels.test.ts (new), engine/anim/ports.test.ts (new), docs/ARCHITECTURE.md ports
+  rule, docs/milestones/UX-ADOPTION.md, docs/CHANGELOG.md
+Tests actually run: commands and output above
+Screenshot/vision evidence: 22 gated + 136 animation captures compared before/after against a
+  same-code noise floor; the 11 that exceeded it were camera glides frozen by the removed side
+  effect, proven identical (17/21px) once the glide lands; two crops reviewed side by side
+Decisions and ADR/spec references: plan §4 Goal 9 (refactor slices 1–5); agents.md on no
+  unverified claims and no weakened tests
+Remaining unchecked work: none in this goal; no selection feature was implemented or reported
+Known risks: dim/emphasis classes are tracked per owner but not reference counted, so two owners
+  dimming the same object would still fight over that class — only one playback owner exists today
+  and Goal 10 has to decide it with its selection channel; the bug15 filmstrip flake above
+Next goal and dependency status: Goal 10 (selection-driven connection emphasis) can now build on
+  a channel and a player of its own without touching playback or camera work
 Worktree/branch state: feat/ux-adoption
 ```
 

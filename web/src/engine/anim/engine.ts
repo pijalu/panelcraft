@@ -45,6 +45,12 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const TOKEN_R = 6;
 const TRAIL_FRAC = 0.18;
 
+/** Channel identities are unique per animator instance: two animators may paint
+ * the same SVG (canvas plus a preview, or two beats' worth of owners) and must
+ * each get their own layer. */
+let channelSeq = 0;
+const nextChannel = (): string => `pc-anim-${++channelSeq}`;
+
 /** Spark spacing along the route, in world units. Short spans still get one
  * interior sample; long ones get no more than the cap below. */
 const SAMPLE_STEP = 24;
@@ -79,14 +85,18 @@ export class FlowAnimator {
   private readonly motion: typeof MOTION;
   /** FR-F5: evaluated per beat so a media-query change takes effect live. */
   private readonly reducedAtMount: boolean;
+  /** This animator's channel: the DOM layer it owns inside the SVG. Generated
+   * per instance so two animators painting one scene can never share, clear or
+   * remove each other's tokens, rings and badges. */
+  private readonly channel: string;
   private dimmed: Element[] = [];
   private emphasized: Element[] = [];
   /** Immediately previous participants stay readable as narrative context. */
   private previous = new Set<string>();
   /** F-17: flow-level illustration choice (null = auto per beat kind). */
   private illustration: IllustrationId | null = null;
-  /** Animations owned by the current beat. One session per play; the camera
-   * shares the AnimPlayer port but is never part of it. */
+  /** Animations owned by the current beat. One session per play; a camera
+   * glide lives in another channel and is never part of it. */
   private session: AnimHandle[] = [];
 
   constructor(svg: SVGSVGElement, deps: AnimatorDeps) {
@@ -95,6 +105,7 @@ export class FlowAnimator {
     this.geometry = deps.geometry ?? domGeometry;
     this.motion = deps.motion ?? MOTION;
     this.reducedAtMount = deps.reducedMotion ?? false;
+    this.channel = nextChannel();
   }
 
   /** F-17: pick the illustration style for this flow (null = auto). */
@@ -110,15 +121,20 @@ export class FlowAnimator {
       : false;
   }
 
-  /** Prep the anim layer (world child). Called lazily; idempotent. Queried
-   * (not cached) so a scene wipe (loadState re-render) self-heals. */
+  /** Prep this channel's anim layer (world child). Called lazily; idempotent.
+   * Queried (not cached) so a scene wipe (loadState re-render) self-heals. */
   private ensureLayer(): SVGGElement {
-    const existing = this.svg.querySelector('.pc-anim-layer');
+    const existing = this.svg.querySelector(this.layerSelector());
     if (existing !== null) return existing as SVGGElement;
     const layer = mkEl('g', 'pc-anim-layer');
+    layer.setAttribute('data-pc-anim-channel', this.channel);
     const world = this.svg.querySelector('.pc-world');
     (world ?? this.svg).appendChild(layer);
     return layer;
+  }
+
+  private layerSelector(): string {
+    return `.pc-anim-layer[data-pc-anim-channel="${this.channel}"]`;
   }
 
   private findEl(id: string): Element | null {
@@ -297,26 +313,28 @@ export class FlowAnimator {
     this.cancelSession();
     this.clearVisuals();
     this.previous.clear();
-    // And remove the emptied layer: leaving one behind after playback is an
-    // orphan element that accumulates across presentations.
-    this.svg.querySelector('.pc-anim-layer')?.remove();
+    // Remove this channel's emptied layer: one left behind is an orphan element
+    // that accumulates across presentations. Another animator's layer is not
+    // ours to remove — its beat may still be on screen.
+    this.svg.querySelector(this.layerSelector())?.remove();
   }
 
-  /** Transport pause: freeze the beat's motion, do not remove it. */
+  /** Transport pause: freeze this beat's motion, do not remove it. Only the
+   * handles this animator created are frozen — the camera keeps framing. */
   pause(): void {
-    this.player.pauseAll?.();
+    for (const handle of this.session) handle.pause?.();
   }
 
-  /** Transport resume: continue what pause froze. */
+  /** Transport resume: continue what pause froze, in this channel only. */
   resume(): void {
-    this.player.resumeAll?.();
+    for (const handle of this.session) handle.resume?.();
   }
 
   /** Parked step (transport stepper / progress dot): show the beat's settled
    * state at once. The transport reports "paused", so nothing may still be
    * moving — the token is left at its endpoint instead (item 9). */
   settle(): void {
-    this.player.finishAll?.();
+    for (const handle of this.session) handle.finish?.();
   }
 
   private badge(beat: Beat, ctx: BeatCtx): void {

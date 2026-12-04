@@ -4,6 +4,15 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — fix: playback transport no longer hijacks the camera or other owners
+
+- Pausing, resuming or jumping to a step freezes and settles only the animation that step
+  started. A camera move that is under way keeps going to its framing instead of stopping
+  part-way and jumping when its own timer lands.
+- Two animators may now draw into the same drawing without stepping on each other: each
+  keeps its own animation layer, so ending playback in one place cannot erase what another
+  is showing. Nothing changes visually when there is only one of them.
+
 ## Unreleased — Diagrams home, and the session it must not cost you
 
 - The application now opens on a **Diagrams** home: one preview card per `.pcd` file,

@@ -79,12 +79,18 @@ export function useFlowStage(deps: FlowStageDeps): FlowPlayerApi {
       apply: (t) => canvas.ctrlRef.current?.applyCamera(t),
       read: () => paintedTransform(world, canvas.ctrlRef.current?.viewport ?? { x: 0, y: 0, k: 1 }),
       view: (): Size => ({ w: svg.clientWidth, h: svg.clientHeight }),
-      player: waapiPlayer,
+      // One player per channel: the camera glide and the beat's tokens share the
+      // scene but never a transport control. Pausing a beat must not freeze the
+      // framing, and settling a step must not cut a glide short.
+      player: waapiPlayer(),
       clock: systemClock,
       // F-16: reduced-motion users get instant camera moves and no beat animation.
       reducedMotion,
     });
-    setStage({ animator: new FlowAnimator(svg, { player: waapiPlayer, reducedMotion }), camera });
+    setStage({
+      animator: new FlowAnimator(svg, { player: waapiPlayer(), reducedMotion }),
+      camera,
+    });
   }, [stage, canvas.svgRef, canvas.ctrlRef]);
 
   // A file change invalidates the beat's actor ids and geometry. Cancel only

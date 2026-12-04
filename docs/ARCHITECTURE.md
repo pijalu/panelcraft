@@ -44,6 +44,13 @@ depend on interfaces ("ports"): `LayoutEngine`, `Storage`, `Clock`,
 substitute fakes (in-memory storage, fake-indexeddb, deterministic clock). This
 keeps `engine/*` pure and corpus-parity testable on both TS and Go sides.
 
+`AnimPlayer` is deliberately stateless on the adapter side: it hands back a handle per
+animation and keeps no registry, so pausing, resuming, settling or cancelling reaches
+exactly the animations whose handles the caller holds. Each animator paints into a layer
+it owns — the flow animator's layers carry a channel identity — and the app wires one
+player per channel (beat playback, camera glide), so a transport control for one channel
+can never freeze, settle or delete another's work.
+
 `engine/preview` is the one engine package that composes the canvas controller, much
 as `cliRender` did before it: a scene has to be serialized into SVG by the same
 renderer the editor uses, or a preview would not look like the file. It stays

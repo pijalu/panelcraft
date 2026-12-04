@@ -33,79 +33,89 @@ export interface AnimOpts {
 
 export interface AnimHandle {
   cancel(): void;
+  /** Freeze this animation where it stands (transport pause). */
+  pause?(): void;
+  /** Continue this animation after pause(); a no-op when it never froze. */
+  resume?(): void;
+  /** Jump this animation to its settled end state (a parked step). An endless
+   * animation has no end to reach and freezes instead. */
+  finish?(): void;
 }
 
+/**
+ * Element-animation port. The handle IS the ownership record: a player keeps no
+ * registry of what it started, so a transport control (pause, resume, settle,
+ * cancel) can only ever reach the animation that owns the handle it was given.
+ * One player instance per channel (flow beat, camera glide, illustration
+ * preview) makes that identity explicit at the wiring site.
+ */
 export interface AnimPlayer {
   animate(el: Element, keyframes: Keyframe[], opts: AnimOpts): AnimHandle;
-  /** Freeze every running animation (transport pause must not keep moving). */
-  pauseAll?(): void;
-  /** Continue what pauseAll froze. */
-  resumeAll?(): void;
-  /** Jump every running animation to its end state (a parked step). */
-  finishAll?(): void;
-  /** Drop every running animation (step change, restart, exit, file change). */
-  cancelAll?(): void;
 }
 
-/** WAAPI-backed player (browsers). jsdom has no Element.animate — guarded,
- * degraded to a no-op handle so component smoke renders stay silent. */
-export const waapiPlayer: AnimPlayer = (() => {
-  const live = new Set<{ cancel(): void; pause?(): void; play?(): void }>();
-  return {
-    animate: (el, keyframes, opts) => {
-      const a = (
-        el as Element & {
-          animate?: (
-            kf: Keyframe[],
-            o: {
-              duration: number;
-              easing: string;
-              fill: 'none' | 'forwards';
-              delay?: number;
-              iterations?: number;
-            },
-          ) => { cancel(): void; finished?: Promise<unknown> };
-        }
-      ).animate;
-      if (typeof a !== 'function') return { cancel: () => {} };
-      const anim = a.call(el, keyframes, {
-        duration: opts.durationMs,
-        easing: opts.easing ?? 'linear',
-        fill: opts.fill ?? 'none',
-        delay: opts.delayMs ?? 0,
-        iterations: opts.iterations ?? 1,
-      });
-      if (anim === undefined) return { cancel: () => {} };
-      live.add(anim);
-      // Finished (or cancelled) animations leave the set: nothing accumulates
-      // across a long presentation.
-      void anim.finished?.then?.(() => live.delete(anim), () => live.delete(anim));
-      return {
-        cancel: () => {
-          live.delete(anim);
-          anim.cancel();
-        },
-      };
-    },
-    pauseAll: () => {
-      for (const a of live) a.pause?.();
-    },
-    resumeAll: () => {
-      for (const a of live) a.play?.();
-    },
-    finishAll: () => {
-      for (const a of live) {
+/** The WAAPI surface this port needs, typed narrowly: the DOM types expect
+ * their own keyframe/option shape, and jsdom has no Element.animate at all. */
+interface WaapiTiming {
+  duration: number;
+  easing: string;
+  fill: 'none' | 'forwards';
+  delay?: number;
+  iterations?: number;
+  getComputedTiming(): { iterations?: number };
+}
+
+interface WaapiAnimation {
+  cancel(): void;
+  pause?(): void;
+  play?(): void;
+  finish?(): void;
+  playState?: string;
+  effect?: WaapiTiming | null;
+}
+
+type WaapiTarget = Element & {
+  animate?: (kf: Keyframe[], o: Omit<WaapiTiming, 'getComputedTiming'>) => WaapiAnimation;
+};
+
+/** Handle for a scene without WAAPI (jsdom smoke renders): nothing to control. */
+const INERT: AnimHandle = { cancel: () => {} };
+
+/** Build a WAAPI-backed player (browsers). Each call returns an independent
+ * player: it holds no animation registry, so pause/resume/finish/cancel reach
+ * exactly the animation whose handle they are called on. jsdom has no
+ * Element.animate — guarded, degraded to an inert handle so component smoke
+ * renders stay silent. */
+export const waapiPlayer = (): AnimPlayer => ({
+  animate: (el, keyframes, opts) => {
+    const start = (el as WaapiTarget).animate;
+    if (typeof start !== 'function') return INERT;
+    const anim = start.call(el, keyframes, {
+      duration: opts.durationMs,
+      easing: opts.easing ?? 'linear',
+      fill: opts.fill ?? 'none',
+      delay: opts.delayMs ?? 0,
+      iterations: opts.iterations ?? 1,
+    });
+    if (anim === undefined) return INERT;
+    return {
+      cancel: () => anim.cancel(),
+      // Only an animation that is actually running is frozen: pausing a settled
+      // one would leave a resume() able to replay it from the top.
+      pause: () => {
+        if (anim.playState === 'running') anim.pause?.();
+      },
+      resume: () => {
+        if (anim.playState === 'paused') anim.play?.();
+      },
+      finish: () => {
         // A repainting (infinite) spark has no end to jump to; freezing it is
-        // the honest settled state. A finished one would throw.
-        const iterations = (a as { effect?: { getComputedTiming(): { iterations?: number } } }).effect
-          ?.getComputedTiming().iterations;
-        if (iterations === Infinity) a.pause?.();
-        else (a as { finish?(): void }).finish?.();
-      }
-    },
-    cancelAll: () => {
-      for (const a of live) a.cancel();
-      live.clear();
-    },
-  };
-})();
+        // the honest settled state. An animation that already ran out is
+        // settled — finishing it again would throw.
+        if (anim.playState === 'finished') return;
+        const iterations = anim.effect?.getComputedTiming().iterations;
+        if (iterations === Infinity) anim.pause?.();
+        else anim.finish?.();
+      },
+    };
+  },
+});

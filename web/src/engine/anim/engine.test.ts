@@ -92,6 +92,33 @@ const ctx: BeatCtx = {
   rectOf: (id) => RECTS[id] ?? null,
 };
 
+interface TransportLog {
+  created: number;
+  paused: number;
+  resumed: number;
+  finished: number;
+}
+
+/** Player whose handles record the transport controls they receive, so a test
+ * can see which animations one animator reached. */
+const mkControlledPlayer = (): { player: AnimPlayer; log: TransportLog } => {
+  const log: TransportLog = { created: 0, paused: 0, resumed: 0, finished: 0 };
+  return {
+    log,
+    player: {
+      animate: (): AnimHandle => {
+        log.created += 1;
+        return {
+          cancel: () => {},
+          pause: () => { log.paused += 1; },
+          resume: () => { log.resumed += 1; },
+          finish: () => { log.finished += 1; },
+        };
+      },
+    },
+  };
+};
+
 describe('FlowAnimator dims (FR-F4)', () => {
   let svg: SVGSVGElement;
   let fx: { player: AnimPlayer; calls: PlayerCall[] };
@@ -159,41 +186,36 @@ describe('FlowAnimator dims (FR-F4)', () => {
 
   it('settle() jumps the beat to its end state instead of leaving it moving', () => {
     // A parked step reports "paused", so nothing may still be travelling.
-    let finished = 0;
-    const anim = new FlowAnimator(svg, {
-      player: { ...fx.player, finishAll: () => (finished += 1) },
-      geometry: mkGeometry(),
-    });
+    const { player, log } = mkControlledPlayer();
+    const anim = new FlowAnimator(svg, { player, geometry: mkGeometry() });
     anim.play(beatOf({ index: 1, kind: 'msg', actors: ['a', 'b'], links: [{ linkId: 'ab', from: 'a', to: 'b', flipped: false }], dim: [] }), ctx);
+    expect(log.finished).toBe(0);
     anim.settle();
-    expect(finished).toBe(1);
+    // Every animation the beat started was settled, not just one of them.
+    expect(log.finished).toBe(log.created);
+    expect(log.created).toBeGreaterThan(0);
   });
 
-  it('pause()/resume() delegate to the player', () => {
-    let paused = 0;
-    let resumed = 0;
-    const anim = new FlowAnimator(svg, {
-      player: { ...fx.player, pauseAll: () => (paused += 1), resumeAll: () => (resumed += 1) },
-      geometry: mkGeometry(),
-    });
+  it('pause()/resume() reach the handles the beat owns', () => {
+    const { player, log } = mkControlledPlayer();
+    const anim = new FlowAnimator(svg, { player, geometry: mkGeometry() });
+    anim.play(beatOf({ index: 1, kind: 'msg', actors: ['a', 'b'], links: [{ linkId: 'ab', from: 'a', to: 'b', flipped: false }], dim: [] }), ctx);
+    expect(log).toMatchObject({ paused: 0, resumed: 0 });
     anim.pause();
+    expect(log.paused).toBe(log.created);
+    expect(log.resumed).toBe(0);
     anim.resume();
-    expect(paused).toBe(1);
-    expect(resumed).toBe(1);
+    expect(log.resumed).toBe(log.paused);
   });
 
   it('replay cancels only the old beat animations, never camera work', () => {
     let seq = 0;
     const cancelled: number[] = [];
-    let globalCancels = 0;
     const player: AnimPlayer = {
       animate: (): AnimHandle => {
         seq += 1;
         const id = seq;
         return { cancel: () => cancelled.push(id) };
-      },
-      cancelAll: () => {
-        globalCancels += 1;
       },
     };
     const anim = new FlowAnimator(svg, { player, geometry: mkGeometry() });
@@ -213,7 +235,6 @@ describe('FlowAnimator dims (FR-F4)', () => {
     expect(cancelled).not.toContain(1); // camera glide untouched
     anim.stop();
     expect(cancelled).not.toContain(1);
-    expect(globalCancels).toBe(0);
     cameraWork.cancel();
     expect(cancelled).toContain(1);
   });
