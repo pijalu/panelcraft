@@ -6,6 +6,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels, setAppTheme } from './lib/panels';
 
 async function axe(page: Page): Promise<void> {
@@ -16,7 +17,7 @@ async function axe(page: Page): Promise<void> {
 
 test.describe('blank diagram creation', () => {
   test('a blank choice creates a valid empty document and the canvas stays usable', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await openWorkspacePanels(page);
     const gallery = page.getByTestId('empty-state');
     await expect(gallery).toBeVisible();
@@ -57,7 +58,7 @@ test.describe('blank diagram creation', () => {
   });
 
   test('the gallery is asked once per file, not on every empty canvas', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await openWorkspacePanels(page);
     await page.getByTestId('template-blank').click();
     await expect(page.getByTestId('empty-state')).toHaveCount(0);

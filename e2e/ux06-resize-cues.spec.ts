@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { chooseAppMenu, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -89,7 +90,7 @@ async function axe(page: Page): Promise<void> {
 for (const theme of ['light', 'dark'] as const) {
   test(`UX-06: width, height, both and no-match filmstrip (${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page);
 
     await beginResize(page, 'e');
@@ -141,7 +142,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 test('UX-06: snapped dimensions persist and remain one undoable resize', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC.replace('size 200 100', 'size 208 104').replace('size 160 96', 'size 160 200'));
   await beginResize(page, 'se');
   const g = await geometry(page);
@@ -162,13 +163,13 @@ test('UX-06: snapped dimensions persist and remain one undoable resize', async (
   await expect(page.locator('.cm-content')).toContainText('size 208 104');
   await expectTargetSize(page, 208, 104);
   await page.getByTestId('history-close').click();
-  await page.reload();
+  await reloadEditor(page);
   await expect(page.getByTestId('canvas').locator('g.pc-obj[data-id="target"]')).toBeVisible();
   await expectTargetSize(page, 208, 104);
 });
 
 test('UX-06: Escape removes cues without committing resize geometry', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page);
   await beginResize(page, 'e');
   const g = await geometry(page);
@@ -179,12 +180,12 @@ test('UX-06: Escape removes cues without committing resize geometry', async ({ p
   await expect(page.getByTestId('canvas')).not.toHaveAttribute('aria-description', /.+/);
   await page.mouse.up();
   await expect(page.locator('.cm-content')).toContainText('size 120 60');
-  await page.reload();
+  await reloadEditor(page);
   await expectTargetSize(page, 120, 60);
 });
 
 test('UX08-WP06: a multi-selection shows a hint per selected object, only the dragged one resizes', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page);
   const canvas = page.getByTestId('canvas');
   const target = canvas.locator('g.pc-obj[data-id="target"]');

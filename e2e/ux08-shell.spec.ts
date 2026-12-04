@@ -6,12 +6,13 @@
 // controls carry accessible names, chrome uses the semantic tokens).
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { chooseAppMenu, openAppGroup, openWorkspacePanels, setAppTheme } from './lib/panels';
 
 const SCHEMES = ['light', 'dark'] as const;
 
 async function ready(page: Page, scheme: (typeof SCHEMES)[number]): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await setAppTheme(page, scheme);
   await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
@@ -50,7 +51,7 @@ test.describe('UX08-WP03 shell surfaces', () => {
     // At 520 px, one panel at a time opens in a modal drawer behind a backdrop.
     // Fresh panels stay collapsed; the user opens the drawer from its rail.
     await page.setViewportSize({ width: 520, height: 640 });
-    await page.goto('/');
+    await openEditor(page);
     await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
     await page.getByTestId('expand-palette').click();
     await expect(page.getByTestId('drawer-backdrop')).toBeVisible();

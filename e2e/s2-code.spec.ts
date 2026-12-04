@@ -5,13 +5,14 @@
 // type garbage → save blocked → apply/clear).
 import { expect, test } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
 const MERMAID = 'flowchart TD\n  api[API Server] --> db[(Database)]\n';
 
 test('S2: mermaid paste → canvas → canvas edit → code view updates', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   const canvas = page.getByTestId('canvas');
   await openWorkspacePanels(page, ['code', 'palette']);
   const codePane = page.getByTestId('code-pane');
@@ -61,7 +62,7 @@ test('S2: mermaid paste → canvas → canvas edit → code view updates', async
 });
 
 test('S2/WP4: garbage buffer blocks apply; diverged close offers discard', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   const editor = page.locator('.cm-content');
   await openWorkspacePanels(page, ['code']);
   await expect(editor).toContainText('pcd 1.0');

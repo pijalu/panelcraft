@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startLocalWorkspaceServer } from './lib/localServer';
+import { openDiagramFromHome, reloadEditor } from './lib/startup';
 import { openWorkspacePanels, setAppTheme, chooseAppMenu } from './lib/panels';
 import { seedCode } from './lib/seed';
 import { capture } from './lib/screenshots';
@@ -33,6 +34,7 @@ test('server filesystem: UI edits reconcile real files, survive reload, and resp
     writeFileSync(join(server.directory, '.git', 'config'), 'preserve me\n');
 
     await page.goto(server.url);
+    await openDiagramFromHome(page);
     await openWorkspacePanels(page, ['sidebar', 'code']);
     await expect(page.getByTestId('workspace-storage')).toHaveText('Server storage: Server filesystem');
     const response = await fetch(`${server.url}/api/v1/workspace`);
@@ -69,7 +71,7 @@ test('server filesystem: UI edits reconcile real files, survive reload, and resp
     await expect.poll(() => existsSync(join(server.directory, 'renamed.pcd'))).toBe(false);
     expect(readFileSync(join(server.directory, 'main.pcd'), 'utf8')).toContain('After UI edit');
 
-    await page.reload();
+    await reloadEditor(page);
     await openWorkspacePanels(page, ['sidebar', 'code']);
     await expect(page.locator('.cm-content')).toContainText('After UI edit');
     expect(readFileSync(join(server.directory, 'nested', 'deeper', 'hidden.pcd'), 'utf8')).toContain('Hidden');
@@ -87,6 +89,7 @@ test('server filesystem: an external edit blocks stale saves and remains visible
     const file = join(server.directory, 'main.pcd');
     writeFileSync(file, 'pcd 1.0\nsystem shop "Initial"\n');
     await page.goto(server.url);
+    await openDiagramFromHome(page);
     await openWorkspacePanels(page, ['sidebar', 'code']);
     await page.getByTestId('tree-row-main.pcd').locator('.tree-name').click();
     await expect(page.locator('.cm-content')).toContainText('Initial');

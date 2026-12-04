@@ -4,6 +4,35 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — Diagrams home, and the session it must not cost you
+
+- The application now opens on a **Diagrams** home: one preview card per `.pcd` file,
+  a search field, and **New**, **Open** and **Import**. A card's picture is drawn lazily
+  (only once it is near the viewport) and cached by the file's content, the text of the
+  files it imports, the theme, and the card size — so editing an imported file updates
+  the drawings that use it, and a light grid does not re-render for a dark one.
+- A file that cannot be parsed keeps its card, marked invalid with the reason, instead
+  of disappearing from the grid; an empty drawing says it is empty rather than showing a
+  frame that reads as "still loading"; an empty workspace and an empty search result say
+  what they are.
+- **Back to diagrams** lives in the header (and in the application menu), never on a new
+  shortcut. Leaving the editor for the home unmounts nothing: the editor stays mounted
+  behind the home, hidden and inert, so selection, viewport, open tabs, the code caret,
+  CodeMirror's own undo history and the canvas undo stack all survive the round trip.
+  Coming back restores focus to the card that opened the drawing, or to the search field
+  when that card is gone; opening a drawing focuses the canvas, so canvas keys work
+  without an extra click.
+- Because the hidden editor keeps its real size, returning to it can never re-fit a
+  zero-sized canvas: the viewport is exactly where the reader left it. While the home is
+  shown, the editor's subtree pauses its animations and accepts no focus or input.
+- A presentation link (`#present=…`) still boots straight into the editor: a shared link
+  means "show me this flow", not "show me a grid".
+- Every Playwright scenario that is about editing now opens its drawing explicitly
+  through `e2e/lib/startup.ts` (`openEditor`, `reloadEditor`, `gotoHome`,
+  `openDiagramFromHome`, `ensureEditor`) — the same steps a reader takes — and the hosted
+  smoke run opens the restored drawing from the home instead of assuming an already-open
+  tab. No test-only bypass was added to the application.
+
 ## Unreleased — one read-only preview renderer for exports and cards
 
 - A single read-only preview port turns PDL source into a self-contained SVG with

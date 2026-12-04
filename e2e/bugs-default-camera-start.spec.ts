@@ -3,6 +3,7 @@
 // the presentation dock and full-window canvas finish laying out.
 import { expect, test, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 import { capture } from './lib/screenshots';
 
@@ -90,7 +91,7 @@ async function installCameraProbe(page: Page): Promise<void> {
 }
 
 test('opening Default-flow camera refits without stale or duplicate restarts', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code']);
   await seedCode(page, DOC);
   await page.getByTestId('present-open').click();
@@ -120,7 +121,7 @@ test('opening Default-flow camera refits without stale or duplicate restarts', a
 });
 
 test('opening Default-flow light/dark filmstrip', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code']);
   await seedCode(page, DOC);
   for (const theme of ['light', 'dark'] as const) {

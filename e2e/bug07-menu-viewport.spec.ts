@@ -9,6 +9,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openAppGroup, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -23,7 +24,7 @@ beta -> gamma : "two"
 `;
 
 async function ready(page: Page, text = DOC): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await openWorkspacePanels(page, ['code']);
   await seedCode(page, text);

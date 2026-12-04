@@ -4,6 +4,7 @@
 // Also asserts zero external requests are even attempted.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 
 const EXTERNAL = /^https?:\/\/(?!localhost|127\.0\.0\.1)/;
@@ -33,7 +34,7 @@ test('S7: app functions with external requests blocked (N7 runtime proof)', asyn
     return route.abort();
   });
 
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('app-shell')).toBeVisible();
   await expect(page.locator('.app-title')).toHaveText('PanelCraft');
   await expect(page.locator('.app-title')).toHaveAttribute('aria-hidden', 'true');
@@ -67,7 +68,7 @@ test('S7: app functions with external requests blocked (N7 runtime proof)', asyn
 
 test('S7: narrow header keeps the named brand icon and rightmost controls', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 720 });
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.locator('.app-title')).toBeHidden();
   await expect(page.getByRole('img', { name: 'PanelCraft', exact: true })).toBeVisible();
   await expectHeaderActions(page);
@@ -86,7 +87,7 @@ test('S7: narrow header keeps the named brand icon and rightmost controls', asyn
 test('S7 screenshots: light + dark baselines (vision-loop input, SPEC §8.4)', async ({
   page,
 }) => {
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('app-shell')).toBeVisible();
   await capture(page, 'm0-light');
 

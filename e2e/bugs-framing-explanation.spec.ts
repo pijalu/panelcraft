@@ -5,6 +5,7 @@
 // the narration card it explains, dismisses by keyboard and pointer, and reopens.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -32,7 +33,7 @@ flow "Checkout" as main {
 
 async function seed(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.emulateMedia({ colorScheme: theme });
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'flows']);
   await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean');
   await seedCode(page, DOC);

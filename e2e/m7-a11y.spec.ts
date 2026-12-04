@@ -5,6 +5,7 @@
 // live narration, asserted separately; decorative chart ink is not UI chrome).
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openEditor, reloadEditor } from './lib/startup';
 
 async function scan(page: import('@playwright/test').Page): Promise<string[]> {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
@@ -14,7 +15,7 @@ async function scan(page: import('@playwright/test').Page): Promise<string[]> {
 }
 
 async function boot(page: import('@playwright/test').Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   // seed a file so the canvas has content (S1 baseline flow)
   await page.evaluate(() => {
     const seed = 'pcd 1.0\ntitle "A11y seed"\nperson u "User"\nsystem s "Service"\nu -> s : "uses"\n';
@@ -30,7 +31,7 @@ async function boot(page: import('@playwright/test').Page): Promise<void> {
       db.close();
     };
   });
-  await page.reload();
+  await reloadEditor(page);
   await expect(page.locator('#app')).toBeVisible();
 }
 

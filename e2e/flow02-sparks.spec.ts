@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -57,7 +58,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`FLOW-02: spark count, speed, ping-pong and cleanup (${theme})`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme: theme });
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page);
 
     // Defaults: one spark, default speed, unprinted.
@@ -127,7 +128,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     // Reload keeps the document values and the defaults stay minimal.
     await page.waitForTimeout(400);
-    await page.reload();
+    await reloadEditor(page);
     await expect(page.getByTestId('canvas').locator('g.pc-link')).toHaveCount(2);
     // The document keeps both connectors' settings across the reload.
     const reloaded = page.locator('.cm-content');

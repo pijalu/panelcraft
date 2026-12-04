@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { capture } from './lib/screenshots';
 import { seedCode } from './lib/seed';
 
@@ -12,7 +13,7 @@ const GOLDEN_FLOW = 'testdata/markdown/all-steps.md';
 const GOLDEN_FLOWS = 'testdata/markdown/all-flows.md';
 
 async function loadGolden(page: import('@playwright/test').Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');

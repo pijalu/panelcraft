@@ -3,6 +3,7 @@
 // immediately presentable, and creating or customising a flow cannot erase them.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { documentText, seedCode } from './lib/seed';
 import { parsePDL } from '../web/src/engine/format/parser';
@@ -10,7 +11,7 @@ import { buildPlan } from '../web/src/engine/flows/plan';
 import { derivedFlow } from '../web/src/ui/flows/derivedFlow';
 
 async function blankDiagram(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'flows', 'palette']);
   await page.getByTestId('template-blank').click();
   await expect(page.getByTestId('template-gallery')).toHaveCount(0);
@@ -147,16 +148,23 @@ test('blank person + component + link presents by default and New flow preserves
 });
 
 test('a fresh no-file session saves mouse-drawn objects and their link to a new blank diagram', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'palette']);
   await page.getByTestId('tab-close-untitled.pcd').click();
   await expect(page.getByTestId('empty-state')).toBeVisible();
   // Closing the last tab uses the workspace's trailing save. Reloading that
-  // saved state reproduces startup with a gallery but no previously loaded file.
+  // saved state reproduces startup with no previously loaded file: the home is
+  // shown and no tab comes back.
   await page.waitForTimeout(900);
   await page.reload();
-  await expect(page.getByTestId('empty-state')).toBeVisible();
+  await expect(page.getByTestId('diagrams-home')).toBeVisible();
   await expect(page.locator('[data-testid^="tab-close-"]')).toHaveCount(0);
+  // Continuing from the home starts a drawing from the home's own New action —
+  // the only way to reach an editor with no file loaded is no longer a startup
+  // state, it is a choice.
+  await page.getByTestId('diagrams-new').click();
+  await expect(page.getByTestId('tab-diagram.pcd')).toBeVisible();
+  await expect(page.getByTestId('empty-state')).toBeVisible();
   await openWorkspacePanels(page, ['code', 'palette']);
 
   await page.getByTestId('template-blank').click();
@@ -219,7 +227,7 @@ test('blank and populated diagrams always offer Default flow', async ({ page }) 
 });
 
 test('editing Default creates a selected custom copy while Default follows later elements', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'flows', 'palette']);
   await seedCode(page, `pcd 1.0
 person customer "Customer"
@@ -254,7 +262,7 @@ customer -> shop : "buys"
 });
 
 test('a reordered custom flow keeps its details while Default follows later drawing edits', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'flows', 'palette']);
   await seedCode(page, `pcd 1.0
 person customer "Customer"
@@ -319,7 +327,7 @@ shop -> payment : "charges"
 });
 
 test('typing into Default keeps focus when another custom flow already exists', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'flows', 'palette']);
   await seedCode(page, `pcd 1.0
 person customer "Customer"
@@ -349,7 +357,7 @@ const STARTERS = [
 
 for (const starter of STARTERS) {
   test(`new ${starter.id} file opens Default with its expected drawn steps`, async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await openWorkspacePanels(page, ['code', 'flows']);
     await page.getByTestId(`template-${starter.id}`).click();
     await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean');

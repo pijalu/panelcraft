@@ -28,6 +28,8 @@ export interface AppMenuActions {
   versions?: () => void;
   clearData: () => void;
   setPrivate: (on: boolean) => void;
+  /** Present only while a drawing is open: return to the Diagrams home. */
+  diagrams?: () => void;
 }
 
 /** UX08-WP04: install affordance exposed to the menu. */
@@ -77,7 +79,15 @@ const THEMES: readonly { id: AppThemePreference; label: string }[] = [
 /** The two frequent file actions stay on the root surface. */
 function primaryFileEntries(ctx: AppMenuContext): MenuEntry[] {
   const noFile = ctx.activePath === null;
+  const home: MenuEntry[] = ctx.actions.diagrams ? [{
+    kind: 'item',
+    id: 'diagrams',
+    label: s('Back to diagrams'),
+    testId: 'tb-diagrams',
+    onSelect: ctx.actions.diagrams,
+  }] : [];
   return [
+    ...home,
     {
       kind: 'item',
       id: 'import-files',

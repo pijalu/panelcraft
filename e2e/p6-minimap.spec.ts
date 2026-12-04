@@ -2,6 +2,7 @@
 // FR-C1: mini-map pointer/keyboard navigation, responsive hiding and themes.
 import { expect, test } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -21,7 +22,7 @@ position d (560, 440)
 `;
 
 test('FR-C1: mini-map pans by pointer and keyboard and tracks the viewport', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean');
   await seedCode(page, DOC);
@@ -48,6 +49,6 @@ test('FR-C1: mini-map pans by pointer and keyboard and tracks the viewport', asy
 
 test('FR-C1: mini-map yields to narrow canvases', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 720 });
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('mini-map')).toBeHidden();
 });

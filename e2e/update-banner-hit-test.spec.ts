@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { chooseAppMenu, openWorkspacePanels, setAppTheme } from './lib/panels';
+import { openEditor, reloadEditor } from './lib/startup';
 import { capture } from './lib/screenshots';
 import { seedCode } from './lib/seed';
 
@@ -111,7 +112,7 @@ async function seedDoc(page: Page): Promise<void> {
 }
 
 async function ready(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await page.waitForFunction(
     async () => {
@@ -392,7 +393,7 @@ test('update banner hit test across shell states', async ({ page, context }) => 
     // Drop the presentation anchor so a reload exercises the ordinary shell,
     // not the URL-driven presentation adopted on load.
     await page.evaluate(() => history.replaceState(null, '', location.pathname + location.search));
-    await page.reload();
+    await reloadEditor(page);
     await expect(banner).toBeVisible({ timeout: 15_000 });
     await record(page, 'after-reload', 'update-hit-reload', true);
 

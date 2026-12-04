@@ -5,6 +5,7 @@
 // browser backend ever reaches the network.
 import { expect, test, type Page } from '@playwright/test';
 import { chooseAppMenu, openAppGroup, openWorkspacePanels, setAppTheme } from './lib/panels';
+import { openDiagramFromHome, openEditor, reloadEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 import { capture } from './lib/screenshots';
 
@@ -152,7 +153,7 @@ test('static hosting opens origin-private browser files and hides unsupported fo
   await page.addInitScript(() => {
     Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true });
   });
-  await page.goto('/');
+  await openEditor(page);
   await openFiles(page);
   await expect(page.getByTestId('workspace-storage')).toHaveText('Browser files (origin-private)');
   await expect(page.getByTestId('tree-row-untitled.pcd')).toBeVisible();
@@ -170,7 +171,7 @@ test('static hosting opens origin-private browser files and hides unsupported fo
 
 test('origin-private files keep an edit across reload without any API request', async ({ page }) => {
   const apiRequests = trackApi(page);
-  await page.goto('/');
+  await openEditor(page);
   await openFiles(page);
   await expect(page.getByTestId('workspace-storage')).toHaveText('Browser files (origin-private)');
   await seedCode(page, 'pcd 1.0\nsystem opfs "Survives reload"\n');
@@ -180,7 +181,7 @@ test('origin-private files keep an edit across reload without any API request', 
     return (await (await dir.getFileHandle('untitled.pcd')).getFile()).text();
   })).toContain('Survives reload');
 
-  await page.reload();
+  await reloadEditor(page);
   await openFiles(page);
   await expect(page.getByTestId('workspace-storage')).toHaveText('Browser files (origin-private)');
   await expect(page.locator('.cm-content')).toContainText('Survives reload');
@@ -197,13 +198,13 @@ test('Web Storage is the next backend when origin-private files are unavailable'
     Object.defineProperty(navigator.storage, 'getDirectory', { value: undefined, configurable: true });
     Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true });
   });
-  await page.goto('/');
+  await openEditor(page);
   await openFiles(page);
   await expect(page.getByTestId('workspace-storage')).toHaveText('Browser storage (Web Storage)');
   await seedCode(page, 'pcd 1.0\nsystem local "Survives reload"\n');
   await expect.poll(() => localWorkspaceText(page)).toContain('Survives reload');
 
-  await page.reload();
+  await reloadEditor(page);
   await openFiles(page);
   await expect(page.getByTestId('workspace-storage')).toHaveText('Browser storage (Web Storage)');
   await expect(page.locator('.cm-content')).toContainText('Survives reload');
@@ -225,6 +226,7 @@ test('an existing IndexedDB workspace is never hidden by empty preferred backend
     });
   });
   await page.goto('/?legacy');
+  await openDiagramFromHome(page);
   await openFiles(page);
   await expect(page.getByTestId('workspace-storage')).toHaveText('Browser storage (IndexedDB)');
   await seedCode(page, 'pcd 1.0\nsystem legacy "Written to IndexedDB"\n');
@@ -232,7 +234,7 @@ test('an existing IndexedDB workspace is never hidden by empty preferred backend
 
   // Second boot: the preferred backends exist but are empty. The existing
   // IndexedDB workspace wins, and nothing is copied into the empty ones.
-  await page.goto('/');
+  await openEditor(page);
   await openFiles(page);
   await expect(page.getByTestId('workspace-storage')).toHaveText('Browser storage (IndexedDB)');
   await expect(page.locator('.cm-content')).toContainText('Written to IndexedDB');
@@ -244,7 +246,7 @@ test('an existing IndexedDB workspace is never hidden by empty preferred backend
 test('native folder: cancellation is safe, files open for editing, and the handle is remembered', async ({ page }) => {
   const apiRequests = trackApi(page);
   await page.addInitScript(installNativeDirectory);
-  await page.goto('/');
+  await openEditor(page);
   await openFiles(page);
   await seedCode(page, 'pcd 1.0\nsystem original "Keep after cancel"\n');
 
@@ -279,7 +281,7 @@ test('native folder: cancellation is safe, files open for editing, and the handl
   expect(await page.evaluate(() => (window as unknown as NativeTestWindow).__pickerCalls())).toBe(2);
 
   // Reload: the remembered handle is reused and no second picker appears.
-  await page.reload();
+  await reloadEditor(page);
   await openFiles(page);
   await expect(page.getByTestId('workspace-storage')).toHaveText('Local folder: architecture');
   await expect(page.getByTestId('tree-row-main.pcd')).toBeVisible();
@@ -290,7 +292,7 @@ test('native folder: cancellation is safe, files open for editing, and the handl
 test('lapsed native permission falls back without prompting, and reconnect grants it on click', async ({ page }) => {
   const apiRequests = trackApi(page);
   await page.addInitScript(installNativeDirectory);
-  await page.goto('/');
+  await openEditor(page);
   await openFiles(page);
   await page.getByTestId('storage-open-directory').click();
   await expect.poll(() => storageLabel(page)).toBe('Local folder: architecture');
@@ -298,7 +300,7 @@ test('lapsed native permission falls back without prompting, and reconnect grant
   // Permission is no longer granted: startup must not prompt, and the browser
   // fallback carries the session until the user reconnects.
   await page.evaluate((flag) => localStorage.setItem(flag, '1'), FORCE_PROMPT);
-  await page.reload();
+  await reloadEditor(page);
   await openFiles(page);
   await expect(page.getByTestId('workspace-storage')).toHaveText('Browser files (origin-private)');
   await expect(page.getByTestId('storage-reconnect')).toBeVisible();
@@ -321,7 +323,7 @@ test('lapsed native permission falls back without prompting, and reconnect grant
 
 test('leaving a native folder is explicit and forgets the handle only after switching', async ({ page }) => {
   await page.addInitScript(installNativeDirectory);
-  await page.goto('/');
+  await openEditor(page);
   await openFiles(page);
   await page.getByTestId('storage-open-directory').click();
   await expect.poll(() => storageLabel(page)).toBe('Local folder: architecture');
@@ -335,7 +337,7 @@ test('leaving a native folder is explicit and forgets the handle only after swit
   const files = await page.evaluate(() => (window as unknown as NativeTestWindow).__nativeFiles());
   expect(files['main.pcd']).toContain('Directory seed');
 
-  await page.reload();
+  await reloadEditor(page);
   await openFiles(page);
   await expect(page.getByTestId('workspace-storage')).toHaveText('Browser files (origin-private)');
   await expect(page.getByTestId('storage-reconnect')).toHaveCount(0);

@@ -6,6 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels, setAppTheme } from './lib/panels';
 
 const LONG = 'extremely-long-unbroken-filename-that-would-overflow-any-panel.pcd';
@@ -30,7 +31,7 @@ async function createFile(page: Page, folder: string, name: string): Promise<voi
 }
 
 async function seed(page: Page, folder = ''): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['sidebar', 'code']);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await createFile(page, folder, LONG);

@@ -5,6 +5,7 @@
 // tab that owns it, with a short and a long file name, in both themes.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 
 interface TabBox {
@@ -46,7 +47,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`every tab keeps its close cross inside its own outline (${theme})`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme: theme });
-    await page.goto('/');
+    await openEditor(page);
     await openWorkspacePanels(page, ['sidebar', 'code']);
     await openFile(page, 'short.pcd');
     await openFile(page, 'a-rather-long-file-name-for-a-tab.pcd');
@@ -69,7 +70,7 @@ for (const theme of ['light', 'dark'] as const) {
 test('a narrow viewport still keeps every close cross inside its tab', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 420, height: 720 });
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['sidebar']);
   await openFile(page, 'narrow.pcd');
   await openFile(page, 'second-narrow-file.pcd');

@@ -5,6 +5,7 @@
 // compares the code view before and after and rejects external requests.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { ensureEditor, openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -50,7 +51,7 @@ function watchExternal(page: Page): () => string[] {
 }
 
 async function seed(page: Page, doc = DOC): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code']);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');
@@ -98,7 +99,8 @@ test.describe('dedicated presentation URL anchor', () => {
     await page.waitForTimeout(450);
     await capture(page, 'present-hash-explicit-light');
 
-    // A reload is a fresh app boot from restored storage with the same link.
+    // A reload is a fresh app boot from restored storage with the same link. A
+    // presentation link boots straight into the editor, not the Diagrams home.
     await page.reload();
     await expect(page.getByTestId('app-shell')).toHaveAttribute('data-presenting', 'true');
     await expect.poll(() => hashOf(page)).toBe(ANCHOR);
@@ -130,7 +132,7 @@ test.describe('dedicated presentation URL anchor', () => {
 
     // A different query forces a document load (a hash-only goto would be a
     // same-document navigation and would not test startup at all).
-    await page.goto(`/?direct=1${ANCHOR}`);
+    await page.goto(`/?link=1${ANCHOR}`);
     await expect(page.getByTestId('app-shell')).toHaveAttribute('data-presenting', 'true');
     await expect(page.getByTestId('present-dock')).toBeVisible();
     await expect(page.getByTestId('present-notes')).toContainText('Kick off');
@@ -156,6 +158,7 @@ test.describe('dedicated presentation URL anchor', () => {
     ];
     for (const [i, [fragment, expected]] of cases.entries()) {
       await page.goto(`/?bad=${i}${fragment}`);
+      await ensureEditor(page);
       await expect(page.getByTestId('app-shell')).toHaveAttribute('data-presenting', 'false');
       await expect.poll(() => hashOf(page), fragment).toBe(expected);
       expect(await docText(page), `${fragment} must not change the file`).toBe(before);

@@ -6,6 +6,7 @@
 // for the vision review round 2 (STYLE-GUIDE §visual).
 import { expect, test } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -43,7 +44,7 @@ async function worldTransform(page: import('@playwright/test').Page): Promise<{ 
 }
 
 test('S3: 6-step flow playback — transport, alt chooser, par concurrency, dim, camera', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const canvas = page.getByTestId('canvas');
   await expect(canvas).toBeVisible();

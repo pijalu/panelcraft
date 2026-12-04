@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { capture } from './lib/screenshots';
 import { seedCode } from './lib/seed';
 
@@ -101,7 +102,7 @@ test('native caret browsing stays invisible in presentation; controls and editin
   try {
     const page = context.pages()[0]!;
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-    await page.goto('/');
+    await openEditor(page);
     await openWorkspacePanels(page, ['code', 'flows']);
     await seedCode(page, DOC);
     await openFlowSteps(page);

@@ -9,6 +9,7 @@
 // (attribute offset plus `dominant-baseline`) causes.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { contentBox, LABEL_LINE_HEIGHT, type SceneObject } from '../web/src/engine/render/shapes';
 
@@ -106,7 +107,7 @@ async function assertCentred(page: Page, s: Subject, failures: string[]): Promis
 
 test.describe('entity label centering (item 14)', () => {
   test('the reported 57x36 Shop label is centred on its rendered bounds', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page, `pcd 1.0
 
 system app "Shop" {
@@ -134,7 +135,7 @@ system app "Shop" {
   });
 
   test('every shape kind centres its label block in the reported region', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page, `pcd 1.0
 
 system plain "Plain System"
@@ -165,7 +166,7 @@ system tall "Two line label here" {
   });
 
   test('a boundary title stays pinned to its top-left corner', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page, `pcd 1.0
 
 group zone "Boundary"
@@ -177,7 +178,7 @@ group zone "Boundary"
   });
 
   test('multiline labels keep equal air above and below the block', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page, `pcd 1.0
 
 system multiline "First line of the label block" {

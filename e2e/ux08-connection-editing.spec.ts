@@ -4,6 +4,7 @@
 // lines, survive a reload and never touch an untouched route.
 import { expect, test, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor, reloadEditor } from './lib/startup';
 import { capture } from './lib/screenshots';
 import { seedCode } from './lib/seed';
 
@@ -23,7 +24,7 @@ async function docText(page: Page): Promise<string> {
 }
 
 async function seed(page: Page, doc = DOC): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');
@@ -123,7 +124,7 @@ test('UX08-WP09: dragging a channel slides it and persists as a waypoint', async
   expect(moved).not.toBe(routeBefore);
 
   // reload: committed bends are document data, not session state
-  await page.reload();
+  await reloadEditor(page);
   await waitForStableView(page);
   await expect(page.getByTestId('canvas').locator('g.pc-obj')).toHaveCount(2);
   await expect.poll(() => routeD(page)).toBe(moved);

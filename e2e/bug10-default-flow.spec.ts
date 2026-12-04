@@ -6,6 +6,7 @@
 // file, presented twice, or duplicated on reload.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 
 const C4 = `pcd 1.0
@@ -34,7 +35,7 @@ async function docText(page: Page): Promise<string> {
 
 test.describe('virtual default flow (item 10)', () => {
   test('the launcher offers the derived flow and plays "buys" then "charges"', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page, C4);
 
     await page.getByTestId('present-open').click();
@@ -62,7 +63,7 @@ test.describe('virtual default flow (item 10)', () => {
   });
 
   test('presenting twice and reloading never appends or duplicates a flow', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page, C4);
     const before = await docText(page);
 
@@ -75,7 +76,7 @@ test.describe('virtual default flow (item 10)', () => {
       expect(await docText(page), `round ${round}`).toBe(before);
     }
 
-    await page.reload();
+    await reloadEditor(page);
     await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
     await expect(page.locator('.cm-content')).toContainText('pcd 1.0');
     expect(await docText(page)).toBe(before);
@@ -86,7 +87,7 @@ test.describe('virtual default flow (item 10)', () => {
   });
 
   test('the first edit turns the derived flow into one real, saved flow', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page, C4);
     await expect(page.locator('svg[data-testid="canvas"] g.pc-link')).toHaveCount(2);
 
@@ -118,7 +119,7 @@ test.describe('virtual default flow (item 10)', () => {
   });
 
   test('stable ids and label overrides survive source editing, undo and reload', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await openWorkspacePanels(page, ['code', 'flows']);
     await seedDoc(page, `pcd 1.0
 
@@ -150,7 +151,7 @@ user -> shop : "second" as L1
     expect(edited).toContain('L2 : "source override"');
     await seedDoc(page, edited);
     await expect(source).toContainText('L2 : "source override"');
-    await page.reload();
+    await reloadEditor(page);
     await expect(source).toContainText('user -> shop : "first" as L2');
     await expect(source).toContainText('user -> shop : "second" as L1');
     await expect(source).toContainText('L2 : "source override"');
@@ -164,7 +165,7 @@ user -> shop : "second" as L1
   });
 
   test('a document without connections still gets an element-backed default flow', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page, 'pcd 1.0\n\nsystem lonely "Lonely"\n');
     await openWorkspacePanels(page, ['flows']);
     await expect(page.getByTestId('flow-empty')).toHaveCount(0);

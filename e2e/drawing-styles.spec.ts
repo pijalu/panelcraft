@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { chooseAppMenu, chooseExport, openWorkspacePanels } from './lib/panels';
+import { openEditor, reloadEditor } from './lib/startup';
 import { capture } from './lib/screenshots';
 import { documentText, normalise, seedCode } from './lib/seed';
 
@@ -28,7 +29,7 @@ const PACKAGE = JSON.stringify({
 
 async function ready(page: Page, source = DOC, theme: 'light' | 'dark' = 'light'): Promise<void> {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-  await page.goto('/');
+  await openEditor(page);
   if (await page.getByTestId('empty-state').count()) await page.getByTestId('template-c4').click();
   await openWorkspacePanels(page, ['code', 'props']);
   await seedCode(page, source);
@@ -214,7 +215,7 @@ test('custom JSON uploads persist locally without changing the document until se
   expect(await documentText(page)).toBe(before);
   await page.getByTestId('general-rendering').selectOption('pencil');
   await expect(page.getByTestId('canvas')).toHaveAttribute('data-drawing-style', 'pencil');
-  await page.reload();
+  await reloadEditor(page);
   await openWorkspacePanels(page, ['code', 'props']);
   await expect(page.getByTestId('general-rendering')).toHaveValue('pencil');
   await expect(page.getByTestId('general-rendering').locator('option[value="pencil"]')).toHaveText('Pencil');

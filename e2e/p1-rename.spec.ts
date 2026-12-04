@@ -5,6 +5,7 @@
 // all agree afterwards.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -25,7 +26,7 @@ async function seedDoc(page: Page, text: string): Promise<void> {
 }
 
 test('F-15: double-click renames in place and every surface agrees', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   const obj = canvas.locator('g.pc-obj[data-id="api"]');
@@ -61,7 +62,7 @@ test('F-15: double-click renames in place and every surface agrees', async ({ pa
 });
 
 test('F-15: F2 renames the selection, Escape leaves the label untouched', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   const obj = canvas.locator('g.pc-obj[data-id="api"]');

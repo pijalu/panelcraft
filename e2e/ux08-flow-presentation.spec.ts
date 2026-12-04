@@ -5,13 +5,14 @@
 // still advances the flow with instantly applied framing.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 
 const THEMES = ['light', 'dark'] as const;
 
 /** Drag two shapes from the palette and link them (setup for the authoring path). */
 async function seedShapes(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('app-shell')).toBeVisible();
   await openWorkspacePanels(page, ['palette']);
   const canvas = page.getByTestId('canvas');

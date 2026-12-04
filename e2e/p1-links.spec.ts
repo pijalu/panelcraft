@@ -5,6 +5,7 @@
 // Screenshots of five link styles feed the visual evidence set (light + dark).
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -36,7 +37,7 @@ async function selectLink(page: Page, id: string): Promise<void> {
 }
 
 test('F-12: head/tail/line/width persist and render after a reload', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-link')).toHaveCount(3);
@@ -61,7 +62,7 @@ test('F-12: head/tail/line/width persist and render after a reload', async ({ pa
   await expect(content).toContainText('width 3');
 
   // …and a reload draws the same markers
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-link[data-id="L1"] path.pc-route')).toHaveAttribute(
     'marker-start',
     'url(#pc-marker-diamond)',
@@ -70,7 +71,7 @@ test('F-12: head/tail/line/width persist and render after a reload', async ({ pa
 });
 
 test('F-12: per-type colour hint is exposed on the link group', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-link[data-id="L1"]')).toHaveAttribute('data-link-type', 'requests');
@@ -85,7 +86,7 @@ test('F-12: per-type colour hint is exposed on the link group', async ({ page })
 });
 
 test('F-12: five link styles render and screenshot (light + dark)', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
 

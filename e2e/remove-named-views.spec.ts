@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openAppGroup, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -39,7 +40,7 @@ async function transforms(page: Page): Promise<Record<string, string | null>> {
 }
 
 test('route reset keeps saved positions; layout reset persists one deterministic layout', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const editor = page.locator('.cm-content');
   const before = await transforms(page);
@@ -56,7 +57,7 @@ test('route reset keeps saved positions; layout reset persists one deterministic
   // Undo restores the cleared routes without touching geometry.
   await page.keyboard.press('ControlOrMeta+z');
   await expect(editor).toContainText('waypoint (140, 30)');
-  await page.reload();
+  await reloadEditor(page);
   await expect(page.locator('g.pc-obj')).toHaveCount(2);
 
   await capture(page, 'remove-named-views-light');
@@ -68,7 +69,7 @@ test('route reset keeps saved positions; layout reset persists one deterministic
 });
 
 test('legacy named view syntax is rejected with an actionable diagnostic', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');

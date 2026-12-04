@@ -5,6 +5,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { chooseAppMenu, chooseExport, openAppGroup, openWorkspacePanels, setAppTheme } from './lib/panels';
+import { openEditor, reloadEditor } from './lib/startup';
 import { capture } from './lib/screenshots';
 import { seedCode } from './lib/seed';
 
@@ -18,7 +19,7 @@ async function gridFill(page: Page): Promise<string | null> {
 }
 
 async function ready(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await openWorkspacePanels(page, ['code']);
   await seedCode(page, 'pcd 1.0\n\nsystem api "API"\nsystem db "DB"\n\napi -> db as L1\n');
@@ -120,7 +121,7 @@ test.describe('canvas grid (UX08-WP05)', () => {
 
     // Both preferences survive a reload (browser-local, not diagram data).
     await page.waitForTimeout(400); // async store write
-    await page.reload();
+    await reloadEditor(page);
     await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
     await expect.poll(() => gridFill(page)).toBeNull();
     await page.getByTestId('app-menu').click();

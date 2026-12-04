@@ -6,6 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 
 const THEMES = ['light', 'dark'] as const;
@@ -82,7 +83,7 @@ for (const theme of THEMES) {
   test(`UX08-WP12: fresh-user flow authoring (${theme})`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme: theme });
-    await page.goto('/');
+    await openEditor(page);
     await expect(page.getByTestId('canvas')).toBeVisible();
 
     // Flows is discoverable from the default shell: a labelled rail, not a

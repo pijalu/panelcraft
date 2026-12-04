@@ -1,0 +1,299 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+/* ===== Diagrams home (Goal 5) =====
+   The home is a layer *over* a still-mounted editor, not a replacement for it:
+   hiding the editor with `visibility` keeps its layout box, so the canvas never
+   re-measures to 0×0, never re-fits the camera, and the round trip keeps the
+   viewport the reader left. `inert` (set by the component) keeps keyboard and
+   assistive technology out of the hidden editor; the rules below make sure it
+   is also visually gone and stops animating. */
+.app-surfaces {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.app-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.app-editor[data-hidden='true'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Nothing in a hidden editor may keep animating or transitioning: an invisible
+   selection ring burning frames is pure waste, and a paused animation cannot
+   resume mid-flight on the way back. */
+.app-editor[data-hidden='true'],
+.app-editor[data-hidden='true'] * {
+  animation-play-state: paused !important;
+  caret-color: transparent;
+}
+
+.diagrams-home {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--pc-bg);
+  color: var(--pc-fg);
+  z-index: 5;
+}
+
+.diagrams-home-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.diagrams-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.diagrams-title {
+  margin: 0;
+  font-size: var(--pc-text-xl);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.diagrams-workspace {
+  margin: 0;
+  color: var(--pc-muted);
+  font-size: var(--pc-text-md);
+}
+
+.diagrams-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.diagrams-search {
+  flex: 1 1 260px;
+  min-width: 200px;
+  min-height: var(--pc-control-min);
+  padding: 0 10px;
+  font: inherit;
+  font-size: var(--pc-text-md);
+  color: var(--pc-fg);
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-radius-sm);
+}
+
+.diagrams-search:focus-visible {
+  outline: 2px solid var(--pc-accent);
+  outline-offset: 1px;
+}
+
+.diagrams-action {
+  min-height: var(--pc-control-min);
+  padding: 0 14px;
+  font: inherit;
+  font-size: var(--pc-text-md);
+  color: var(--pc-fg);
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-radius-sm);
+  cursor: pointer;
+}
+
+.diagrams-action.primary {
+  color: #ffffff;
+  background: var(--pc-accent);
+  border-color: var(--pc-accent);
+  font-weight: 600;
+}
+
+.diagrams-action:focus-visible,
+.diagram-card:focus-visible {
+  outline: 2px solid var(--pc-accent);
+  outline-offset: 2px;
+}
+
+.diagrams-empty {
+  margin: 8px 0 0;
+  padding: 32px 0;
+  color: var(--pc-muted);
+  font-size: var(--pc-text-md);
+}
+
+.diagrams-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diagram-card-item {
+  display: flex;
+}
+
+.diagram-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--pc-panel-bg);
+  border: 1px solid var(--pc-panel-border);
+  border-radius: var(--pc-radius-md);
+  cursor: pointer;
+}
+
+.diagram-card:hover {
+  border-color: var(--pc-accent);
+}
+
+.diagram-card.is-active {
+  border-color: var(--pc-accent);
+  box-shadow: inset 0 0 0 1px var(--pc-accent);
+}
+
+.diagram-card-frame {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--pc-canvas);
+  border-radius: var(--pc-radius-sm);
+}
+
+.diagram-card-frame.is-invalid {
+  padding: 10px;
+  border: 1px dashed var(--pc-warn);
+}
+
+/* An empty drawing says so: a blank frame is indistinguishable from a card that
+   has not rendered yet. */
+.diagram-card-frame.is-empty {
+  align-items: center;
+  border: 1px dashed var(--pc-border);
+}
+
+.diagram-card-frame.is-empty .diagram-card-reason {
+  color: var(--pc-muted);
+  font-weight: 500;
+}
+
+.diagram-card-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* The skeleton is a static pattern: a shimmering placeholder would be motion
+   without information, and the grid can hold many of them at once. */
+.diagram-card-frame.is-loading {
+  background-image: linear-gradient(90deg, transparent 0, var(--pc-surface) 50%, transparent 100%);
+  background-color: var(--pc-canvas);
+}
+
+.diagram-card-reason {
+  font-size: var(--pc-text-sm);
+  font-weight: 600;
+  color: var(--pc-warn-fg);
+}
+
+.diagram-card-detail {
+  font-size: var(--pc-text-xs);
+  color: var(--pc-muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.diagram-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.diagram-card-title {
+  font-size: var(--pc-text-md);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diagram-card-path {
+  font-size: var(--pc-text-xs);
+  color: var(--pc-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diagram-card-badge {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  padding: 1px 6px;
+  font-size: var(--pc-text-xs);
+  font-weight: 600;
+  color: var(--pc-warn-fg);
+  background: var(--pc-panel-bg);
+  border: 1px solid var(--pc-warn);
+  border-radius: var(--pc-radius-sm);
+}
+
+/* Header Back action: a quiet, always-present way home while a drawing is open. */
+.app-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--pc-control-min);
+  padding: 0 10px;
+  font: inherit;
+  font-size: var(--pc-text-sm);
+  color: var(--pc-fg);
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-radius-sm);
+  cursor: pointer;
+}
+
+.app-back:hover {
+  border-color: var(--pc-accent);
+}
+
+.app-back:focus-visible {
+  outline: 2px solid var(--pc-accent);
+  outline-offset: 2px;
+}
+
+/* Narrow viewports: one card per row, tightened padding. */
+@media (max-width: 640px) {
+  .diagrams-home-inner {
+    padding: 16px 12px 32px;
+  }
+
+  .diagrams-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

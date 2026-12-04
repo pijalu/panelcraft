@@ -5,6 +5,7 @@
 // by every kind, so a person added after a component was called "Person 2".
 import { expect, test, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -14,7 +15,7 @@ layout saved
 `;
 
 async function seed(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'palette']);
   await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean');
   await seedCode(page, DOC);

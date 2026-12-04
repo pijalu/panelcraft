@@ -4,6 +4,7 @@
 // the visual evidence set (FIX-PLAN DoD 4, light + dark).
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -21,7 +22,7 @@ system db "DB"
 `;
 
 test('F-13: resizing a container persists as `size` across a reload', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, 'pcd 1.0\n\ncontainer api "API"\n');
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-obj[data-id="api"]')).toHaveCount(1);
@@ -46,7 +47,7 @@ test('F-13: resizing a container persists as `size` across a reload', async ({ p
   expect(h).toBeGreaterThan(60);
 
   // …and the reloaded canvas draws the same box
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj[data-id="api"]')).toHaveCount(1);
   const rect = await canvas
     .locator('g.pc-obj[data-id="api"] rect.pc-shape')
@@ -56,7 +57,7 @@ test('F-13: resizing a container persists as `size` across a reload', async ({ p
 });
 
 test('F-13: every kind shows eight resize handles', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, 'pcd 1.0\n\nperson ada "Ada"\nnote n1 "memo"\n');
   const canvas = page.getByTestId('canvas');
   for (const id of ['ada', 'n1']) {
@@ -66,7 +67,7 @@ test('F-13: every kind shows eight resize handles', async ({ page }) => {
 });
 
 test('F-13: a long name is fitted (no overflow) and `Fit` records the size', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, LONG_DOC);
   const canvas = page.getByTestId('canvas');
   const api = canvas.locator('g.pc-obj[data-id="api"]');

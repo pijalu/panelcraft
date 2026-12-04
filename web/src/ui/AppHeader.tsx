@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Header row (extracted to keep App under the function-length gate): title,
 // toolbar, workspace banners. Error dismissal is local to this row.
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import { Banners } from './Banners';
 import { StatusPill } from './StatusPill';
 import { AppMenu } from './AppMenu';
-import { PlayIcon } from './icons';
+import { ChevronLeftIcon, PlayIcon } from './icons';
 import { useWorkspace } from './useWorkspace';
 import type { WorkspaceManager } from '../workspace/workspace';
 import type { UiLayoutHandle } from './useUiLayout';
@@ -19,6 +20,19 @@ import type { CommandSelection, RouteResetTarget } from './commandPolicy';
 function errorToShow(manager: WorkspaceManager, dismissed: string | null, ready: boolean): string | null {
   if (!ready || manager.openError === null || manager.openError === dismissed) return null;
   return manager.openError;
+}
+
+/**
+ * The way home. It lives in the header (and in the application menu) rather than
+ * on a shortcut: there is no global key for it, so Tab reaches it and no existing
+ * shortcut is taken.
+ */
+function BackToDiagrams(props: { onBack: () => void }): ComponentChildren {
+  return (
+    <button type="button" class="app-back" data-testid="back-to-diagrams" onClick={props.onBack}>
+      <ChevronLeftIcon /> {s('Back to diagrams')}
+    </button>
+  );
 }
 
 export function AppHeader(props: {
@@ -46,6 +60,8 @@ export function AppHeader(props: {
   selection: CommandSelection;
   onResetRoutes: (target: RouteResetTarget) => void;
   onResetDiagramLayout: () => void;
+  /** Present while a drawing is open: return to the Diagrams home. */
+  onBack?: () => void;
 }) {
   const { ws } = props;
   const [dismissedError, setDismissedError] = useState<string | null>(null);
@@ -68,6 +84,7 @@ export function AppHeader(props: {
           </span>
         </div>
         <StatusPill dirty={props.dirty} savedAt={props.savedAt} problems={props.problems} />
+        {props.onBack === undefined ? null : <BackToDiagrams onBack={props.onBack} />}
         {/* Keep presentation discoverable from the shell, not only in a menu. */}
         <button
           type="button"
@@ -118,6 +135,7 @@ export function AppHeader(props: {
           selection={props.selection}
           onResetRoutes={props.onResetRoutes}
           onResetDiagramLayout={props.onResetDiagramLayout}
+          onBack={props.onBack}
         />
       </header>
       <Banners

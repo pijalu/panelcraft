@@ -4,6 +4,7 @@
 // numbers are recorded in docs/milestones/M2.md. 300 objects are quick-added
 // stacked at the view center — DOM cost is position-independent.
 import { expect, test } from '@playwright/test';
+import { openEditor } from './lib/startup';
 
 async function startFrameCount(page: import('@playwright/test').Page): Promise<void> {
   await page.evaluate(() => {
@@ -29,7 +30,7 @@ async function stopFrameCount(page: import('@playwright/test').Page): Promise<nu
 
 test('N1: pan/zoom/drag frame baseline with 300 objects', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto('/');
+  await openEditor(page);
   const canvas = page.getByTestId('canvas');
   await expect(canvas).toBeVisible();
   const box = (await canvas.boundingBox()) ?? { x: 0, y: 0, width: 800, height: 600 };

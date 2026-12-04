@@ -9,6 +9,7 @@
 //  - untyped arrows gained `uses`.
 import { expect, test, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor, reloadEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -57,7 +58,7 @@ async function dragObject(page: Page, id: string, dx: number, dy: number): Promi
 }
 
 test('P0/D1: a canvas drag keeps flow, view, positions and link semantics', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-obj')).toHaveCount(2);
@@ -80,14 +81,14 @@ test('P0/D1: a canvas drag keeps flow, view, positions and link semantics', asyn
   await expect(content).not.toContainText('uses');
 
   // …and the same holds after a reload (IDB round-trip)
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj')).toHaveCount(2);
   await expect(content).toContainText('flow "Checkout"');
   await expect(content).toContainText('api <-> db');
 });
 
 test('P0/D2: adding objects to a loaded file never duplicates an id', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   const box = (await canvas.boundingBox()) ?? { x: 0, y: 0, width: 800, height: 600 };
@@ -125,7 +126,7 @@ test('P0/D2: adding objects to a loaded file never duplicates an id', async ({ p
 });
 
 test('P0/D5: a group survives a reload with its size (F-06)', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   const canvas = page.getByTestId('canvas');
   await openWorkspacePanels(page, ['code', 'palette']);
   const item = page.getByTestId('palette-group');
@@ -139,14 +140,14 @@ test('P0/D5: a group survives a reload with its size (F-06)', async ({ page }) =
 
   // F-06: the drawn boundary survives the reload (position persistence is
   // F-14 — asserted in its own spec).
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj')).toHaveCount(1);
   await expect(canvas.locator('g.pc-obj.pc-kind-group')).toHaveCount(1);
   await expect(canvas.locator('g.pc-obj text')).toContainText('Group 1');
 });
 
 test('object and link line textures survive a reload', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   const canvas = page.getByTestId('canvas');
   await seedDoc(page, 'pcd 1.0\n\nsystem api "API"\nsystem db "DB"\n\napi -> db as L1\n');
   await expect(canvas.locator('g.pc-obj')).toHaveCount(2);
@@ -164,7 +165,7 @@ test('object and link line textures survive a reload', async ({ page }) => {
   // would race the write, which is a test artefact, not a product state.
   await expect(page.locator('.cm-content')).toContainText('api -> db as L1 {');
 
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj[data-id="api"]')).toHaveCount(1);
   await expect(canvas.locator('g.pc-link[data-id="L1"]')).toHaveClass(/pc-dashed/);
   await canvas.locator('g.pc-obj[data-id="api"]').click();

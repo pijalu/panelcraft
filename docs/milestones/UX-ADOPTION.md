@@ -28,7 +28,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | 2 | done | Nested-group format, validation, layout, conversion | [§ Goal 2](#goal-2--nested-groups) |
 | 3 | done | Pure containment and stacking operations | [§ Goal 3](#goal-3--pure-containment-and-stacking-operations) |
 | 4 | done | Read-only document preview renderer | [§ Goal 4](#goal-4--read-only-document-preview-renderer) |
-| 5 | pending | Diagrams home, Back action, preserved editor session | — |
+| 5 | done | Diagrams home, Back action, preserved editor session | [§ Goal 5](#goal-5--diagrams-home-and-preserved-editor-session) |
 | 6 | pending | Resource resolution, raster drawing, broken-resource state | — |
 | 7 | pending | Image ingest, picker import, selected-object paste | — |
 | 8 | pending | Resource folding, parser-driven structure copy | — |
@@ -499,6 +499,137 @@ Known risks: a preview still composes the canvas controller, so a controller cha
   a page screenshot
 Next goal and dependency status: Goal 5 consumes this port for lazy cards; Goals 6
   and 11 reuse it for broken-resource and container rendering
+Worktree/branch state: feat/ux-adoption, committed per goal
+```
+
+## Goal 5 — Diagrams home and preserved editor session
+
+**Objective:** make Diagrams the initial view with searchable previews and direct file
+actions, while Back and reopening preserve the live editing session.
+**Completed:** 2026-12-04.
+
+### Implemented
+
+- `web/src/ui/diagrams/catalog.ts` (new): the drawings a workspace can show as cards,
+  with the two facts a card needs — display name and a **content key**. The key hashes the
+  file's own text together with every file it transitively imports, so editing an imported
+  file changes the pictures that depend on it and nothing else. A file that does not parse
+  keeps a card and carries its reason; a byte-empty file is read as a blank document,
+  exactly as the editor reads it (otherwise every new drawing would be announced broken).
+- `web/src/ui/diagrams/previewStore.ts` (new): a bounded, keyed preview cache. The key is
+  path + content key + theme + frame size; the store renders **one card at a time, in
+  request order**, because the preview port keeps only the newest render alive — right for
+  a card that re-renders on resize, wrong for twenty visible cards that would cancel each
+  other forever. Retention is LRU with a bound, and a disposed store stops the queue.
+- `web/src/ui/diagrams/useInView.ts` (new): one lazy trigger. A card asks for its picture
+  when it comes within 160 px of the viewport; without `IntersectionObserver` the answer is
+  "visible", never "render nothing forever".
+- `PreviewCard.tsx` / `DiagramsHome.tsx` (new): the grid, the toolbar (search, New, Open,
+  Import), and the states. Nothing is inlined into the page as markup — a card's picture is
+  an `<img>` with a `data:` URI, so a preview cannot run a script, resolve an external
+  reference or inherit the application's CSS. Cards are ordinary buttons in visual order,
+  arrow keys / `Home` / `End` move between them, and each announces
+  "*name*, *path*, *state*" with state = loading, ready or invalid.
+- `useDiagramLibrary.ts` / `DiagramsLayer.tsx` (new): the view itself. The editor is *not*
+  unmounted when the home appears — it stays mounted behind it, hidden (`visibility`) and
+  `inert`, keeping its layout box. Selection, viewport, tabs, code caret, CodeMirror's undo
+  history and the canvas undo stack therefore survive by construction; a snapshot/restore
+  would look right for the first three and silently lose the last two.
+- `viewRoute.ts` (new): the startup rule, in one pure function. A presentation link
+  (`#present=…`) boots into the editor because the link means "show me this flow";
+  everything else starts on the home.
+- `AppHeader` gained **Back to diagrams** (rendered only while a drawing is open) and
+  `appMenuEntries` the matching workspace entry; no new global shortcut was introduced.
+- `app.css` / `diagrams.css`: the two surfaces, the grid, and the rule that a hidden
+  editor pauses its animations and accepts no input.
+- `e2e/lib/startup.ts` (new) + 96 specs converted: `gotoHome`, `openDiagramFromHome`,
+  `openEditor`, `ensureEditor`, `reloadEditor`. Existing assertions were left describing the
+  same editor behavior; only the navigation step each scenario now performs is explicit.
+  The hosted smoke helper opens the restored drawing from the home too. No test-only
+  bypass exists in the application.
+- `e2e/diagrams-home.spec.ts` (new): the home and the round trip.
+
+### Evidence
+
+```text
+$ npm run check
+clean (tsc both configs + eslint, no new complexity/rationale exceptions)
+
+$ npm test
+Test Files  185 passed (185)
+Tests      2091 passed (2091)
+
+$ npm run build
+built in ~170 ms
+
+$ npx playwright test
+339 passed (2.1m)   # full suite, including the 15 new diagrams-home scenarios
+
+$ bash scripts/check-selfcontained.sh
+check-selfcontained: OK — no external-origin resource loads in web/dist
+
+$ bash scripts/check-docs.sh
+check-docs: OK — 9 docs, all links resolve, .pcd blocks valid
+```
+
+`web/src/ui/diagrams` unit tests (40) cover: catalogue ordering, name/folder search in any
+word order, the empty-result and empty-workspace messages, invalid files keeping their card
+with the reason, byte-empty files reading as blank instead of broken, content keys that
+change with an imported dependency (and survive missing/cyclic imports), the cache key
+separating content/theme/size, one-render-at-a-time queueing, duplicate requests, LRU
+retention including "re-read means recent", invalid and throwing renders becoming card
+states, `data:`-only URLs, disposal, and the startup rule.
+
+Browser scenarios cover: the home as the first screen with a ready card, arrival focus in
+the search field, search filtering plus the empty-search message, **New**/**Open**/**Import**
+(including a ZIP archive whose drawing does not parse), the invalid-card placeholder,
+the empty workspace, Back returning focus to the card that opened the drawing, arrow /
+`Home` / `End` / `Enter` movement, a drawn object surviving a reload, narrow viewport with
+reduced motion, the dark theme, an offline reload, and the round trip asserting selection,
+viewport, tab strip, code caret, CodeMirror undo **and** canvas undo.
+
+### Bugs the tests caught
+
+- Every byte-empty drawing rendered as `invalid`: the preview port parses source, and a
+  file with no header has nothing to parse. The editor already reads that as a blank
+  document, so the catalogue now normalises an empty file to the format's header line.
+- `←`/`‹` in the Back button failed the shell's "no Unicode glyph buttons" rule; the button
+  uses the shared `ChevronLeftIcon`.
+- Opening a card focused the canvas from the click handler, which the browser's own focus
+  handling of the pressed card immediately undid. The focus moved to an effect on the view
+  change, so it lands once the editor is visible again.
+- Internally, `storage-server`, `storage-git`, the PWA restart scenario and the
+  presentation-anchor reload all start from a fresh boot: each now walks the home step
+  explicitly instead of relying on the editor being the first screen.
+
+### Vision review
+
+Captures in `test-results/screenshots/` (`diagrams-home-fresh-light`, `-fresh-dark`,
+`-invalid-light`, `-empty-light`, `-narrow-reduced-motion`). The first pass showed a blank
+frame for an empty drawing that read as "still loading"; it now says **Empty drawing**.
+Card titles, paths, control heights and focus rings follow the existing shell tokens; no
+new colour was introduced.
+
+`e2e/goldens/p6-minimap-{light,dark}.png` and `p6-routing-{light,dark}.png` were refreshed
+intentionally: they capture the whole shell, whose top bar now carries **Back to diagrams**.
+
+### Handoff
+
+```text
+Goal and scope: 5 — Diagrams home and preserved editor session
+Completed behavior: home is the entry point (cards, search, New/Open/Import, empty and
+  invalid states, lazy+cached previews keyed by content/imports/theme/size); Back in the
+  header and the menu; the editor stays mounted and inert behind the home, so selection,
+  viewport, tabs, code caret, CodeMirror history and canvas undo survive the round trip;
+  presentation links still boot into the editor
+Tests actually run: commands above
+Screenshot/vision evidence: 5 home captures reviewed (light, dark, invalid, empty, narrow
+  + reduced motion); 4 shell goldens re-shot intentionally
+Known risks: the home is a layer over a mounted editor, so the editor keeps running while
+  hidden (its animations are paused and it is inert, but it is not unloaded); the preview
+  cache bound is per home visit, and previews still compose the canvas controller
+Next goal and dependency status: Goal 6 consumes the port and the card surface for broken
+  resources; Goals 8 and 10 depend on the shell state this goal introduced
 Worktree/branch state: feat/ux-adoption, committed per goal
 ```
 

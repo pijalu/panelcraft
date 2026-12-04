@@ -6,6 +6,7 @@
 // not be stuck on a flow step just because the press landed on geometry.
 import { expect, test, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -53,7 +54,7 @@ async function canvasPoint(page: Page, dx: number, dy: number): Promise<{ x: num
 
 test('picking a step takes the panel, touching the diagram gives it back', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto('/');
+  await openEditor(page);
   await seed(page);
 
   // A flow pick opens the flow's own properties.
@@ -79,7 +80,7 @@ test('picking a step takes the panel, touching the diagram gives it back', async
 
 test('a press on a connector also leaves the step', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto('/');
+  await openEditor(page);
   await seed(page);
   await page.getByTestId('step-1').click();
   await expect(page.getByTestId('step-inspector')).toBeVisible();
@@ -99,7 +100,7 @@ test('a press on a connector also leaves the step', async ({ page }) => {
 
 test('an object press shows object properties, not the flow step', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto('/');
+  await openEditor(page);
   await seed(page);
   await page.getByTestId('step-2').click();
   await expect(page.getByTestId('step-inspector')).toBeVisible();

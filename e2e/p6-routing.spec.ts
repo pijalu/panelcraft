@@ -3,6 +3,7 @@
 // and collision-aware labels are captured for light/dark vision review.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -49,7 +50,7 @@ async function selectLink(page: Page, id: string): Promise<void> {
 }
 
 test('FR-C8: curved/straight routes persist and render in light and dark themes', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-link')).toHaveCount(3);
@@ -60,7 +61,7 @@ test('FR-C8: curved/straight routes persist and render in light and dark themes'
   await expect(canvas.locator('g.pc-link[data-id="L1"] path.pc-route')).toHaveAttribute('d', / C /);
   await expect(page.locator('.cm-content')).toContainText('route curved');
 
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-link')).toHaveCount(3);
   await expect(canvas.locator('g.pc-link[data-id="L1"] path.pc-route')).toHaveAttribute('d', / C /);
   await expect(canvas.locator('g.pc-link[data-id="L2"] path.pc-route')).not.toHaveAttribute('d', / C /);

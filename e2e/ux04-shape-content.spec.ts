@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -118,7 +119,7 @@ position memo (620, 340)
 `;
 
 test('UX-04: every palette kind separates wrapped labels, glyphs and icons in both themes', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, ALL_KINDS);
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-obj')).toHaveCount(9);
@@ -148,7 +149,7 @@ test('UX-04: every palette kind separates wrapped labels, glyphs and icons in bo
 });
 
 test('UX-04: live icons and explicit resize retain content regions across reload', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, 'pcd 1.0\n\nsystem api "Payments Orchestration Service"\n');
   const canvas = page.getByTestId('canvas');
   const api = canvas.locator('g.pc-obj[data-id="api"]');
@@ -177,13 +178,13 @@ test('UX-04: live icons and explicit resize retain content regions across reload
   await expectSeparated(page);
   await expect(page.locator('.cm-content')).toContainText('size ');
   await capture(page, 'ux04-wide-short-light');
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj[data-id="api"] .pc-glyph-icon')).not.toHaveCount(0);
   await expectSeparated(page);
 });
 
 test('UX-04: minimum/custom sizes and imported badges stay distinct', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedFile(page, 'shared/actors.pcd', 'pcd 1.0\n\nperson psp "PSP"\n');
   await seedFile(page, 'svc/main.pcd', `pcd 1.0
 import shared as "../shared/actors.pcd"
@@ -212,7 +213,7 @@ api -> shared.psp as importedLink
 // one content box, so the icon is centred and the label block is centred in what
 // is left between the icon and the bottom padding.
 test('UX08-WP07: icons sit top-center and label blocks centre in the remaining region', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, ALL_KINDS);
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-obj')).toHaveCount(9);

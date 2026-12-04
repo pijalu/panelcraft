@@ -7,6 +7,7 @@
 // (STYLE-GUIDE §visual).
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openAppGroup, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -56,7 +57,7 @@ async function objectTransforms(page: Page): Promise<Record<string, string>> {
 }
 
 test('S5: top-level hide tag fades exactly the untagged objects', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   const canvas = page.getByTestId('canvas');
   await seedDoc(page, `${DOC}hide tag core\n`);
   await expect(canvas.locator('g.pc-obj')).toHaveCount(3);
@@ -70,7 +71,7 @@ test('S5: top-level hide tag fades exactly the untagged objects', async ({ page 
 });
 
 test('S5: Reset diagram layout is deterministic across two runs', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   const canvas = page.getByTestId('canvas');
   await seedDoc(page, DOC);
   await expect(canvas.locator('g.pc-obj')).toHaveCount(3);
@@ -91,7 +92,7 @@ test('S5: Reset diagram layout is deterministic across two runs', async ({ page 
 });
 
 test('S5: quick search Ctrl+P — jump within file and across files (FR-W6)', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   const canvas = page.getByTestId('canvas');
   await seedDoc(page, `${DOC}hide tag core\n`);
 

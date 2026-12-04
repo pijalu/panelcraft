@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { App } from './ui/App';
 import { renderDiagram } from './cliRender';
 import './ui/app.css';
+import './ui/diagrams.css';
 
 if (new URLSearchParams(window.location.search).has('cli-render')) {
   // Go's headless CLI drives this isolated, storage-free entry point.

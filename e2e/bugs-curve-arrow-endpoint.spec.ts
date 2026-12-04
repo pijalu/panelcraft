@@ -5,6 +5,7 @@
 // tangent in Chromium, so it covers the geometry the arrowhead actually follows.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -28,7 +29,7 @@ position shop (408, 305)
 
 async function seed(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.emulateMedia({ colorScheme: theme });
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code']);
   await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean');
   await seedCode(page, DOC);

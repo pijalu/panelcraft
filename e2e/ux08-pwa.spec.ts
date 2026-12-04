@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { openAppGroup, openFlowSteps, openWorkspacePanels, setAppTheme } from './lib/panels';
+import { openDiagramFromHome, openEditor } from './lib/startup';
 import { capture } from './lib/screenshots';
 import { seedCode } from './lib/seed';
 
@@ -38,7 +39,7 @@ async function seedDoc(page: Page, text: string): Promise<void> {
 }
 
 async function ready(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await openWorkspacePanels(page, ['palette']);
   // A "returning visit": the shell is already installed *and* has claimed this
@@ -151,6 +152,9 @@ test('Restart flushes the workspace, activates the worker and reloads once', asy
   await expect
     .poll(() => navigations.length, { timeout: 15_000 })
     .toBe(countBefore + 1);
+  // The reload is a fresh boot, and a fresh boot lands on the Diagrams home: the
+  // scenario walks the same step a reader does to see the restored drawing.
+  await openDiagramFromHome(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   // The flushed workspace came back with the object still in the document.
   await expect(page.locator('svg[data-testid="canvas"] g.pc-obj')).toHaveCount(1);
@@ -189,7 +193,7 @@ test.describe('installability', () => {
   test.describe.configure({ mode: 'default' });
 
   test('the manifest, icons and theme colour are installable', async ({ page, request, context }) => {
-    await page.goto('/');
+    await openEditor(page);
     await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
 
     // Chromium's own installability verdict: a manifest Chromium can parse and

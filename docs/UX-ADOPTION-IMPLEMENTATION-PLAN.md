@@ -46,9 +46,9 @@ run successfully and its evidence has been recorded.
 | 0 | done | Ratified format contracts and acceptance matrix | UX approval | None; this freezes later contracts |
 | 1 | done | Text/raster resource format and trailing printer section | 0 | Goals 2, 4, 9 |
 | 2 | done | Nested-group format, validation, layout, and conversion | 0 | Goals 1, 4, 9 |
-| 3 | pending | Pure containment reconciliation and stacking operations | 2 | Goals 5, 6, 8, 9 |
-| 4 | pending | Read-only document preview renderer | 0 | Goals 1, 2, 9 |
-| 5 | pending | Diagrams home, Back action, preserved editor session | 4 | Goals 3, 6, 8, 9 |
+| 3 | done | Pure containment reconciliation and stacking operations | 2 | Goals 5, 6, 8, 9 |
+| 4 | done | Read-only document preview renderer | 0 | Goals 1, 2, 9 |
+| 5 | done | Diagrams home, Back action, preserved editor session | 4 | Goals 3, 6, 8, 9 |
 | 6 | pending | Resource resolution, raster drawing, broken-resource state | 1 | Goals 3, 5, 8, 9 |
 | 7 | pending | SVG/PNG/JPEG ingest, picker import, selected-object paste | 6 | Goals 3, 5, 8, 10 |
 | 8 | pending | Resource folding and parser-driven structure copy | 1 | Goals 3, 5, 6, 9 |

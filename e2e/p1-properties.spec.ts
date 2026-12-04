@@ -3,6 +3,7 @@
 // properties and style overrides that reach the file and survive a reload.
 import { expect, test, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor, reloadEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -22,7 +23,7 @@ async function seedDoc(page: Page, text: string): Promise<void> {
 }
 
 test('F-11: sections collapse and their state survives a reload', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   await page.getByTestId('canvas').locator('g.pc-obj[data-id="api"]').click();
 
@@ -35,13 +36,13 @@ test('F-11: sections collapse and their state survives a reload', async ({ page 
   await expect(page.getByTestId('section-toggle-advanced')).toHaveAttribute('aria-expanded', 'false');
 
   await page.waitForTimeout(400); // async store write
-  await page.reload();
+  await reloadEditor(page);
   await page.getByTestId('canvas').locator('g.pc-obj[data-id="api"]').click();
   await expect(page.getByTestId('section-toggle-metadata')).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('F-11: custom properties and style overrides reach the file and reload', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   await canvas.locator('g.pc-obj[data-id="api"]').click();
@@ -62,7 +63,7 @@ test('F-11: custom properties and style overrides reach the file and reload', as
   expect(fill).toBe('#112233');
 
   await page.waitForTimeout(400);
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj[data-id="api"]')).toHaveCount(1);
   const after = await canvas
     .locator('g.pc-obj[data-id="api"]')

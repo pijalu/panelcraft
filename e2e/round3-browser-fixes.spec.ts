@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -49,7 +50,7 @@ flow "Checkout" as checkout {
 
 async function seed(page: Page, doc: string, theme: 'light' | 'dark' = 'light'): Promise<void> {
   await page.emulateMedia({ colorScheme: theme });
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'flows']);
   await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean');
   await seedCode(page, doc);
@@ -128,7 +129,7 @@ test('flow undo and redo work while the Code panel is collapsed', async ({ page 
 test('a settled delay edit is one undoable write, and a keystroke burst is not', async ({ page }) => {
   test.setTimeout(120_000);
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'flows']);
   await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean');
   await seedCode(page, FLOW_DOC);

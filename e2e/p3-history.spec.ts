@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { chooseAppMenu, openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -11,7 +12,7 @@ api -> store
 `;
 
 async function seed(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');

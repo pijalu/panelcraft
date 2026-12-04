@@ -4,12 +4,13 @@
 // opening Properties must not write a drawing style into the document.
 import { expect, test, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { capture } from './lib/screenshots';
 import { documentText } from './lib/seed';
 
 async function readyWithoutSelection(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-  await page.goto('/');
+  await openEditor(page);
   if (await page.getByTestId('empty-state').count()) await page.getByTestId('template-c4').click();
   await openWorkspacePanels(page, ['code', 'props']);
   await expect(page.getByTestId('prop-name')).toHaveCount(0);

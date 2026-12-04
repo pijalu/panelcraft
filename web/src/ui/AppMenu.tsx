@@ -47,6 +47,8 @@ export interface AppMenuProps {
   selection: CommandSelection;
   onResetRoutes: (target: RouteResetTarget) => void;
   onResetDiagramLayout: () => void;
+  /** Present while a drawing is open: return to the Diagrams home. */
+  onBack?: () => void;
 }
 
 export function AppMenu(props: AppMenuProps): ComponentChildren {
@@ -119,6 +121,7 @@ export function AppMenu(props: AppMenuProps): ComponentChildren {
       versions: ready && manager.versions !== null ? props.onVersionsRequest : undefined,
       clearData: props.onClearRequest,
       setPrivate: props.onToggleEphemeral,
+      diagrams: props.onBack,
     },
     install: props.install,
     update: props.update,

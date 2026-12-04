@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { chooseAppMenu, chooseExport, choosePanelMenu, openAppGroup, openWorkspacePanels, setAppTheme } from './lib/panels';
 import { seedCode } from './lib/seed';
 import { legacyIndexedDbOnly } from './lib/storage';
@@ -52,7 +53,7 @@ test('UX-05: System follows OS, explicit choices persist before first paint, and
   // The assertions read the legacy IndexedDB workspace record, so pin that backend.
   await page.addInitScript(legacyIndexedDbOnly);
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await expect(root(page)).toHaveAttribute('data-theme-preference', 'system');
   await expect(root(page)).toHaveAttribute('data-theme', 'light');
@@ -62,7 +63,7 @@ test('UX-05: System follows OS, explicit choices persist before first paint, and
   await chooseTheme(page, 'light');
   await expect(root(page)).toHaveAttribute('data-theme', 'light');
   expect(await storedTheme(page)).toEqual({ version: 1, preference: 'light' });
-  await page.reload();
+  await reloadEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await expect(root(page)).toHaveAttribute('data-theme', 'light');
   await expect(root(page)).toHaveAttribute('data-theme-preference', 'light');
@@ -109,7 +110,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript((preference) => {
       localStorage.setItem('panelcraft.app-theme', JSON.stringify({ version: 1, preference }));
     }, theme);
-    await page.goto('/');
+    await openEditor(page);
     await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
     await expect(root(page)).toHaveAttribute('data-theme', theme);
     await openWorkspacePanels(page, ['sidebar', 'code', 'props', 'flows']);
@@ -159,7 +160,7 @@ for (const theme of ['light', 'dark'] as const) {
     await capture(page, `ux05-search-${theme}`);
     await axe(page);
     await page.keyboard.press('Escape');
-    await page.reload();
+    await reloadEditor(page);
     await expect(root(page)).toHaveAttribute('data-theme', theme);
     await expectTheme(page, theme);
     await expect(page.locator('.cm-content')).toContainText('theme dark');

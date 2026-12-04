@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -27,7 +28,7 @@ flow "Checkout" as main {
 `;
 
 test('M6-WP7: selected flow exports to .seq.mmd', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');

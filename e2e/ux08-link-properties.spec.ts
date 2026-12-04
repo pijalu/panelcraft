@@ -4,6 +4,7 @@
 // field and typing affecting only that link. Object double-click still renames.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -41,7 +42,7 @@ async function seedDoc(page: Page, text: string): Promise<void> {
 const route = (page: Page) => page.getByTestId('canvas').locator('g.pc-link[data-id="L1"] path.pc-route');
 
 test('UX08-WP08: double-clicking link geometry opens the link inspector focused on Label', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   // A straight route has a zero-height box, so Playwright calls it "hidden":
   // count the geometry instead of asserting visibility on a path.
@@ -65,7 +66,7 @@ test('UX08-WP08: double-clicking link geometry opens the link inspector focused 
 });
 
 test('UX08-WP08: Enter inspects a selected link and edits only that link', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   await route(page).click({ force: true });
   await expect(page.getByTestId('link-head')).toBeVisible();
@@ -85,7 +86,7 @@ test('UX08-WP08: Enter inspects a selected link and edits only that link', async
 });
 
 test('UX08-WP08: the link context menu reaches the same editor', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   await route(page).click({ force: true });
   await expect(page.getByTestId('link-head')).toBeVisible();
@@ -97,7 +98,7 @@ test('UX08-WP08: the link context menu reaches the same editor', async ({ page }
 });
 
 test('UX08-WP08: a closed Properties panel comes back before it takes focus', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   // Close the panel entirely: the report was that the request then went nowhere.
   await page.getByTestId('panel-menu-props').click();
@@ -110,7 +111,7 @@ test('UX08-WP08: a closed Properties panel comes back before it takes focus', as
 });
 
 test('UX08-WP08: object double-click still renames in place (non-regression)', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   // The inspector is showing a link first, so a stale focus it the real risk.
   await route(page).dblclick({ force: true });

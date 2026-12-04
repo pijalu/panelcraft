@@ -4,6 +4,7 @@
 // view (the file is the source of truth).
 import { expect, test, type Page } from '@playwright/test';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -21,7 +22,7 @@ flow "Checkout" as main {
 `;
 
 async function seed(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');

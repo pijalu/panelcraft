@@ -5,6 +5,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import { chooseExport, openFlowSteps, openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const OUT = 'test-results/export-bug/after';
@@ -62,7 +63,7 @@ test.beforeAll(async () => {
 
 async function seed(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-  await page.goto('/');
+  await openEditor(page);
   if (await page.getByTestId('empty-state').count()) await page.getByTestId('template-c4').click();
   await openWorkspacePanels(page, ['code']);
   await seedCode(page, SOURCE);

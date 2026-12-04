@@ -4,6 +4,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { chooseAppMenu, choosePanelMenu, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -19,7 +20,7 @@ flow "Checkout" as main {
 `;
 
 async function ready(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
 }
 
@@ -95,7 +96,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('search-overlay')).toHaveCount(0);
 
-    await page.reload();
+    await reloadEditor(page);
     await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
     await expect(page.getByTestId('file-tree')).toHaveCount(0);
     await expect(page.getByTestId('flow-pane')).toBeVisible();

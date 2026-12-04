@@ -12,6 +12,15 @@ and the CLI's `--theme` option.
 
 ## 1. Workspace basics
 
+- The app opens on **Diagrams**: one card per drawing, with a picture, its file path and
+  whether it could be drawn. Search filters by name and folder; **New**, **Open** (one file
+  from your device) and **Import** (several files, or a workspace ZIP) sit next to it. A
+  file that cannot be drawn still gets a card, so it stays visible and fixable instead of
+  missing; an empty drawing says it is empty.
+- **Back to diagrams** in the header (also in the application menu) returns to that grid.
+  Reopening a drawing keeps the session exactly as you left it — selection, viewport, open
+  tabs, the code caret and both undo histories — because the editor is never torn down to
+  show the grid. Opening a drawing puts the keyboard on the canvas.
 - The left tree holds `.pcd` files; the toolbar creates files, imports `.pcd`
   / mermaid (`.mmd`/`.mermaid`) or a workspace `.zip`, and exports.
 - Hovering a row reveals **duplicate / rename / delete**; right-click the row (or

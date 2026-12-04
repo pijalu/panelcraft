@@ -37,11 +37,19 @@ export async function servedBuildInfo(page: Page): Promise<BuildInfo> {
   return (await response.json()) as BuildInfo;
 }
 
-/** Open the deployed app and wait until the shell has booted. */
+/**
+ * Open the deployed app and reach the editor. The app opens on the Diagrams
+ * home, so this is the reader's own path: land, then open the restored drawing.
+ * A hosted run that skipped the home would not be exercising the shipped startup.
+ */
 export async function openApp(page: Page): Promise<void> {
   await page.goto(HOSTED_URL);
-  await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
+  await expect(page.getByTestId('diagrams-home')).toBeVisible();
+  const active = page.locator('[data-testid^="diagram-card-"][data-active="true"]');
+  if (await active.count() > 0) await active.first().click();
+  else await page.getByTestId('diagrams-new').click();
   await expect(page.getByTestId('canvas')).toBeVisible();
+  await expect(page.getByTestId('diagrams-home')).toHaveCount(0);
 }
 
 /**

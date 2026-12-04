@@ -5,6 +5,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import { chooseExport, openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const OUT = 'test-results/connector-routing';
@@ -44,7 +45,7 @@ test.beforeAll(async () => {
 
 async function seed(page: Page, theme: 'light' | 'dark', source: string): Promise<void> {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code']);
   await seedCode(page, source);
   const canvas = page.getByTestId('canvas');

@@ -7,6 +7,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { chooseAppMenu, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -56,7 +57,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`CX-04: visual connector styles (${theme})`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.emulateMedia({ colorScheme: theme });
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page);
     await selectLink(page);
 
@@ -150,7 +151,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     // Persistence: the chosen style survives a reload.
     await page.waitForTimeout(400);
-    await page.reload();
+    await reloadEditor(page);
     await expect(page.getByTestId('canvas').locator('g.pc-link')).toHaveCount(1);
     await selectLink(page);
     await expect.poll(() => checked(page, 'link-route'), { timeout: 15_000 }).toEqual(['straight']);

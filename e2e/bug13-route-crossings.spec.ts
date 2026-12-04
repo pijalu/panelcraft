@@ -12,6 +12,7 @@
 // detour it can honour must still be there.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -119,7 +120,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test.use({ colorScheme });
 
     test('the automatic route avoids every shape and keeps its label adjacent', async ({ page }) => {
-      await page.goto('/');
+      await openEditor(page);
       await seedDoc(page, DOC);
 
       const shapes = await shapeBoxes(page);
@@ -147,7 +148,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
 
     test('the out-and-back detour is simplified and both authored bends are diagnosed', async ({ page }) => {
-      await page.goto('/');
+      await openEditor(page);
       await seedDoc(page, DETOUR);
 
       const shapes = await shapeBoxes(page);

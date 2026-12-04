@@ -5,6 +5,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { chooseAppMenu, choosePanelMenu } from './lib/panels';
 import { documentText, normalise, seedCode } from './lib/seed';
 
@@ -19,7 +20,7 @@ api -> store : "writes"
 async function boot(page: Page, colorScheme: 'light' | 'dark' = 'light'): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme });
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
 }
 
@@ -163,7 +164,7 @@ test('explicit collapsed and closed layouts survive reload and single-pane contr
   await expect(page.getByTestId('code-pane')).toBeVisible();
   await page.getByTestId('collapse-code').click();
   await page.waitForTimeout(400);
-  await page.reload();
+  await reloadEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await expect(page.getByTestId('rail-code')).toBeVisible();
   await expect(page.locator('[data-panel="code"] .cm-content')).toHaveCount(0);
@@ -173,7 +174,7 @@ test('explicit collapsed and closed layouts survive reload and single-pane contr
   await choosePanelMenu(page, 'code', 'close-code');
   await expect(page.locator('[data-panel="code"]')).toHaveCount(0);
   await page.waitForTimeout(400);
-  await page.reload();
+  await reloadEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await expect(page.locator('[data-panel="code"]')).toHaveCount(0);
   await expect(page.getByTestId('rail-code')).toHaveCount(0);
@@ -217,7 +218,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByTestId('collapse-code').click();
     await expect(page.getByTestId('expand-code')).toBeFocused();
     await page.waitForTimeout(400);
-    await page.reload();
+    await reloadEditor(page);
     await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
     await expect(page.getByTestId('rail-code')).toBeVisible();
   });

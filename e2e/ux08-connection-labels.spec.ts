@@ -6,6 +6,7 @@
 // together instead of in isolation.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { capture } from './lib/screenshots';
 import { seedCode } from './lib/seed';
 
@@ -88,7 +89,7 @@ const inside = (box: Box, view: Box): boolean =>
   box.x + box.w <= view.x + view.w && box.y + box.h <= view.y + view.h;
 
 async function seed(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');

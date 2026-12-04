@@ -5,6 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startLocalWorkspaceServer } from './lib/localServer';
+import { openDiagramFromHome, reloadEditor } from './lib/startup';
 import { chooseAppMenu, openWorkspacePanels, setAppTheme } from './lib/panels';
 import { seedCode } from './lib/seed';
 import { capture } from './lib/screenshots';
@@ -33,6 +34,7 @@ test('server Git: content commits, historical preview, forward restore, and relo
     const file = join(server.directory, 'main.pcd');
     writeFileSync(file, 'pcd 1.0\nsystem shop "Before"\n');
     await page.goto(server.url);
+    await openDiagramFromHome(page);
     await openWorkspacePanels(page, ['sidebar', 'code']);
     await expect(page.getByTestId('workspace-storage')).toHaveText('Server storage: Git repository');
     await page.getByTestId('tree-row-main.pcd').locator('.tree-name').click();
@@ -61,7 +63,7 @@ test('server Git: content commits, historical preview, forward restore, and relo
     await expect.poll(async () => (await versions(server.url)).length).toBe(afterFirst.length + 2);
     expect(readFileSync(file, 'utf8')).toContain('First version');
 
-    await page.reload();
+    await reloadEditor(page);
     await openWorkspacePanels(page, ['sidebar', 'code']);
     await expect(page.locator('.cm-content')).toContainText('First version');
     await setAppTheme(page, 'dark');

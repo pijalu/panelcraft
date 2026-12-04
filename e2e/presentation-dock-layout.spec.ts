@@ -4,6 +4,7 @@
 // safe area. Browser geometry is authoritative here; jsdom has no layout.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -143,7 +144,7 @@ async function bounds(page: Page): Promise<PresentationBounds> {
 }
 
 async function seed(page: Page, source: string = DOC): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   await expect(page.locator('.cm-content')).toContainText('pcd 1.0');
   await seedCode(page, source);

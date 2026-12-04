@@ -62,6 +62,8 @@ import type { CodeSyncHandle } from './useCodeSync';
 import type { WorkspaceManager } from '../workspace/workspace';
 import { useStorageControls, type StorageControls } from './useStorageControls';
 import { useDrawingStyles, type DrawingStylesHandle } from './useDrawingStyles';
+import { DiagramsLayer } from './diagrams/DiagramsLayer';
+import { freeDiagramPath, useDiagramLibrary } from './diagrams/useDiagramLibrary';
 
 /** Single-selection for the properties panel (obj xor link). */
 function selections(snap: Snapshot | null): { obj: ReturnType<typeof findObj>; link: ReturnType<typeof findLink> } {
@@ -605,15 +607,6 @@ function dockedPanels(
   return dock === 'right' ? [...hosts, rail] : [rail, ...hosts];
 }
 
-/** First free `diagram.pcd`, `diagram-2.pcd`, … in the workspace root. */
-function freeDiagramPath(manager: WorkspaceManager): string {
-  if (!manager.hasFile('diagram.pcd')) return 'diagram.pcd';
-  for (let n = 2; ; n += 1) {
-    const path = `diagram-${n}.pcd`;
-    if (!manager.hasFile(path)) return path;
-  }
-}
-
 /** Embedded-source dialog of the open element (IR v10, FILE-FORMAT.md §3.3). */
 function SourceLayer(props: { layer: DrillLayer; obj: Obj | null }): ComponentChildren {
   const { layer, obj } = props;
@@ -1033,6 +1026,10 @@ export function App() {
   const storage = useShellStorage(ws, manager, canvas, code, setFlash);
   const { selection: commandSelection, resetRoutes: onResetRoutes, resetDiagramLayout: onResetDiagramLayout } = useDiagramCommands(canvas, manager);
   const { player, pres } = useFlowPresentation(manager, canvas, activePath, illustration, ws.ready);
+  const library = useDiagramLibrary({
+    manager, ready: ws.ready, version: ws.version, activePath, source,
+    canvasRef: canvas.svgRef, onFlash: setFlash, themeDependency: appTheme.preference,
+  });
   const { diverged, pwa } = useShellLifecycle({
     manager: ws.manager,
     activePath,
@@ -1066,7 +1063,9 @@ return (
         selection={commandSelection}
         onResetRoutes={onResetRoutes}
         onResetDiagramLayout={onResetDiagramLayout}
+        {...(library.view === 'editor' ? { onBack: library.back } : {})}
       />
+      <DiagramsLayer library={library} workspaceName={manager.name} ready={ws.ready}>
       <AppBody
         ws={ws}
         canvas={canvas}
@@ -1094,20 +1093,8 @@ return (
         selection={commandSelection}
         storage={storage} drawingStyles={drawingStyles} onDrawingStyleChange={(id) => commitDrawingStyle(source, code, id)}
       />
-      <SourceLayer layer={layer} obj={layer.doc?.objects.find((o) => o.id === layer.sourceId) ?? null} />
-      <AppOverlays
-        hover={hover}
-        presenting={pres.presenting}
-        player={player}
-        launcher={pres.launcher}
-        renameTarget={renameBox(canvas.snap, canvas.svgRef.current, renaming)}
-        onRenameCommit={(name) => {
-          const target = renameBox(canvas.snap, canvas.svgRef.current, renaming);
-          if (target !== null) canvas.ctrlRef.current?.updateObject(target.id, { name });
-          setRenaming(null);
-        }}
-        onRenameCancel={() => setRenaming(null)}
-      />
+      <EditorOverlays layer={layer} canvas={canvas} player={player} pres={pres} hover={hover} renaming={renaming} setRenaming={setRenaming} />
+      </DiagramsLayer>
       <AppDialogs
         manager={manager}
         activePath={activePath}
@@ -1127,6 +1114,42 @@ return (
         onIconsCommit={icons.commit}
       />
     </div>
+  );
+}
+
+/**
+ * The editor's own overlays: the embedded-source dialog and the transient
+ * surfaces (hover card, presentation player + launcher, in-place rename). Kept
+ * together so the shell's body stays about layout, and so a rename commit reads
+ * as one operation instead of four props.
+ */
+function EditorOverlays(p: {
+  layer: DrillLayer;
+  canvas: ReturnType<typeof useCanvasController>;
+  player: FlowPlayerApi;
+  pres: ReturnType<typeof useFlowPresentation>['pres'];
+  hover: ReturnType<typeof useShellUi>['hover'];
+  renaming: ReturnType<typeof useShellUi>['renaming'];
+  setRenaming: ReturnType<typeof useShellUi>['setRenaming'];
+}): ComponentChildren {
+  const target = renameBox(p.canvas.snap, p.canvas.svgRef.current, p.renaming);
+  return (
+    <>
+      <SourceLayer layer={p.layer} obj={p.layer.doc?.objects.find((o) => o.id === p.layer.sourceId) ?? null} />
+      <AppOverlays
+        hover={p.hover}
+        presenting={p.pres.presenting}
+        player={p.player}
+        launcher={p.pres.launcher}
+        renameTarget={target}
+        onRenameCommit={(name) => {
+          const committed = renameBox(p.canvas.snap, p.canvas.svgRef.current, p.renaming);
+          if (committed !== null) p.canvas.ctrlRef.current?.updateObject(committed.id, { name });
+          p.setRenaming(null);
+        }}
+        onRenameCancel={() => p.setRenaming(null)}
+      />
+    </>
   );
 }
 

@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { chooseExport, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -68,7 +69,7 @@ async function downloadedText(page: Page): Promise<string> {
 }
 
 test('export choice embeds every transitive child and re-imports without external files', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   await seedFile(page, 'root.pcd', ROOT_LINKED);
   await seedFile(page, 'containers/shop.pcd', CHILD);
@@ -108,7 +109,7 @@ test('export choice embeds every transitive child and re-imports without externa
 });
 
 test('embedded children edit in place through one root document and survive reload', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   await seedFile(page, 'root.pcd', ROOT_EMBEDDED);
   const editor = page.locator('.cm-content');
@@ -132,7 +133,7 @@ test('embedded children edit in place through one root document and survive relo
 
   await page.keyboard.press('ControlOrMeta+z');
   await expect(editor).not.toContainText('API edited');
-  await page.reload();
+  await reloadEditor(page);
   await expect(page.getByTestId('tree-embedded-containers/shop.pcd')).toBeVisible();
   await page.getByTestId('tree-embedded-containers/shop.pcd').click();
   await expect(editor).toContainText('title "Containers"');

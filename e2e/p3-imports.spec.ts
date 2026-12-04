@@ -4,6 +4,7 @@
 // file, and a missing import surfaces as a banner instead of silence.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -34,7 +35,7 @@ async function seedFile(page: Page, path: string, text: string): Promise<void> {
 }
 
 test('F-20: imported objects render as ghosts and links to them survive', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedFile(page, 'shared/actors.pcd', SHARED);
   await seedFile(page, 'svc/main.pcd', MAIN);
 
@@ -62,7 +63,7 @@ test('F-20: imported objects render as ghosts and links to them survive', async 
 });
 
 test('F-20: a missing import is surfaced in the banner', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedFile(page, 'svc/main.pcd', 'pcd 1.0\nimport gone as "./missing.pcd"\nsystem api "API"\n');
   const banner = page.getByTestId('import-errors');
   await expect(banner).toBeVisible();

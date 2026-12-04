@@ -5,6 +5,7 @@
 // toggle panels, and the canvas gets its space back at 1280 px.
 import { expect, test } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor, reloadEditor } from './lib/startup';
 
 // Layout assertions read the whole shell; running them concurrently with other
 // specs made the first post-boot click land before the chrome settled. Serial
@@ -37,7 +38,7 @@ test.describe('1280 px viewport', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
   test('F-10: collapsing every panel persists and hands the canvas its width back', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     const shell = page.getByTestId('app-shell');
     await expect(shell).toBeVisible();
     await ready(page);
@@ -64,7 +65,7 @@ test.describe('1280 px viewport', () => {
 
     // the layout survives a reload (persisted with the workspace record)
     await settle(page);
-    await page.reload();
+    await reloadEditor(page);
     await expect(page.getByTestId('canvas')).toBeVisible();
     await expect(page.getByTestId('rail-sidebar')).toBeVisible();
     await expect(page.getByTestId('rail-palette')).toBeVisible();
@@ -83,7 +84,7 @@ test.describe('1280 px viewport', () => {
 });
 
 test('F-10: keyboard shortcuts toggle sidebar / code / properties', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await ready(page);
   const shell = page.getByTestId('app-shell');
 
@@ -110,7 +111,7 @@ test('F-10: keyboard shortcuts toggle sidebar / code / properties', async ({ pag
 });
 
 test('F-10: splitters resize a panel within its limits and persist', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await ready(page);
   const sidebar = page.locator('.sidebar');
   const startWidth = (await sidebar.boundingBox())!.width;
@@ -128,7 +129,7 @@ test('F-10: splitters resize a panel within its limits and persist', async ({ pa
   expect(grown).toBeLessThanOrEqual(420);
 
   await settle(page);
-  await page.reload();
+  await reloadEditor(page);
   await expect(page.locator('.sidebar')).toBeVisible();
   await expect(page.getByTestId('palette')).toBeVisible();
   expect(Math.round((await page.locator('.sidebar').boundingBox())!.width)).toBe(Math.round(grown));

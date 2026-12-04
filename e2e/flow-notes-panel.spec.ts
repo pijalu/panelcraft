@@ -4,6 +4,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -36,7 +37,7 @@ const WITH_NOTES = BASE.replace('flow "Checkout" as main {\n', `flow "Checkout" 
 
 async function seed(page: Page, doc: string): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');
@@ -64,7 +65,7 @@ test('notes persist, render safely, keep step prose separate and do not steal fo
   expect(source).toContain('description {');
   expect(source).toContain('presentation');
 
-  await page.reload();
+  await reloadEditor(page);
   await openWorkspacePanels(page);
   await openFlowSteps(page);
   await page.getByTestId('flow-row-main').click();

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openFlowSteps, openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -13,7 +14,7 @@ app -> db : "writes"
 `;
 
 async function seed(page: Page, text: string): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');
@@ -22,7 +23,7 @@ async function seed(page: Page, text: string): Promise<void> {
 
 test.describe('F-25 laws-of-UX affordances', () => {
   test('empty file offers the template gallery and inserts a template', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await expect(page.getByTestId('empty-state')).toBeVisible();
     await expect(page.getByTestId('template-c4')).toBeVisible();
     await page.getByTestId('template-c4').click();
@@ -34,7 +35,7 @@ test.describe('F-25 laws-of-UX affordances', () => {
   });
 
   test('palette is grouped by C4 level and keeps 32 px hit targets', async ({ page }) => {
-    await page.goto('/');
+    await openEditor(page);
     await openWorkspacePanels(page, ['palette']);
     await expect(page.getByTestId('palette-group-context')).toBeVisible();
     await expect(page.getByTestId('palette-group-container')).toBeVisible();

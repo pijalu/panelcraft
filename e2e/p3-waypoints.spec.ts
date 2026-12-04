@@ -4,6 +4,7 @@
 // reload (they are document data, not session state).
 import { expect, test, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor, reloadEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -17,7 +18,7 @@ a -> b as L1 {
 `;
 
 async function seed(page: Page): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');
@@ -51,7 +52,7 @@ test('F-19: dragging a waypoint re-routes and persists', async ({ page }) => {
   expect(wy % 8).toBe(0);
 
   // …and the reloaded canvas puts the handle back at the same place
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj')).toHaveCount(2);
   const box2 = (await canvas.boundingBox())!;
   // the moved waypoint is on the route — click it to select the link again

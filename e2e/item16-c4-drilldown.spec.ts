@@ -8,6 +8,7 @@
 // hyperlink.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels, setAppTheme } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -63,7 +64,7 @@ async function select(page: Page, id: string): Promise<void> {
 }
 
 test('drills system → containers → components and walks back', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   await seedFile(page, 'systems/shop.pcd', CONTEXT);
   await seedFile(page, 'containers/shop.pcd', CONTAINERS);
@@ -105,7 +106,7 @@ test('drills system → containers → components and walks back', async ({ page
 });
 
 test('shows embedded source as text and edits it without running it', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   await seedFile(page, 'systems/shop.pcd', CONTEXT);
   await select(page, 'shop');
@@ -129,7 +130,7 @@ test('shows embedded source as text and edits it without running it', async ({ p
 });
 
 test('keeps the context and explains a target that is not in the workspace', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   await seedFile(page, 'systems/shop.pcd', CONTEXT);
   await select(page, 'shop');

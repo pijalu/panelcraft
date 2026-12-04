@@ -4,6 +4,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { chooseAppMenu, choosePanelMenu } from './lib/panels';
 import { seedCode } from './lib/seed';
 import { legacyIndexedDbOnly } from './lib/storage';
@@ -17,7 +18,7 @@ test.setTimeout(120_000);
 async function ready(page: Page): Promise<void> {
   // This filmstrip asserts the legacy IndexedDB record, so pin the backend.
   await page.addInitScript(legacyIndexedDbOnly);
-  await page.goto('/');
+  await openEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
 }
 
@@ -199,7 +200,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect.poll(() => storedCodeDock(page)).toBe('bottom');
 
     await page.waitForTimeout(400);
-    await page.reload();
+    await reloadEditor(page);
     await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
     await expect(page.locator('[data-panel="code"]')).toHaveAttribute('data-dock', 'bottom');
     expect(Math.round((await page.locator('[data-panel="code"]').boundingBox())!.height)).toBe(Math.round(newHeight));

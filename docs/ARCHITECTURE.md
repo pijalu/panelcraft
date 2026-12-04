@@ -25,6 +25,7 @@ Git mode adds a same-origin persistence API; no third-party origin receives work
 | `web/src/engine/anim` | animation plan builder, reduced-motion | flows |
 | `web/src/workspace` | virtual FS, ZIP, IndexedDB/HTTP/directory storage adapters, optional Git history, undo | model |
 | `web/src/ui` | Preact components, panels, dialogs | engine + workspace via ports |
+| `web/src/ui/diagrams` | Diagrams home: card catalogue, lazy preview cache, view/session rule | engine (preview, format) + workspace via ports |
 | `web/src/engine/preview` | read-only document preview port: PDL → self-contained SVG, cancellable, no global theme or DOM state | model, format, layout, render, canvas controller, workspace (read-only) |
 | `web/src/cliRender` | storage-free browser entry for standalone SVG/PNG rendering; delegates to `engine/preview` | engine + preview |
 | `cmd/panelcraft` | CLI entry (serve/validate/convert/render/version) | internal/*, web |
@@ -73,6 +74,28 @@ non-simple request header prevents cross-origin form writes; responses are `no-s
 and the service worker bypasses the workspace API. External edits produce conflicts,
 not silent overwrites. Multi-file reconciliation is not a transaction and the design
 does not claim multi-user collaboration.
+
+## Diagrams home and the editor session
+
+`web/src/ui/diagrams/` holds the browser and the session rule around it.
+
+- **Two views, one mounted editor.** `DiagramsLayer` renders the editor surface and,
+  in front of it, the home. Showing the home does not unmount the editor: it is hidden
+  with `visibility` (so its layout box, and the canvas's measured size, are unchanged) and
+  marked `inert` (so keyboard and assistive technology stay on the home). Selection,
+  viewport, tabs, the code caret, CodeMirror's undo history and the canvas undo stack are
+  therefore preserved by *not* tearing the editor down — a snapshot/restore round trip
+  cannot preserve an undo stack, only the visible parts of a session.
+- **The same rule for the canvas.** A hidden editor measures the same size, so returning
+  to it never re-fits a 0×0 canvas; while it is hidden its subtree pauses animations and
+  accepts no input.
+- **Startup.** `viewRoute.initialView` decides: a presentation fragment (`#present=…`)
+  boots into the editor because the link names a flow; every other load — including a
+  restored workspace — starts on the home.
+- **Cards.** `catalog.ts` lists the drawings and gives each a content key (source plus the
+  files it imports); `previewStore.ts` keys pictures by that content key, theme and frame
+  size, renders them one at a time through the `DocumentPreviewRenderer` port, and keeps a
+  bounded LRU. `useInView.ts` gates the first request on proximity to the viewport.
 
 ## Data flow (one file, end to end)
 

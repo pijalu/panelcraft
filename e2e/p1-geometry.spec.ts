@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openAppGroup, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -51,7 +52,7 @@ async function dragObject(page: Page, id: string, dx: number, dy: number): Promi
 }
 
 test('F-14: dragging commits positions; a reload reproduces them exactly', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-obj')).toHaveCount(3);
@@ -64,18 +65,18 @@ test('F-14: dragging commits positions; a reload reproduces them exactly', async
   await expect(page.locator('.cm-content')).toContainText('position a (');
   const moved = await transforms(page);
 
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj')).toHaveCount(3);
   expect(await transforms(page)).toEqual(moved);
 
   // the file keeps the geometry (a second reload is stable too)
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj')).toHaveCount(3);
   expect(await transforms(page)).toEqual(moved);
 });
 
 test('F-14: opening and switching files never re-positions', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   await dragObject(page, 'a', 48, 32);
@@ -95,13 +96,13 @@ test('F-14: opening and switching files never re-positions', async ({ page }) =>
 });
 
 test('Top-level layout positions survive a reload without a view session', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, `${DOC}layout saved\nposition a (40, 40)\nposition b (260, 40)\nposition c (480, 40)\n`);
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-obj')).toHaveCount(3);
   await expect(canvas.locator('g.pc-link')).toHaveCount(2);
   const before = await transforms(page);
-  await page.reload();
+  await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj')).toHaveCount(3);
   expect(await transforms(page)).toEqual(before);
   await expect(page.locator('.cm-content')).toContainText('position a (40, 40)');
@@ -115,7 +116,7 @@ test('Top-level layout positions survive a reload without a view session', async
 });
 
 test('Reset diagram layout reorganises, undo restores and stays one command', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await seedDoc(page, DOC);
   const canvas = page.getByTestId('canvas');
   await dragObject(page, 'a', 48, 32);

@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { chooseAppMenu, chooseExport, openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -120,7 +121,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`CX-03: stacking, hit order, undo, persistence and exports (${theme})`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme: theme });
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page);
 
     // Auto/zero keep document order; negative sinks; equal z stays stable.
@@ -185,7 +186,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     // Reload: the explicit value survives and blanking it restores Auto.
     await page.waitForTimeout(400); // async store write
-    await page.reload();
+    await reloadEditor(page);
     await expect(page.getByTestId('canvas').locator('g.pc-obj')).toHaveCount(5);
     // View selection is not persisted, so re-apply the overlapping positions.
     await expect(page.locator('.cm-content')).toContainText('z 9');

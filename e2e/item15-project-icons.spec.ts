@@ -6,6 +6,7 @@
 // is the enforcement of "no fetch, no CDN, no icon font".
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -40,7 +41,7 @@ async function replaceCode(page: Page, text: string): Promise<void> {
 }
 
 async function seed(page: Page, text = DOC): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'props']);
   await replaceCode(page, text);
 }

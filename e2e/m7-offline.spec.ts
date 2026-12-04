@@ -5,6 +5,7 @@
 // boots). User data lives in IDB, never in the SW (FR-S1).
 import { test, expect, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor, reloadEditor } from './lib/startup';
 
 /** Wait for an activated worker and its complete, content-versioned precache. */
 async function expectInstalledShell(page: Page): Promise<void> {
@@ -27,16 +28,16 @@ async function expectInstalledShell(page: Page): Promise<void> {
 test.describe.configure({ mode: 'serial' });
 
 test('offline reload serves the app shell from the service worker', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
 
   // Activation alone is not the assertion: the executable shell must be cached.
   await expectInstalledShell(page);
 
-  await page.reload();
+  await reloadEditor(page);
 
   // cut the network entirely, then prove the app boots from cache
   await page.context().setOffline(true);
-  await page.reload();
+  await reloadEditor(page);
 
   const title = await page.title();
   expect(title).toBe('PanelCraft');
@@ -58,7 +59,7 @@ test('offline reload serves the app shell from the service worker', async ({ pag
 });
 
 test('SW caches the hashed bundle (assets served cache-first)', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await page.waitForFunction(async () => {
     const reg = await navigator.serviceWorker.getRegistration();
     return !!reg?.active;

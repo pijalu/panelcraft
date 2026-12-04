@@ -4,6 +4,7 @@
 // displaced handle through pointer and keyboard input.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openWorkspacePanels } from './lib/panels';
+import { openEditor } from './lib/startup';
 import { capture } from './lib/screenshots';
 import { documentText, seedCode } from './lib/seed';
 
@@ -40,7 +41,7 @@ async function box(locator: Locator): Promise<Box> {
 }
 
 async function seedAndSelect(page: Page): Promise<number> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'props']);
   await seedCode(page, DOC);
   await expect(canvas(page).locator('g.pc-obj')).toHaveCount(2);

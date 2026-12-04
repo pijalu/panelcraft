@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -71,7 +72,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`selected message step properties (${theme})`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme: theme });
-    await page.goto('/');
+    await openEditor(page);
     await seedDoc(page);
 
     // The connector is a closed list of existing links, and the shared style is
@@ -114,7 +115,7 @@ for (const theme of ['light', 'dark'] as const) {
     await axe(page);
 
     // Reload reads the document values, not any inspector-local state.
-    await page.reload();
+    await reloadEditor(page);
     await openWorkspacePanels(page, ['flows']);
     await page.getByTestId('flow-row-checkout').click();
     await page.getByTestId('step-1').click();
@@ -135,7 +136,7 @@ for (const theme of ['light', 'dark'] as const) {
 
 test('derived flow connector style does not materialise a flow', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code', 'flows']);
   await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean');
   await seedCode(page, DOC.split('flow "Checkout"')[0] ?? '');

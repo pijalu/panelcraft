@@ -5,6 +5,7 @@
 // insertion, reload, Properties, Flow Steps, presentation, and exit.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor, reloadEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 
 interface TemplateCase {
@@ -61,11 +62,11 @@ async function expectObjectNames(page: Page, testCase: TemplateCase): Promise<vo
 for (const testCase of CASES) {
   test(`${testCase.id}: names survive and presentation hides only editing chrome`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await openEditor(page);
     await page.getByTestId(`template-${testCase.id}`).click();
     await expectObjectNames(page, testCase);
 
-    await page.reload();
+    await reloadEditor(page);
     await expectObjectNames(page, testCase);
     await openWorkspacePanels(page, ['props']);
     for (const item of testCase.objects) {

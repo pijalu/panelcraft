@@ -9,6 +9,7 @@ import { unzipSync } from 'fflate';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { chooseAppMenu, openAppGroup, openWorkspacePanels } from './lib/panels';
+import { openEditor, reloadEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 import { legacyIndexedDbOnly } from './lib/storage';
 
@@ -78,7 +79,7 @@ test('S4: zip export → clear storage → import → identical workspace', asyn
     return route.abort();
   });
 
-  await page.goto('/');
+  await openEditor(page);
   await buildDiagram(page);
 
   // ---- export the workspace ZIP (FR-W5) --------------------------------
@@ -124,7 +125,7 @@ test('S4: zip export → clear storage → import → identical workspace', asyn
 });
 
 test('S4: restoring the active snapshot refreshes canvas, code and persisted state', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['code']);
   await seedCode(page, 'pcd 1.0\nsystem api "Before snapshot"\n');
   const object = page.getByTestId('canvas').locator('g.pc-obj[data-id="api"]');
@@ -145,14 +146,14 @@ test('S4: restoring the active snapshot refreshes canvas, code and persisted sta
 
   // Autosave is trailing; reload proves the restored tree, not just the view.
   await page.waitForTimeout(900);
-  await page.reload();
+  await reloadEditor(page);
   await openWorkspacePanels(page, ['code']);
   await expect(object).toHaveAttribute('aria-label', 'system Before snapshot');
   await expect(page.locator('.cm-content')).toContainText('Before snapshot');
 });
 
 test('S4: autosaved workspace survives reload (FR-S1)', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['palette']);
   const canvas = page.getByTestId('canvas');
   const box = (await canvas.boundingBox()) ?? { x: 0, y: 0, width: 800, height: 600 };
@@ -166,7 +167,7 @@ test('S4: autosaved workspace survives reload (FR-S1)', async ({ page }) => {
 
   // wait out the 800 ms trailing autosave, then reload
   await page.waitForTimeout(1200);
-  await page.reload();
+  await reloadEditor(page);
   await expect(page.getByTestId('canvas').locator('g.pc-obj')).toHaveCount(1);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
 });
@@ -237,7 +238,7 @@ test('S4: quota failure degrades to in-memory session with banner (FR-S3)', asyn
     });
   });
 
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page, ['palette']);
   const canvas = page.getByTestId('canvas');
   const box = (await canvas.boundingBox()) ?? { x: 0, y: 0, width: 800, height: 600 };
@@ -260,7 +261,7 @@ test('S4: quota failure degrades to in-memory session with banner (FR-S3)', asyn
 });
 
 test('S4: private mode toggle shows the ephemeral banner (FR-S2)', async ({ page }) => {
-  await page.goto('/');
+  await openEditor(page);
   await page.getByTestId('app-menu').click();
   await openAppGroup(page, 'menu-group-application');
   await expect(page.getByTestId('tb-ephemeral')).toHaveAttribute('aria-checked', 'false');

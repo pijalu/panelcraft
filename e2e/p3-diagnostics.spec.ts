@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
+import { openEditor } from './lib/startup';
 import { openWorkspacePanels } from './lib/panels';
 import { seedCode } from './lib/seed';
 
@@ -12,7 +13,7 @@ api -> store
 `;
 
 async function seed(page: Page, text: string): Promise<void> {
-  await page.goto('/');
+  await openEditor(page);
   await openWorkspacePanels(page);
   const editor = page.locator('.cm-content');
   await expect(editor).toContainText('pcd 1.0');
@@ -26,7 +27,7 @@ test.describe('F-23 diagnostics on canvas', () => {
       const broken = 'pcd 1.0\n\nsystem api "API Gateway" bogusattr\n';
 
       await page.emulateMedia({ colorScheme });
-      await page.goto('/');
+      await openEditor(page);
       await openWorkspacePanels(page);
       await expect(count).toHaveText('0');
       await capture(page, `ux07-empty-${colorScheme}`);
