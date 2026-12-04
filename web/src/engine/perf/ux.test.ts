@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // SPDX-License-Identifier: GPL-3.0-only
 // Goal 12 performance budgets: the two workloads the stability plan names but the
-// N1–N4 gates do not cover.
+// interaction-latency gates (opening a file, panning, zooming, resizing) never exercise.
 //
 // - **Preview grid.** The Diagrams home draws one read-only picture per card, a
 //   dozen at a time, each a full parse → layout → serialized SVG. A card grid
@@ -112,8 +112,8 @@ describe('Goal 12 perf — preview grid', () => {
     renderer.dispose();
 
     expect(drawn).toBe(CARDS);
-    // Budget 1200 ms for the whole visible grid (SPEC N2's 300 ms open budget is
-    // per opened file; a grid is many pictures, drawn one at a time). A miss
+    // Budget 1200 ms for the whole visible grid (the 300 ms open budget in the spec
+    // applies to one opened file; a grid is many pictures, drawn one at a time). A miss
     // means the grid stalls while scrolling, which is what this measures.
     expect(ms).toBeLessThan(1200);
     console.log(

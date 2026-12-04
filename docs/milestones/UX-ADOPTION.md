@@ -2,10 +2,10 @@
 
 # UX-ADOPTION — Diagram browser and canvas adoption
 
-**Status:** in progress — Goals 0–11 complete, Goal 12 pending.
+**Status:** complete — Goals 0–12 shipped and archived (2026-12-04).
 **Logged:** 2026-11-20
-**Requirements:** [Diagram browser and canvas adoption UX](../UX-ADOPTION-UPDATE.md)
-**Plan:** [Goal-ready implementation plan](../UX-ADOPTION-IMPLEMENTATION-PLAN.md)
+**Requirements:** [Diagram browser and canvas adoption UX](../archive/ux-adoption-requirements.md)
+**Plan:** [Goal-ready implementation plan](../archive/ux-adoption-plan.md)
 
 ## Purpose
 
@@ -35,7 +35,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | 9 | done | Behavior-preserving animation-channel isolation | [§ Goal 9](#goal-9--animation-channels-isolated-without-changing-playback) |
 | 10 | done | Selection-driven simultaneous connection emphasis | [§ Goal 10](#goal-10--selection-driven-simultaneous-connection-emphasis) |
 | 11 | done | Container gestures, membership editor, ordering commands | [§ Goal 11](#goal-11--container-drawing-membership-and-ordering) |
-| 12 | pending | Integrated acceptance, performance, docs, archival | — |
+| 12 | done | Integrated acceptance, performance, docs, archival | [§ Goal 12](#goal-12--integrated-acceptance-performance-documentation-and-archival) |
 
 ## Goal 0 — Ratify contracts and acceptance fixtures
 
@@ -58,7 +58,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | Nesting diagnostics | `P105` unknown member, `P223` self/duplicate member, `P224` multi-parent, `P225` depth over 8, `P226` cycle; ambiguous documents are errors, never silent wins | FILE-FORMAT §3.4, §10 |
 | Mermaid nesting | Nested subgraphs convert in **both** directions; the previous "nested groups are a declared drop" entry is removed when Goal 2 regenerates the matrix | FILE-FORMAT §8, §9 |
 | Ordering commands | Four commands on visual order, contiguous block moves, auto objects receive real `z`, renumber before leaving the safe-integer range, automatic stacking only at creation | FILE-FORMAT §3, E-31 |
-| Keyboard and focus | Home Tab/arrow/`Enter` contract, focus return to the originating card, no new global shortcuts, keyboard-only group placement, membership and Arrange reachable as form/menu controls | [UX contract §2.6](../UX-ADOPTION-UPDATE.md) |
+| Keyboard and focus | Home Tab/arrow/`Enter` contract, focus return to the originating card, no new global shortcuts, keyboard-only group placement, membership and Arrange reachable as form/menu controls | [UX contract §2.6](../archive/ux-adoption-requirements.md) |
 | Image paste context | Canvas focus plus exactly one selected object only; every other surface keeps today's behavior; rejections are non-destructive | UX contract §2.6 |
 | Structure-only copy | Parses the clean document and prints without `icon` declarations; never strips text | UX contract §2.6 |
 
@@ -127,7 +127,7 @@ corpus fixture, or dependency was touched in Goal 0.
 Goal and scope: 0 — ratify contracts and acceptance fixtures
 Completed behavior: none (documentation only, by design)
 Files/contracts changed: FILE-FORMAT.md (§2, §3, §3.1, §3.4, §8, §9, §10, §11, §13, §15),
-  adr/0006-document-scoped-icons.md (amendment), UX-ADOPTION-UPDATE.md (§2.6, Phase 0),
+  adr/0006-document-scoped-icons.md (amendment), archive/ux-adoption-requirements.md (§2.6, Phase 0),
   this log
 Tests actually run: check-docs, check-jargon, git diff --check (output above)
 Screenshot/vision evidence: not applicable — no UI change
@@ -1370,7 +1370,7 @@ Files/contracts changed: web/src/ui/selectionEmphasis.ts (new: projection + owne
   threading, injected Clock), web/src/ui/App.tsx (policy hook), web/src/ui/useFlowStage.ts
   (canvasRectOf exported), web/src/engine/anim/emphasis.test.ts (new),
   web/src/ui/selectionEmphasis.test.ts (new), e2e/selection-emphasis.spec.ts (new),
-  docs/UX-ADOPTION-IMPLEMENTATION-PLAN.md, docs/milestones/UX-ADOPTION.md, docs/CHANGELOG.md,
+  docs/archive/ux-adoption-plan.md, docs/milestones/UX-ADOPTION.md, docs/CHANGELOG.md,
   docs/ARCHITECTURE.md, docs/USER-GUIDE.md
 Tests actually run: commands and output above
 Screenshot/vision evidence: light/dark travel captures and light/dark reduced captures reviewed;
@@ -1621,6 +1621,265 @@ Known risks: resizing a boundary does not re-evaluate members it already holds (
 Next goal and dependency status: Goal 12 (integrated acceptance, performance budgets, docs,
   archival) is unblocked; it should re-read the two pre-existing panel findings above before the
   docs pass
+Worktree/branch state: feat/ux-adoption
+```
+
+## Goal 12 — Integrated acceptance, performance, documentation and archival
+
+**Objective:** prove the combined experience rather than only its isolated parts, then close
+every requirement with evidence.
+**Completed:** 2026-12-04.
+
+### Integrated scenarios
+
+One spec walks the six scenarios the plan names, in the order a person meets them. Isolated
+specs cannot catch what happens when two of them meet — a fold a second paste resets, an undo
+step a trip through the home loses, a session playback steals.
+
+`e2e/goal12-acceptance.spec.ts` — 7 scenarios (one per plan scenario; the storage scenario
+runs twice, once for browser storage and once against the explicit local-server workspace):
+
+1. **Journey.** Import a workspace archive → every card reaches a `data:image/svg+xml` preview
+   → search narrows the grid → open → delete an object → Back → reopen: the saved document
+   still holds the deletion *and* `Ctrl+Z` brings the object back, which a
+   restore-from-snapshot return would fail.
+2. **Resources by paste.** SVG (clipboard text), a transparent PNG (real clipboard write) and
+   a JPEG (paste event, because Chromium's async clipboard can only *write* `image/png`) onto
+   one selected object: three declarations, three folds whose summaries name media type and
+   size, no payload text on screen, declarations after the layout section, normal copy equal
+   to the canonical print of what it parses into, the PNG's alpha and the JPEG's `ffd8ff`
+   header intact, and structure copy equal to `printStructure` with the icon references kept
+   and no payloads.
+3. **Resource removed by hand.** Caret at the `icon` header, select to end, delete: the object
+   keeps its label, geometry and connectors, draws the dashed placeholder with a `?`, and both
+   its `<title>` and accessible name say why; one undo restores the picture and the fold.
+4. **Containers.** A drawn boundary claims the fully enclosed roots (`contains a b`, `z -1`),
+   with undo/redo around it; an object dragged out leaves and its undo returns; **Contained by**
+   cleared and restored from Properties; a direct member removed from the boundary; then all
+   four ordering commands from the context menu's Arrange group, each one undo step and one
+   redo, plus the same command from the Properties buttons.
+5. **Emphasis.** One selection on an object with incoming, outgoing, parallel and
+   bidirectional connectors: four emphasis containers (the unrelated connector excluded), four
+   sparks on the connector that asks for four, the faster link's duration shorter, all travelling
+   in one instant with no Play, static tokens under reduced motion (switched live), playback
+   taking the connectors and handing them back, and a cleared selection leaving no layer.
+6. **Storage.** Browser storage: the shell is installed, the network is cut, a reload boots the
+   home from the cache, an edit survives a second offline reload. Local server: the same flow
+   against `serve -local DIR`, with the edit asserted as bytes in `untitled.pcd` on disk and read
+   back after a reload.
+
+```
+$ npx playwright test e2e/goal12-acceptance.spec.ts
+  7 passed (9.0s)
+```
+
+### Performance budgets (uninstrumented)
+
+The two workloads the plan names had no budget. Both live in
+`web/src/engine/perf/ux.test.ts`, which `npm run test:perf` runs **without coverage
+instrumentation** — measuring the instrumenter would tell us nothing about the app.
+jsdom has no layout or paint, so these are DOM-cost upper bounds; the browser frame baseline
+stays in `e2e/perf-baseline.spec.ts`.
+
+```
+$ npm run test:perf
+ perf Goal12 preview-grid: 24 cards in 124.2 ms (5.2 ms/card, slowest 26.3 ms)
+ perf Goal12 selection-emphasis: 60/300 connectors 26.1 ms (projection 0.1 / start 25.7 / cleanup 0.3)
+ Test Files  3 passed (3) / Tests  10 passed (10)
+```
+
+- **Preview grid** — 24 cards, each a full parse → layout → serialized SVG, budget 1200 ms for
+  the grid (a per-card stall is what a reader feels while scrolling).
+- **Dense selection emphasis** — a 300-object drawing with a hub carrying 60 incident
+  connectors, budget 250 ms for the projection, one animation turn per connector and the
+  cleanup; the test also asserts one emphasis container per connector while running and none
+  after `stop()`.
+
+### Full quality gate
+
+```
+$ npm run check
+ tsc --noEmit && tsc -p tsconfig.sw.json --noEmit && eslint .   (clean, exit 0)
+$ npm test
+ Test Files  197 passed (197) / Tests  2266 passed (2266)        (coverage thresholds green)
+$ npm run test:perf
+ Test Files  3 passed (3) / Tests  10 passed (10)                (perf numbers above)
+$ npm run corpus:check
+ Test Files  1 passed (1) / Tests  43 passed (43)                (TS⇄Go parity)
+$ npm run build
+ build ok
+$ npx playwright test
+ 386 passed (2.3m)                                               (379 before + these 7)
+                                                       run 3× after the flake fixes: green each time
+$ go test ./...
+ ok cmd/panelcraft, internal/corpus, internal/ir, internal/pdl,
+ ok internal/server, internal/storage                          (no failures)
+$ go vet ./... && staticcheck ./...
+ exit 0 / exit 0
+$ gocyclo -over 15 cmd internal web && echo OK
+ OK                                                             (no function over 15)
+$ bash scripts/check-docs.sh
+ check-docs: OK — 9 docs, all links resolve, .pcd blocks valid
+$ bash scripts/check-selfcontained.sh
+ check-selfcontained: OK — no external-origin resource loads in web/dist
+$ bash scripts/check-repo-clean.sh --worktree
+ repo-hygiene gate: OK (no generated content tracked, worktree clean)
+$ git diff --check
+ (no output, exit 0)
+```
+
+Coverage stayed at or above 80% on the core packages touched by this workstream; no complexity
+exception was added, so no ADR or `// rationale:` marker was needed. Static and
+direct-directory sessions still make no workspace API calls — the network-blocked and
+`--worktree` cleanliness gates above are the enforcement, and the resources scenario adds a
+document that draws entirely from its own bytes.
+
+### Flakes the gate surfaced, and their causes
+
+Running the full gate repeatedly instead of once exposed two intermittent browser failures
+in existing specs. Both were reproduced, their causes were pinned, and both were fixed in
+the tests that owned the wrong assumption — no retry, no skip, no relaxed assertion.
+
+**`e2e/bug15-spark-beat-timeline.spec.ts` — "token inside canvas", ~1 failure in 3 full
+runs, `Received: 888 / Expected: < 836`.** The number that varied was not the token: it was
+the canvas (three docked panels make it 836 wide, so the token at the right-hand object is
+at ~870 when the diagram is *not* fitted). The spec fits the diagram with `Home` on the
+mini-map and then assumed it happened. It does not always: `openFlowSteps` docks Flow Steps
+and Properties with a layout transition, `toBeVisible` answers while the canvas width is
+still animating, and a fit computed in that window frames a canvas that is about to get
+narrower — so the last object stays past the new right edge and the filmstrip blamed the
+token 300 lines later. The fix waits for the canvas box to stop changing, presses `Home`,
+and then *proves* the fit by asserting every object sits inside the canvas. Before: 1
+failure in 2–3 runs of the two-spec pairing. After: 6 consecutive runs of that pairing green
+(108 tests), and 3 consecutive full end-to-end runs green (386 passed each).
+
+**The first hypothesis for that failure was wrong.** The step before the assertion cancels
+the camera glide, and a glide cancelled before its commit timer fires *does* revert the
+world to the previous framing, so the fixed `cameraMs + 80` sleep was replaced with a wait
+for `.pc-world` to carry no animation. The failure then reproduced with identical numbers,
+which is what ruled the framing out and pointed at the canvas box. The event-based wait
+stays — a wall-clock sleep for a timer that can fire late is the wrong instrument — but it
+is hardening, not the fix, and this log says so rather than crediting it.
+
+**`e2e/goal12-acceptance.spec.ts` scenario 3** failed once, in the goal's first full run,
+and did not reproduce afterwards: 70 isolated runs under a concurrent `npm test`, 225 runs
+alongside the five clipboard/icon/emphasis/context-menu specs, and every later full run were
+green. What the spec did have was a seed whose protection was deliberately off (`verify:
+false`, because the seed helper compares the buffer and this buffer's payload is folded) and
+a wait that could be satisfied *before* the keystrokes it was waiting for (`data-sync-state`
+is `clean` in the moment before `Backspace` is processed). Both are fixed: the scenario now
+proves the seeded document arrived by its parse (two objects, the ids the text names, nothing
+left over from the document it replaced) before it edits anything, and it waits for the
+document to lose the resource before it asserts the sync state. That does not explain the
+single historical failure — nothing does, which is why this is written as an open risk below
+rather than claimed as repaired — but a recurrence now fails at the exact precondition with a
+message that names it.
+
+### Screenshot and vision review
+
+Captures land in `test-results/screenshots/` (artifacts): `goal12-scenario1-journey`,
+`goal12-scenario2-resources`, `goal12-scenario3-broken-resource`, `goal12-scenario4-containers`,
+`goal12-scenario5-emphasis`, `goal12-scenario6-offline`. No shell chrome moved in this goal, so
+the curated set in `e2e/goldens/` is unchanged — nothing was refreshed with `UPDATE_GOLDENS=1`.
+
+Reviewed against the style guide:
+
+| Surface | Finding |
+|---|---|
+| Home grid after an import | Cards settle at their final size before the picture arrives, so the grid does not jump; every picture is inline and local |
+| Folded resources | The summary line reads as a control (media type and size, then the fold affordance); three folds in a row still leave the object statements readable above |
+| Broken resource | The placeholder is visibly a *placeholder* — dashed box, `?`, no invented icon — and the label keeps its weight, so the object still reads as the object |
+| Container + Arrange | The boundary stays behind its contents in both themes; the Properties Arrange stack and the context Arrange group show the same four command names in the same order |
+| Emphasis | Travel only: no dim, no badge, no camera move; with reduced motion the same selection shows a still token, which is legible against both canvases |
+| Narrow and dark | The scenario 1/4 captures were taken at the default width; the narrow and dark surfaces for these controls were reviewed in Goals 5 and 11 and did not change here |
+
+Two pre-existing findings carried forward from Goal 11 remain recorded and unfixed (the
+Properties body scrolling under a non-opaque header, and every notice using the single
+error-style presentation). Neither is caused by this workstream and both stay in the backlog
+below rather than being silently dropped.
+
+### Documentation and closeout
+
+- `SPEC.md` §12.2 no longer lists the workstream as proposed work; it is shipped behavior and
+  the normative rules live in FILE-FORMAT, STYLE-GUIDE and USER-GUIDE.
+- `FILE-FORMAT.md` already carries the resource and containment/ordering sections from Goals
+  1–3; no format change landed in this goal, so the corpus was not regenerated.
+- `ARCHITECTURE.md` gained "One parent projection and one resource resolution", and
+  `docs/architecture/modules.pcd` now shows `ui/diagrams`, `ui/selectionEmphasis` and
+  `engine/preview` with their dependency arrows — validated by
+  `panelcraft validate docs/architecture` (0 errors).
+- `USER-GUIDE.md` already described the diagram browser, Containers and ordering, Icons and
+  images, Copy structure and Search. Auditing it against the six scenarios found one surface it
+  never described — what a broken icon looks like, which it now does under Icons and images.
+- `CHANGELOG.md` was audited entry by entry against the shipped capabilities rather than
+  assumed complete. Three user-facing capabilities had no entry at all (broken-resource
+  rendering, image paste and import, resource folding with structure-only copy); they were
+  written now, each linking the normative section it depends on. No entry was invented for this
+  goal, because it changes no behavior.
+- The completed plan and requirements/TODO moved to `docs/archive/`, with every link in SPEC,
+  IMPLEMENTATION-PLAN and this log updated; the archived plan keeps the task breakdown and
+  this log keeps the evidence. Both files were then rewritten to read as finished records
+  rather than pending work: their status lines say archived, both goal tables say done, the
+  phase and acceptance checkboxes are checked against this log, the requirements' "current
+  state" survey is labelled as the state before the work, and the old resume point became a
+  "where to look now". Every relative link inside `docs/archive/` was resolved against the new
+  locations (`../milestones/…`, `../adr/…`, `ux-adoption-plan.md`), which the move had broken.
+
+### Decisions and trade-offs
+
+- **One spec for six scenarios rather than six new isolated ones.** The value is in the chain;
+  each step already had a spec, and re-proving the details in a seventh place would have been
+  duplication that drifts. The assertions therefore target the *joint* outcome (session
+  history, folded-then-copied resources, ordering after membership edits) and point at the
+  per-feature specs for the details.
+- **A JPEG is pasted through a real `paste` event, not a real clipboard write.** Chromium's
+  async clipboard refuses `image/jpeg` on write, so a browser test cannot put one there. The
+  event carries a genuine `DataTransfer` with the fixture's bytes, so the app's handler, byte
+  sniffing, fold, undo entry and rendering are the real ones — only the transport is simulated,
+  and the spec says so at the call site.
+- **Budgets are upper bounds in jsdom, not frame times.** The browser measures frames
+  (`e2e/perf-baseline.spec.ts`); these two budgets catch a whole class of regression (a grid
+  that renders per card on scroll, an emphasis that rebuilds the world per connector) without
+  asserting a machine-specific number in CI.
+- **The architecture seeds are not regenerated into `testdata/corpus/`.** Those copies are
+  frozen M1 parity seeds; the live diagrams are validated directly. The README now says so,
+  instead of implying the corpus mirrors today's files.
+
+### Handoff
+
+```text
+Goal and scope: 12 — integrated acceptance, performance budgets, documentation, archival
+Completed behavior: six integrated scenarios proven end to end (journey with intact editor
+  history, three pasted resource kinds folded and trailing with exact copy and structure copy,
+  hand-removed resource leaving a usable object with a reason and undo restoring it, nested
+  containers with membership edits and all four ordering commands under undo/redo, one selection
+  emphasising incoming/outgoing/parallel/bidirectional connectors with reduced motion and
+  playback kept separate, and the same flow offline after reload in browser storage and against
+  the local-server workspace); two new uninstrumented perf budgets (preview grid, dense selection
+  emphasis); docs updated and the workstream archived
+Files/contracts changed: e2e/goal12-acceptance.spec.ts (new), web/src/engine/perf/ux.test.ts
+  (new), docs/milestones/UX-ADOPTION.md, docs/ARCHITECTURE.md, docs/architecture/modules.pcd,
+  docs/architecture/README.md, docs/SPEC.md, docs/IMPLEMENTATION-PLAN.md, docs/CHANGELOG.md,
+  docs/archive/ux-adoption-plan.md (moved), docs/archive/ux-adoption-requirements.md (moved)
+Tests actually run: commands and output above — 2266 unit tests, 10 perf tests, 43 parity
+  tests, 386 browser scenarios, Go test/vet/staticcheck/gocyclo clean, doc/self-contained/repo
+  gates OK, git diff --check clean
+Screenshot/vision evidence: six goal12 captures reviewed; no shell chrome moved, so e2e/goldens/
+  unchanged
+Decisions and ADR/spec references: plan §4 Goal 12, agents.md on recorded evidence and no
+  weakened tests; no new dependency, so no new ADR
+Remaining unchecked work: none in this goal; the two carried-forward panel findings and the
+  membership limit on resizing a boundary are open backlog items, listed in the
+  specification's open-work section (§12.2)
+Known risks: the integrated spec depends on real clipboard permissions and a service worker
+  install, so it is slower than a unit test and must keep running serially with the other
+  service-worker specs; the JPEG paste transport is simulated (documented above); one
+  scenario-3 failure in the goal's first full run was never explained (the preconditions it
+  relied on are now proven, and a recurrence fails where it happened — see "Flakes the gate
+  surfaced" above)
+Next goal and dependency status: none — the workstream is closed; the specification's
+  open-work section (§12.2) lists only genuinely open items, and the archive keeps the plan,
+  the requirements and this evidence
 Worktree/branch state: feat/ux-adoption
 ```
 

@@ -40,7 +40,7 @@ component eng_format "engine/format" {
   tag core
 }
 component eng_model "engine/model" {
-  description "IR types, operations, validation"
+  description "IR types, containment and stacking operations, validation"
   tag core
 }
 component eng_render "engine/render" {
@@ -59,6 +59,18 @@ component eng_anim "engine/anim" {
   description "Animation plan builder; reduced-motion path"
   tag core internal
 }
+component ui_diagrams "ui/diagrams" {
+  description "Diagrams home: card catalogue, keyed preview cache, back/return session rule"
+  tag web
+}
+component ui_emphasis "ui/selectionEmphasis" {
+  description "Incident-link projection + its own animation owner and layer"
+  tag web
+}
+component eng_preview "engine/preview" {
+  description "Read-only PDL to self-contained SVG, cancellable, no global theme"
+  tag core
+}
 datastore idb "IndexedDB" {
   technology "Browser API"
   tag external
@@ -70,6 +82,14 @@ component dagre "dagre" {
 
 app -> ui_panels
 app -> ui_code
+app -> ui_diagrams : "home, import, open"
+app -> ui_emphasis
+ui_diagrams -> eng_preview : "one picture per card"
+eng_preview -> eng_format : "parse"
+eng_preview -> eng_layout
+eng_preview -> eng_render
+ui_emphasis -> eng_anim : "AnimPlayer port"
+ui_emphasis -> eng_model : "incident links"
 app -> wk_fs
 ui_panels -> eng_render : "canvas projection"
 ui_panels -> eng_flows : "playback controls"
@@ -88,5 +108,5 @@ eng_flows -> eng_anim : "AnimPlayer port"
 layout auto LR
 hide tag external
 
-note n1 "Engine packages depend on ports only: LayoutEngine, Storage, Clock, AnimPlayer" { attach eng_render }
+note n1 "Engine packages depend on ports only: LayoutEngine, Storage, Clock, AnimPlayer, ImageIngest" { attach eng_render }
 note n2 "Deps arrow points from consumer to provider; no cycles inside engine/" { attach eng_model }

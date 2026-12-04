@@ -11,12 +11,15 @@ agents.md ground rule 7.
 | `overview.pcd` | Deployment topology: SPA, browser storage, GitHub Pages, Go binary + headless Chrome; "Docs self-hosting" flow |
 | `modules.pcd` | Web module graph: engine/workspace/ui packages with dependency directions (ports rule) |
 
-## Status: UNVALIDATED (pre-M1)
+## Status: validated
 
-The PDL parser lands in milestone M1. Until then these files follow
-[../FILE-FORMAT.md](../FILE-FORMAT.md) grammar by hand and are **not machine-validated**.
-M1 done-criteria include: `panelcraft validate docs/architecture` passes and each file
-joins the golden corpus (round-trip green).
+Both files are grammar-valid PDL and machine-checked on every run:
+`go run ./cmd/panelcraft validate docs/architecture` reports 0 errors, and
+`go test ./internal/pdl` parses each file as a seed. A copy of each file also lives in
+`testdata/corpus/` (`docs-overview`, `docs-modules`) as a frozen TS⇄Go parity seed — those
+copies are snapshots, so a diagram may move ahead of its seed, but it must never stop
+parsing. Fix a diagram the moment a change makes one of them stale; they are documentation,
+not fixtures to match.
 
 ## Rules for contributors
 

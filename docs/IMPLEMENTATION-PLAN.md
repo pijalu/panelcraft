@@ -6,9 +6,11 @@ progress log per milestone in `docs/milestones/M<n>.md`.
 **Reading guide:** WP ids are stable references (`M2-WP6`); commit messages cite them.
 Every WP ends with the standard DoD checklist — only WP-specific acceptance is listed here.
 
-The proposed post-v1 diagram-browser, resource, selection-emphasis, and container work has
-a separate [goal-ready implementation plan](UX-ADOPTION-IMPLEMENTATION-PLAN.md) and
-[UX requirements/TODO](UX-ADOPTION-UPDATE.md). It is not yet shipped or marked complete.
+The post-v1 diagram-browser, resource, selection-emphasis and container work shipped as one
+workstream: its [requirements](archive/ux-adoption-requirements.md), [completed
+plan](archive/ux-adoption-plan.md) and [evidence log](milestones/UX-ADOPTION.md) are
+archived, and the behavior itself is specified in [SPEC](SPEC.md), [FILE-FORMAT](FILE-FORMAT.md)
+and the [user guide](USER-GUIDE.md).
 
 Estimates are ideal-dev days for one contributor; parallelization notes where two tracks
 can overlap without merge pain.

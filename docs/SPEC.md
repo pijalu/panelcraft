@@ -631,10 +631,26 @@ implemented and covered by tests.
 
 ## 12.2 Open items (post-v1 backlog)
 
-The clarified diagram-browser, selection-emphasis, pasted-resource, nested-container, and
-ordering workstream is tracked in [Diagram browser and canvas adoption UX](UX-ADOPTION-UPDATE.md).
-It is proposed work, not shipped behavior; completed work must update the product docs and
-move the finished implementation plan to `docs/archive/`.
+The diagram-browser, selection-emphasis, pasted-resource, nested-container and ordering
+workstream shipped: the home, editor session preservation, resource storage and resolution,
+selection emphasis, containers and ordering commands are all specified in
+[FILE-FORMAT](FILE-FORMAT.md) and described for readers in the [user guide](USER-GUIDE.md).
+The requirements, the completed plan and the evidence for every goal are archived in
+[UX-ADOPTION requirements](archive/ux-adoption-requirements.md),
+[its implementation plan](archive/ux-adoption-plan.md) and the
+[UX-ADOPTION milestone log](milestones/UX-ADOPTION.md).
+
+Genuinely open items, including two panel findings and one container limit that the
+workstream recorded rather than fixed:
+
+* the Properties body scrolls under a non-opaque header, so a scrolled panel can show a
+  clipped row beneath the title;
+* every notice, including a benign one, uses the single notice style, which reads as an error;
+* resizing a boundary does not re-evaluate members it already holds — growing it around an
+  object will not adopt that object until the object itself moves or resizes (deliberate: the
+  alternative rewrites membership the author never touched).
+
+Also open:
 
 Comments/annotations on objects · export to draw.io/PlantUML · plugin API for custom
 stencils · additional diagram notations (sequence-native, deployment advanced) ·

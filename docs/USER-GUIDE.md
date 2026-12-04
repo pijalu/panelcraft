@@ -272,6 +272,15 @@ entering it; it does not silently copy work between browser, server and director
 - **Limits**: one image may be up to 512 KiB and 2048 pixels on a side (SVG source up to
   64 KiB). An image that is too large, cannot be decoded, or is not a supported format leaves
   the diagram exactly as it was and reports why in a dismissible notice above the canvas.
+- **An icon that cannot be drawn says why.** A reference the app cannot draw — its declaration
+  was deleted, its SVG contains something the allowlist refuses, its bytes disagree with the
+  declared media type, it is too large, or the browser cannot decode it — draws a dashed `?`
+  square where the icon would have been. The object, its label, its links and its place in the
+  flow all keep working, and the reason is spoken rather than implied: the object's accessible
+  name reads *system Shop, icon logo cannot be drawn: unsafe-svg (script)*. The same
+  placeholder is what the previews, the SVG/PNG export and `panelcraft render` draw, so a file
+  cannot look repaired in one place and broken in another, and putting back a usable payload
+  fills exactly the space the placeholder held.
 - **From the icon picker**: the same formats can be imported with **Project icons → import
   image…**, pasted straight into that field, or taken from the clipboard with **paste image**.
   **replace** swaps the image of an existing icon while keeping its name, so every object that

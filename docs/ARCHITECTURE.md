@@ -65,6 +65,25 @@ renderer the editor uses, or a preview would not look like the file. It stays
 read-only — no undo, no persistence, no flows — and it is the only place outside
 the editor that serializes a document.
 
+### One parent projection and one resource resolution
+
+Membership is decided in one place. `engine/model/parents.ts` answers "who contains
+whom" from the document, and validation, automatic layout, the Properties panel and the
+canvas operations all read that answer instead of each rebuilding their own; the draw,
+move, resize and manual-edit paths feed it through `containment.ts`
+(`containmentCandidates`, `reconcileContainment`), and `stackingOps.ts` owns the four
+ordering commands. Because the operations are pure and shared, the canvas, the CLI
+renderer and the tests cannot disagree about which boundary owns an object or what
+"bring to front" means.
+
+Resources have one resolution too. `workspace/imageIngest.ts` sniffs the bytes of
+whatever was pasted or imported (the declared type is not trusted), `ui/rasterDecoder.ts` is
+the one place a browser decode happens, and `engine/render/resourceResolver.ts` maps a
+document handle to a drawable payload or a typed broken result — for the canvas, the picker
+thumbnail, both browser exports and the CLI placeholder alike. Nothing in that path
+fetches: a resource is bytes in the file, so a document draws the same with the network
+cut.
+
 ### Workspace persistence adapters
 
 `WorkspaceManager` and `Autosaver` depend on the snapshot-oriented `StoragePort`;

@@ -1,10 +1,15 @@
 # Diagram browser and canvas adoption UX
 
-**Status:** requirements and format/interaction contracts ratified (Goal 0 complete); implementation goals 1–12 still pending
-**Purpose:** durable requirements and TODO for the next work session. This file is a
-backlog specification, not evidence that the behavior already exists.
-**Execution plan:** [Goal-ready implementation plan](UX-ADOPTION-IMPLEMENTATION-PLAN.md)
-**Evidence log:** [Milestone log](milestones/UX-ADOPTION.md)
+**Status:** archived — every requirement in this file shipped and was verified; the
+workstream ran from Goal 0 to Goal 12 of the [execution plan](ux-adoption-plan.md).
+**Purpose:** the durable record of what was asked for and why, kept because the
+requirements explain decisions the normative docs only state. The shipped behavior itself
+is described in `SPEC.md`, `FILE-FORMAT.md`, `ARCHITECTURE.md` and `USER-GUIDE.md`; the
+command output, screenshot review and decisions are in the [milestone
+log](../milestones/UX-ADOPTION.md). Nothing here is an open TODO — the three genuinely
+open follow-ups are listed in `SPEC.md` §12.2.
+**Execution plan:** [Goal-ready implementation plan](ux-adoption-plan.md)
+**Evidence log:** [Milestone log](../milestones/UX-ADOPTION.md)
 
 ## 1. Product intent
 
@@ -166,7 +171,11 @@ decoder failure) leaves the document unchanged and reports the reason without a 
 the real bytes. **Copy structure without resources** is a separate command that prints the
 parsed document without its `icon` declarations.
 
-## 3. Current-state impact already established
+## 3. What the code looked like before the work started
+
+This is the survey the requirements were written against. Read it as history: it explains
+why each change was needed, and its statements about "already" and "not yet" describe the
+code of that moment, not the code today.
 
 ### Workspace and shell
 
@@ -218,16 +227,21 @@ parsed document without its `icon` declarations.
 
 ## 4. Implementation sequence
 
-The [goal-ready implementation plan](UX-ADOPTION-IMPLEMENTATION-PLAN.md) is the authoritative
+The [goal-ready implementation plan](ux-adoption-plan.md) is the authoritative
 breakdown of dependencies, module ownership, test slices, completion criteria, and machine
 gates. The phases below remain the product-level summary.
+
+Every item below is checked against the goal that shipped it. The commands that prove each
+one, and the screenshot review, are in the matching goal section of the [milestone
+log](../milestones/UX-ADOPTION.md) — this list records *what* was required, not the
+output that satisfied it.
 
 ### Phase 0 — specification and compatibility
 
 - [x] Approve this backlog as a milestone/work package before implementation — recorded in
-      [the milestone log](milestones/UX-ADOPTION.md).
+      [the milestone log](../milestones/UX-ADOPTION.md).
 - [x] Amend the project-icon ADR for SVG text, raster resources, trailing declarations, and
-      broken-resource rendering ([ADR-0006](adr/0006-document-scoped-icons.md)).
+      broken-resource rendering ([ADR-0006](../adr/0006-document-scoped-icons.md)).
 - [x] Specify the resource payload grammar, IR version, backwards compatibility, security
       limits, and structure-only copy behavior in `FILE-FORMAT.md` §3.1 (errata E-28/E-29).
 - [x] Specify nested-group invariants and deterministic containment reconciliation
@@ -235,91 +249,98 @@ gates. The phases below remain the product-level summary.
       import/export behavior for nesting (§8, §9).
 - [x] Ratify keyboard, focus, paste-context and ordering-command contracts (§2.6 above,
       `FILE-FORMAT.md` §3 ordering rules).
-- [ ] `USER-GUIDE.md` describes each behavior **when the goal that ships it lands** (Goals 5,
+- [x] `USER-GUIDE.md` describes each behavior **when the goal that ships it lands** (Goals 5,
       7, 8, 10, 11 and 12 name the sections). Writing it earlier would document behavior the
       application does not have.
 
 ### Phase 1 — format and pure operations first
 
-- [ ] Implement resource and nested-group changes in TypeScript parser/IR/printer and Go
+- [x] Implement resource and nested-group changes in TypeScript parser/IR/printer and Go
       parser/IR/printer as one parity change.
-- [ ] Add pure ordering and membership operations with tests for nesting, cycles, unknown
+- [x] Add pure ordering and membership operations with tests for nesting, cycles, unknown
       members, full enclosure, equal-area ties, and undoable document updates.
-- [ ] Regenerate corpus and parity fixtures through the acceptance scripts; never hand-edit
+- [x] Regenerate corpus and parity fixtures through the acceptance scripts; never hand-edit
       generated IR goldens.
 
 ### Phase 2 — diagram browser
 
-- [ ] Add the initial Diagrams home, preview cards, direct actions, and Back to diagrams.
-- [ ] Extract a read-only preview rendering path; lazy-render visible cards and cache by
+- [x] Add the initial Diagrams home, preview cards, direct actions, and Back to diagrams.
+- [x] Extract a read-only preview rendering path; lazy-render visible cards and cache by
       file content, theme, and size.
-- [ ] Preserve editor sessions across home/editor navigation.
+- [x] Preserve editor sessions across home/editor navigation.
 
 ### Phase 3 — resources and icon paste
 
-- [ ] Add SVG/PNG/JPEG clipboard and file ingest, payload validation, unique handles, and
+- [x] Add SVG/PNG/JPEG clipboard and file ingest, payload validation, unique handles, and
       atomic resource-plus-assignment commits.
-- [ ] Render local SVG/raster data and broken-resource placeholders in canvas and exports.
-- [ ] Print resources after layout; add payload folding/elision and parser-driven structure
+- [x] Render local SVG/raster data and broken-resource placeholders in canvas and exports.
+- [x] Print resources after layout; add payload folding/elision and parser-driven structure
       copy.
 
 ### Phase 4 — selection emphasis
 
-- [ ] Derive all incident links for a single selected object and map their persisted speed,
+- [x] Derive all incident links for a single selected object and map their persisted speed,
       spark count, direction, and bidirectional settings into one local emphasis session.
-- [ ] Add repeat, replacement, cancellation, and document-change cleanup without touching
+- [x] Add repeat, replacement, cancellation, and document-change cleanup without touching
       playback transport, camera, code, or selection state.
-- [ ] Provide reduced-motion static emphasis.
+- [x] Provide reduced-motion static emphasis.
 
 ### Phase 5 — containers and ordering UX
 
-- [ ] Add drag-to-draw boundaries, prospective-parent feedback, nested membership
+- [x] Add drag-to-draw boundaries, prospective-parent feedback, nested membership
       reconciliation, and automatic boundary ordering.
-- [ ] Add the Properties membership editor and four ordering commands.
-- [ ] Add the context-menu Arrange entries and update the intentional menu tests/docs.
+- [x] Add the Properties membership editor and four ordering commands.
+- [x] Add the context-menu Arrange entries and update the intentional menu tests/docs.
 
 ## 5. Acceptance evidence required for every UI phase
 
-- [ ] Unit tests exercise the new behavior before the implementation fix/feature is marked
+- [x] Unit tests exercise the new behavior before the implementation fix/feature is marked
       complete; TypeScript and Go format parity remains green.
-- [ ] Playwright covers the real paste, selection, navigation, drawing, nesting, membership,
+- [x] Playwright covers the real paste, selection, navigation, drawing, nesting, membership,
       ordering, undo/redo, and broken-resource paths.
-- [ ] Verify incoming/outgoing concurrency and each connection's speed, sparks, direction,
+- [x] Verify incoming/outgoing concurrency and each connection's speed, sparks, direction,
       and bidirectional behavior with deterministic animation evidence.
-- [ ] Verify reduced motion, keyboard operation, focus restoration, narrow viewports, and
+- [x] Verify reduced motion, keyboard operation, focus restoration, narrow viewports, and
       accessibility scans.
-- [ ] Capture and review light/dark screenshots against `STYLE-GUIDE.md`, including the
+- [x] Capture and review light/dark screenshots against `STYLE-GUIDE.md`, including the
       subdued nested container treatment and diagram preview cards.
-- [ ] Prove static and direct-directory sessions make no workspace network requests and no
+- [x] Prove static and direct-directory sessions make no workspace network requests and no
       imported image can fetch an external resource.
-- [ ] Run `npm run check`, `npx vitest run`, `npx playwright test`, `go test ./...`,
+- [x] Run `npm run check`, `npx vitest run`, `npx playwright test`, `go test ./...`,
       `bash scripts/check-docs.sh`, and `bash scripts/check-repo-clean.sh --worktree`.
-- [ ] Record actual command output and screenshot-review results in the eventual milestone
+- [x] Record actual command output and screenshot-review results in the eventual milestone
       log. No checkbox above is completion evidence by itself.
 
-## 6. Completion and archival
+## 6. How this workstream was closed
 
-- Keep this file as the active TODO while any part of the workstream remains unfinished.
-  Check an item only with its actual test, parity, screenshot-review, or other cited
-  evidence.
-- When implementation completes, update the normative and user-facing documentation in the
-  same workstream: `SPEC.md`, `FILE-FORMAT.md`, affected ADRs, `USER-GUIDE.md`,
-  `CHANGELOG.md`, the milestone log, and any architecture/workspace documentation affected
-  by the change.
-- Archive the completed implementation plan under `docs/archive/` rather than leaving a
-  finished plan presented as pending work. Update every link to its new location.
-- Remove completed items from the open backlog in `SPEC.md`; retain only genuinely open
-  follow-ups there. The milestone and archived plan retain the completed history and its
-  verification evidence.
-- Do not archive this file while unchecked work remains. A partial release updates the
-  relevant documentation and leaves the remaining TODO visible here.
+This section recorded the closing rules while the work was in flight; it now records what
+was actually done, so a later reader can tell a finished closeout from a partial one.
 
-## 7. Resume point
+- The file stayed an active TODO until the last goal landed, and each item was checked only
+  against its own test, parity, screenshot-review or other cited evidence. The evidence for
+  each goal is a section of the [milestone log](../milestones/UX-ADOPTION.md); no item here
+  is its own proof.
+- The normative and user-facing documentation was updated in the same workstream:
+  `SPEC.md` (§12.2 now points here and lists only genuinely open follow-ups),
+  `FILE-FORMAT.md` (resource payload grammar, nested-group invariants, ordering rules),
+  ADR-0006 (document-scoped icons), `ARCHITECTURE.md` (parent projection, resource
+  resolution) together with its `.pcd` sources under `docs/architecture/`, `USER-GUIDE.md`
+  (Diagrams home, containers and ordering, icons and images, offline), `CHANGELOG.md` (one
+  entry per shipped capability) and the milestone log.
+- The finished plan was moved to `docs/archive/ux-adoption-plan.md` rather than left in
+  place looking pending, and every link to both files was repointed and resolved.
+- `SPEC.md` kept only the follow-ups that are still open instead of deleting the
+  workstream: the Properties body scrolling under a non-opaque header, the single notice
+  style reading as an error, and resizing a boundary not re-evaluating existing members.
+- The final goal ran the full gate — unit and browser suites, uninstrumented performance
+  budgets, corpus parity, Go analysis and complexity, docs, self-contained, repo-clean and
+  whitespace checks — and the worktree was clean afterwards.
 
-Requirements clarification is complete, including full enclosure, nested containers, and
-selection-triggered animation. The current application was previously built and selected
-shell, flow-highlighting, and icon-manager Playwright scenarios passed. Those baseline
-checks do not verify any requirement in this proposed update.
+## 7. Where to look now
 
-Next action, when implementation is requested: approve and start Goal 0 in the linked
-implementation plan, then proceed through its dependency graph with evidence recorded here.
+There is nothing to resume. To change behavior this workstream introduced, start from the
+normative text rather than from here: `SPEC.md` for the requirement, `FILE-FORMAT.md` for
+the grammar, `ARCHITECTURE.md` for module ownership, `USER-GUIDE.md` for what a reader is
+promised. To see how a decision was reached and what proved it, read the matching goal
+section of the [milestone log](../milestones/UX-ADOPTION.md); to see the plan's own
+division of work, read the [archived plan](ux-adoption-plan.md).

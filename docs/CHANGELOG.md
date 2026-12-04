@@ -55,6 +55,60 @@ milestone-aligned minors. Dates are UTC.
   keeps its own animation layer, so ending playback in one place cannot erase what another
   is showing. Nothing changes visually when there is only one of them.
 
+## Unreleased — the payloads stop shouting and the file stays readable
+
+- The code view **folds resource payloads** by default. Instead of thirty lines of encoded PNG
+  between two objects you see `icon logo { image/svg+xml · 312 B · 3 lines }` on one line, and
+  the `icon` header and its closing brace stay visible, so the shape of the file is never
+  hidden — only its bulk. A declaration holding the caret is never folded away; a search match
+  or a canvas reveal opens the declaration that hides the text it is looking for, and re-folds
+  it when the query moves on; a declaration you unfolded yourself stays open.
+- **Copy structure** copies the same drawing through the canonical printer with the resource
+  declarations left out, so every object keeps its `icon <handle>` reference and nothing has to
+  be pattern-stripped. It is offered only for code that parsed and was applied, explains itself
+  when it is not (the error line, or that the edit is still being applied), and reports a
+  refused clipboard as a failure rather than a success.
+- Folding is a view: normal copy still yields the exact document, payloads included, and the
+  file on disk is unchanged.
+- See [FILE-FORMAT §3.1](FILE-FORMAT.md) and [the user guide](USER-GUIDE.md#code-view-source-of-truth).
+
+## Unreleased — paste an image onto the object you selected
+
+- With exactly one object selected, pasting an image makes it that object's icon in **one undo
+  step**: the resource declaration and the assignment land together, and the handle is unique
+  (`logo`, `logo2`, …) against both the built-in names and the file's own declarations, so a
+  second paste cannot shadow the first. Refused bytes write nothing at all and say why inside
+  the canvas column, without taking the diagram, the selection or the text caret away.
+- **The bytes decide the format.** A file called `logo.png` that carries GIF bytes is a GIF and
+  is refused as one; the file name and the operating system's media type are never consulted.
+  PNG and JPEG are recognised by their signature, SVG by its first non-blank byte, and formats
+  this build cannot draw are refused rather than silently re-encoded. The size limits are
+  checked before any decoding, and an image the browser cannot decode is never stored, so the
+  canvas is never given something it would fail to draw.
+- The icon manager's add and replace forms take **SVG, PNG or JPEG** — as a file or a pasted
+  image — and a replaced handle keeps its id, label, position and comments while its media type
+  follows the new bytes.
+- See [FILE-FORMAT §3.1](FILE-FORMAT.md) and [the user guide](USER-GUIDE.md#icons-and-images).
+
+## Unreleased — an icon that cannot be drawn says so, once
+
+- One resolution answers "what should this handle draw?" for the canvas, the Diagrams home
+  previews, both exports, the icon picker's thumbnails and `panelcraft render`. A handle can
+  therefore no longer mean one picture in the editor and a different one in the file a
+  colleague opens.
+- A reference that cannot be drawn — the declaration is missing, the SVG breaks the allowlist,
+  the bytes disagree with the declared media type, or the payload is too large or will not
+  decode — draws the same dashed `?` square wherever the icon would have been and leaves the
+  object usable. The reason is named rather than implied: the object's accessible name reads
+  *system Shop, icon logo cannot be drawn: unsafe-svg (script)*, and a repaired icon lands in
+  exactly the space the placeholder held.
+- Icon payloads in a file written by another tool never passed through this editor, so SVG
+  source is re-checked against the allowlist at render and rasters are verified — canonical
+  Base64, declared media type against the bytes' signature, the size limits, and the image's
+  own header for its pixel size — instead of being trusted.
+- See [the document-scoped icons ADR](adr/0006-document-scoped-icons.md) and
+  [the user guide](USER-GUIDE.md#icons-and-images).
+
 ## Unreleased — Diagrams home, and the session it must not cost you
 
 - The application now opens on a **Diagrams** home: one preview card per `.pcd` file,

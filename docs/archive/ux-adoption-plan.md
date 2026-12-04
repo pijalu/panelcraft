@@ -1,8 +1,10 @@
 # Diagram browser and canvas adoption — implementation plan
 
-**Status:** Goals 0–9 complete; Goals 10–12 pending
-**Requirements:** [Diagram browser and canvas adoption UX](UX-ADOPTION-UPDATE.md)
-**Evidence log:** [Diagram browser and canvas adoption](milestones/UX-ADOPTION.md) — decisions,
+**Status:** complete and archived — all twelve goals shipped (2026-12-04). Kept as the
+record of how the work was divided; the shipped behavior is described in the normative
+docs instead.
+**Requirements:** [Diagram browser and canvas adoption UX](ux-adoption-requirements.md)
+**Evidence log:** [Diagram browser and canvas adoption](../milestones/UX-ADOPTION.md) — decisions,
 per-goal command output, screenshot review, handoffs
 **Purpose:** divide the approved UX into independently completable goals without weakening
 format parity, local-only behavior, accessibility, undo, or existing playback semantics.
@@ -54,8 +56,8 @@ run successfully and its evidence has been recorded.
 | 8 | done | Resource folding and parser-driven structure copy | 1 | Goals 3, 5, 6, 9 |
 | 9 | done | Behavior-preserving animation-channel isolation | 0 | Goals 1, 2, 4 |
 | 10 | done | Selection-driven simultaneous connection emphasis | 5, 9 | Goals 7, 8; serialize shared shell edits |
-| 11 | pending | Container gestures, membership editor, ordering commands | 3, 5 | Goal 8; serialize shared shell edits |
-| 12 | pending | Integrated acceptance, performance, release docs, archival | 1–11 | None |
+| 11 | done | Container gestures, membership editor, ordering commands | 3, 5 | Goal 8; serialize shared shell edits |
+| 12 | done | Integrated acceptance, performance, release docs, archival | 1–11 | None |
 
 Execution waves:
 
@@ -180,11 +182,11 @@ and spark count come from each link, not a shared playback step override.
 
 ### Goal 0 — Ratify contracts and acceptance fixtures
 
-**Status:** done — decisions and evidence in the [milestone log](milestones/UX-ADOPTION.md).
+**Status:** done — decisions and evidence in the [milestone log](../milestones/UX-ADOPTION.md).
 
-**Windows ratified:** [ADR-0006 amendment](adr/0006-document-scoped-icons.md), `FILE-FORMAT.md`
+**Windows ratified:** [ADR-0006 amendment](../adr/0006-document-scoped-icons.md), `FILE-FORMAT.md`
 §3.1 (resources), §3.4 (containers), errata E-28–E-31, and the interaction contract in
-[UX contract §2.6](UX-ADOPTION-UPDATE.md).
+[UX contract §2.6](ux-adoption-requirements.md).
 
 **Objective:** turn the agreed UX into exact format, geometry, animation, accessibility,
 and compatibility contracts before production code changes.
@@ -361,7 +363,7 @@ Run existing copy/delete and stacking suites as well when their shared code is t
 
 ### Goal 4 — Read-only preview renderer
 
-**Status:** done — implementation and evidence in the [milestone log](milestones/UX-ADOPTION.md#goal-4--read-only-document-preview-renderer).
+**Status:** done — implementation and evidence in the [milestone log](../milestones/UX-ADOPTION.md#goal-4--read-only-document-preview-renderer).
 
 **Objective:** extract an isolated, cancellable preview pipeline reusable by Diagrams cards
 and CLI rendering, without changing the editor's appearance.
@@ -575,7 +577,7 @@ bash scripts/check-docs.sh
 **Objective:** make animation layers and player controls owner-scoped so selection emphasis
 cannot clear, pause, settle, or duplicate playback/camera work.
 
-**Status:** done — implementation and evidence in the [milestone log](milestones/UX-ADOPTION.md#goal-9--animation-channels-isolated-without-changing-playback).
+**Status:** done — implementation and evidence in the [milestone log](../milestones/UX-ADOPTION.md#goal-9--animation-channels-isolated-without-changing-playback).
 
 **Mode:** behavior-preserving refactor; no selection feature in this goal.
 
@@ -617,7 +619,7 @@ npx playwright test e2e/flow01-canvas-flows.spec.ts e2e/s3-flows.spec.ts e2e/flo
 **Objective:** selecting one object immediately and repeatedly animates every incident
 connector with its own speed, sparks, direction, and bidirectional settings.
 
-**Status:** done — implementation and evidence in the [milestone log](milestones/UX-ADOPTION.md#goal-10--selection-driven-simultaneous-connection-emphasis).
+**Status:** done — implementation and evidence in the [milestone log](../milestones/UX-ADOPTION.md#goal-10--selection-driven-simultaneous-connection-emphasis).
 
 **Test-first slices**
 
@@ -658,6 +660,8 @@ npx playwright test e2e/selection-emphasis.spec.ts e2e/flow01-canvas-flows.spec.
 
 **Objective:** deliver the full-enclosure drawing interaction, nested visual hierarchy,
 manual membership editing, and four ordering commands through shared pure operations.
+
+**Status:** done — implementation and evidence in the [milestone log](../milestones/UX-ADOPTION.md#goal-11--container-drawing-membership-and-ordering).
 
 **Test-first slices**
 
@@ -706,6 +710,9 @@ Run the full canvas/E2E suite before handoff because pointer modes and selection
 
 **Objective:** prove the combined UX rather than only its isolated parts, then close or
 explicitly carry every requirement with evidence.
+
+**Status:** done — the six scenarios and the full gate are recorded in the
+[milestone log](../milestones/UX-ADOPTION.md#goal-12--integrated-acceptance-performance-documentation-and-archival).
 
 **Integrated scenarios**
 
@@ -773,7 +780,7 @@ and the worktree is clean after generated artifacts.
 
 The matrix states *what* must be proven. The **named** unit and browser cases, the
 existing tests that intentionally change, and the recorded command output live in the
-[milestone log](milestones/UX-ADOPTION.md) — one list, not two copies that drift apart.
+[milestone log](../milestones/UX-ADOPTION.md) — one list, not two copies that drift apart.
 
 | Requirement | Pure/unit evidence | Browser evidence | Non-regression evidence |
 |---|---|---|---|
