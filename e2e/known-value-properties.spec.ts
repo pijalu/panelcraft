@@ -47,7 +47,17 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(props).toBeVisible();
 
     // Task order is a DOM fact, not a persisted-preference coincidence.
-    expect(await sectionOrder(page)).toEqual(['identity', 'style', 'metadata', 'hierarchy', 'advanced']);
+    expect(await sectionOrder(page)).toEqual([
+      'identity',
+      'style',
+      'metadata',
+      'hierarchy',
+      'container',
+      'advanced',
+    ]);
+    // Membership and the ordering commands sit with the object they act on.
+    await expect(page.getByTestId('prop-contained-by')).toBeVisible();
+    await expect(page.getByTestId('prop-order-front')).toBeVisible();
     await expect(page.getByTestId('section-identity').locator('[data-testid="prop-style-icon"]')).toHaveCount(1);
 
     // One combobox: a single trigger with a value, no second handle editor.

@@ -454,8 +454,11 @@ another.
 > below are reported by validation, and the corpus cases `nested-groups`,
 > `sem-group-cycle` and `sem-group-multiparent` pin them. The membership and
 > ordering rules below are implemented as pure operations in
-> `web/src/engine/model/containment.ts` and `web/src/engine/model/stackingOps.ts`;
-> the canvas gestures that call them arrive with the container-interaction goal.
+> `web/src/engine/model/containment.ts` and `web/src/engine/model/stackingOps.ts`,
+> and the canvas calls exactly those operations: the armed group tool draws a
+> boundary, a create/move/resize commits geometry, membership and automatic
+> stacking as one undo step, and Properties → Container edits membership and runs
+> the four ordering commands.
 
 A `group` is a boundary with members, and boundaries may nest. Membership has
 exactly **one author**: the group lists its members with `contains`, and no member

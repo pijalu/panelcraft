@@ -144,6 +144,23 @@ function isEligibleParent(
   return ancestors.length + 1 + height <= MAX_GROUP_DEPTH;
 }
 
+/**
+ * Why a manual parent choice (`Contained by` in the properties panel) is not
+ * available: the candidate is the object itself, the choice would close a
+ * membership cycle, or the resulting chain would break the nesting limit.
+ * Geometry is deliberately not consulted — a manual choice is the author's
+ * decision and the next geometry gesture recalculates it (FILE-FORMAT §3.4,
+ * rule 6).
+ */
+export type ParentBlock = 'self' | 'cycle' | 'depth';
+
+export function parentBlock(doc: Doc, id: string, groupId: string): ParentBlock | undefined {
+  if (id === groupId) return 'self';
+  const ancestors = ancestorsOf(doc, groupId);
+  if (ancestors.includes(id)) return 'cycle';
+  return ancestors.length + 1 + subtreeHeight(doc, id) <= MAX_GROUP_DEPTH ? undefined : 'depth';
+}
+
 /** The chosen direct parent of `id`, or `undefined` when nothing valid encloses it. */
 export function chooseParent(doc: Doc, geometry: GeometryMap, id: string): Obj | undefined {
   return candidateParents(doc, geometry, id)[0];

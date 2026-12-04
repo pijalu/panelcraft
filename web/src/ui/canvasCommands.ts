@@ -60,6 +60,11 @@ export function pasteClipboard(
     id: map.get(o.id)!,
     x: o.x + offset.x,
     y: o.y + offset.y,
+    // membership travels with a copied boundary, but only for members that
+    // travelled with it — a pasted group never claims the source objects
+    contains: o.contains === undefined
+      ? undefined
+      : o.contains.map((member) => map.get(member)).filter((member): member is string => member !== undefined),
     // a pasted copy has a new identity, so any explicit size stays but the
     // derived label lines are recomputed by the controller
     lines: undefined,

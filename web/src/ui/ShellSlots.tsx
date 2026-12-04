@@ -5,7 +5,12 @@
 import type { ComponentChildren } from 'preact';
 import { PanelRail } from './PanelChrome';
 import { Palette } from './Palette';
-import { PropertiesPanel, type GeneralProps, type HierarchyProps } from './PropertiesPanel';
+import {
+  PropertiesPanel,
+  type ContainerProps,
+  type GeneralProps,
+  type HierarchyProps,
+} from './PropertiesPanel';
 import { DepsPanel } from './deps/DepsPanel';
 import { FlowPanel, type FlowPanelProps } from './flows/FlowPanel';
 import { propTarget } from './flows/flowTargets';
@@ -130,9 +135,10 @@ function PropertiesTarget(props: PropsSlotProps) {
   if (target.kind === 'flow' && props.flow !== null && props.flow !== undefined) {
     return <FlowPanel {...props.flow} />;
   }
+  const obj = target.kind === 'object' ? target.object : null;
   return (
     <PropertiesPanel
-      obj={target.kind === 'object' ? target.object : null}
+      obj={obj}
       link={target.kind === 'link' ? target.link : null}
       nameFieldRef={props.nameFieldRef}
       linkLabelRef={props.linkLabelRef}
@@ -148,6 +154,25 @@ function PropertiesTarget(props: PropsSlotProps) {
       onManageIcons={props.onManageIcons}
       hierarchy={props.hierarchy}
       general={props.general}
+      container={obj !== null && props.ctrl !== null ? containerProps(props.ctrl, obj) : undefined}
     />
   );
+}
+
+/**
+ * Container facts of the selected object, read from the controller so the panel
+ * and the canvas cannot disagree about membership or ordering. Rebuilt on every
+ * render, which is exactly when the selection or the document changed.
+ */
+function containerProps(ctrl: CanvasController, obj: DiagramObject): ContainerProps {
+  const names = new Map(ctrl.snapshot.objects.map((o) => [o.id, o.name && o.name.length > 0 ? o.name : o.id]));
+  return {
+    parent: ctrl.containedBy(obj.id),
+    candidates: ctrl.containmentCandidates(obj.id),
+    members: ctrl.membersOf(obj.id).map((id) => ({ id, name: names.get(id) ?? id })),
+    onSetParent: (id, groupId) => ctrl.setContainedBy(id, groupId),
+    onRemoveMember: (id) => ctrl.setContainedBy(id, null),
+    onOrder: (command) => ctrl.orderSelected(command),
+    canOrder: (command) => ctrl.canOrder(command),
+  };
 }

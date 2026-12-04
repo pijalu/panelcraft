@@ -2,7 +2,7 @@
 
 # UX-ADOPTION — Diagram browser and canvas adoption
 
-**Status:** in progress — Goals 0–6 complete, Goals 7–12 pending.
+**Status:** in progress — Goals 0–11 complete, Goal 12 pending.
 **Logged:** 2026-11-20
 **Requirements:** [Diagram browser and canvas adoption UX](../UX-ADOPTION-UPDATE.md)
 **Plan:** [Goal-ready implementation plan](../UX-ADOPTION-IMPLEMENTATION-PLAN.md)
@@ -34,7 +34,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | 8 | done | Resource folding, parser-driven structure copy | [§ Goal 8](#goal-8--resource-folding-and-structure-only-copy) |
 | 9 | done | Behavior-preserving animation-channel isolation | [§ Goal 9](#goal-9--animation-channels-isolated-without-changing-playback) |
 | 10 | done | Selection-driven simultaneous connection emphasis | [§ Goal 10](#goal-10--selection-driven-simultaneous-connection-emphasis) |
-| 11 | pending | Container gestures, membership editor, ordering commands | — |
+| 11 | done | Container gestures, membership editor, ordering commands | [§ Goal 11](#goal-11--container-drawing-membership-and-ordering) |
 | 12 | pending | Integrated acceptance, performance, docs, archival | — |
 
 ## Goal 0 — Ratify contracts and acceptance fixtures
@@ -1386,6 +1386,241 @@ Known risks: the emphasis loop length follows each link's own beat timeline (dwe
 Next goal and dependency status: Goal 11 (container gestures, membership editor, ordering
   commands) is independent of this animation work; the shell edit it shares with this goal is
   App.tsx's hook block
+Worktree/branch state: feat/ux-adoption
+```
+
+## Goal 11 — Container drawing, membership and ordering
+
+**Objective:** draw a container with the pointer and see it claim what it encloses; edit the same
+membership in Properties; move and resize objects so membership follows the geometry; and run the
+four ordering commands from both menu surfaces, each as one undo step.
+**Completed:** 2026-12-04.
+
+### Implemented
+
+- `web/src/ui/CanvasController.ts` — the gesture owner. The `group` stencil now **arms** a tool
+  (`armBoundaryTool`): the canvas takes a crosshair cursor and a description, and it takes focus,
+  because a press that leaves focus in the code editor would swallow `Escape`. A press then starts
+  a `draw` mode instead of a pick: dragging paints the rectangle and releasing calls
+  `addGroupAt(rect)`, which stores the drawn rectangle as an explicit `size` so the boundary does
+  not shrink back to its label on the next load; a press that never becomes a drag keeps the
+  default placement (`addObject('group', at)`), so a click is still a click. `Escape`
+  (`cancelGesture`) disarms and leaves the document untouched. The quick-add key and palette
+  drag-and-drop keep immediate placement, which is what `e2e/p0-regressions.spec.ts` ("a group
+  survives a reload with its size") and `e2e/bugs-palette-add.spec.ts` pin.
+- `web/src/ui/CanvasController.ts` — membership on commit. `reconcileMembership(objects, touched,
+  createdBoundary?)` is the single call every commit path uses, and it delegates every rule to the
+  pure Goal 3 operations: `reconcileContainment` decides parentage (full enclosure including
+  touching edges, smallest area, document-order ties, cycle and eight-level refusal) and
+  `stackBoundaryBelowContents` places a newly drawn boundary directly below the members it just
+  claimed. `addObject` reconciles at creation; `commitDrag` snapshots the objects before the
+  gesture, reconciles, and pushes **one** history command carrying both positions and `contains`;
+  `commitResize` reconciles the resized id and applies the whole result as one step; `addGroupAt`
+  extends the touched set with every root the new boundary fully encloses and commits geometry,
+  membership and stacking together; `deleteSelection` prunes membership so a deleted member leaves
+  no stale `contains`; `pasteClipboard` remaps membership through the new-id map so a pasted
+  boundary claims only what travelled with it.
+- `web/src/ui/canvasModel.ts` *(new)* — the adapters between the canvas's object list and the pure
+  operations: `objectsAsDoc`, `geometryOf`, `applyField` (write back only `contains` or only `z`,
+  keeping untouched objects identical), `pruneCanvasMembership`, `parentOfObject`,
+  `membersOfObject`. Kept separate so the controller stays about gestures and the mapping stays
+  testable on its own.
+- `web/src/ui/CanvasController.ts` — prospective-parent feedback. `paintProspectiveParents` marks
+  the would-be parent with `pc-prospective-parent` during a drag and `commitMode` clears it, so the
+  drawing shows where an object *would* land while the document still says where it *is*. The
+  panel/undo assertions in `containerCommands.test.ts` pin that the mid-gesture document is
+  unchanged.
+- `web/src/ui/CanvasController.ts` + `web/src/ui/CanvasMenu.tsx` — ordering. `orderSelected` is the
+  one entry point; `ORDER_OPS` maps the four commands to the pure `bringToFront` / `bringForward` /
+  `sendBackward` / `sendToBack`, and `canOrder` disables a command that would change nothing (so no
+  empty history entry). The context menu keeps its documented budget: the four commands live
+  *inside* the existing Arrange submenu next to alignment and distribution, and the top level did
+  not grow.
+- `web/src/ui/PropertiesPanel.tsx` + `web/src/ui/ShellSlots.tsx` — the membership editor. A new
+  `container` section (after hierarchy, before advanced) holds **Contained by** — `None` plus every
+  candidate container, with a choice that would group an object inside itself or nest past eight
+  levels present but disabled and carrying its reason as text and title — the selected container's
+  **direct members** with a per-row remove, and the four ordering buttons. `ShellSlots` builds the
+  props from the controller, so the panel is a view over the same commands rather than a second
+  implementation.
+- `web/src/engine/model/containment.ts` — `parentBlock(doc, id, groupId)` returns why a parent is
+  refused (`'self' | 'cycle' | 'depth'`); the panel and the pure `candidateParents` use it, so the
+  disabled option and the engine's refusal cannot drift apart.
+- `web/src/engine/model/merge.ts` + `web/src/workspace/workspace.ts` — `contains` carried through the
+  canvas and the document projection. The distinction that matters: `contains === undefined` means
+  "this projection never knew about membership", so a partial canvas projection merged into an
+  authored document does not wipe membership; an empty list means "known to have no members" and
+  drops the attribute on save.
+- `web/src/ui/app.css`, `web/src/ui/strings.ts` — the group boundary reads as a boundary (muted
+  dashed stroke), the prospective parent and the enclosed set are accent-tinted, the armed canvas
+  shows a crosshair, and every new control has a spelled-out label (no tag, no unlabelled icon).
+- `docs/USER-GUIDE.md` — a *Containers and ordering* section and the context-menu paragraph, which
+  now names the four ordering commands where they actually are.
+
+### Tests added
+
+- `web/src/ui/containerCommands.test.ts` *(new, 21 cases)* — the canvas paths, driven through real
+  pointer events on a real SVG: a created object joins the boundary that encloses it and a partial
+  overlap does not; the smallest enclosing boundary wins and an equal-area tie falls back to
+  document order; a drag out of the boundary removes membership and a single undo restores geometry
+  and membership together; a resize into the boundary adds it (driven through the north-west
+  selection handle, i.e. the same `commitResize` path a person uses); membership set and removed
+  from the panel, including the no-op that must not record history; a cycle is refused through
+  `containmentCandidates`; each of the four ordering commands moves the visual order
+  (`stackObjects`), `canOrder` is false at both extremes, and each command is one undo step; a
+  drawn boundary claims the enclosed roots and is stacked below them in one step; a click keeps
+  default placement and disarms; `Escape` disarms with no document change; a drag disarms and
+  records the explicit size; delete prunes membership; paste claims only copied members; rename
+  keeps membership.
+- `web/src/ui/PropertiesPanel.test.tsx` — 5 cases for the new section: the option list with the
+  disabled choice and its reason text/title, the change and remove callbacks, the member list, the
+  four order buttons with their disabled states, and the member list staying out of a non-container
+  selection.
+- `e2e/container-membership.spec.ts` *(new, light and dark + one narrow viewport)* — real pointer and
+  keyboard input only: `Escape` on the armed tool leaves three objects and no `group` in the text;
+  drawing a rectangle produces the boundary, `contains a b` and `z -1` in the saved document, and a
+  single undo removes geometry, membership and order together (redo restores them); Properties
+  clears and restores **Contained by** and removes a direct member, each with one undo; dragging a
+  member out and back re-derives membership; the context menu's Arrange group runs *Bring to front*
+  and the document records `z 1` while the object layer paints it last; the same from the Properties
+  button, with *Bring forward* disabled at the top; the quick-add key places a boundary with no
+  pointer and does not arm the tool; an axe scan with `wcag2a`/`wcag2aa`/`wcag21aa` reports no
+  violation; and at 480 px the container controls are reachable in the Properties drawer and fit it.
+- `e2e/doc01-context-menu.spec.ts` — the old "no stacking command is advertised" guard is now a
+  positive assertion: the Arrange group is exactly the documented alignment items plus the four
+  ordering commands, the top level did not grow, and the user guide documents every label and
+  **Contained by**. The guard was replaced, not deleted.
+- `e2e/known-value-properties.spec.ts` — its section-order contract gains `container` between
+  `hierarchy` and `advanced`, and now also asserts the membership and ordering controls are present
+  for a plain object selection.
+
+### Evidence actually run
+
+```bash
+$ npx vitest run web/src/engine/model web/src/ui/CanvasController.test.ts web/src/ui/PropertiesPanel.test.tsx
+ Test Files  13 passed (13)
+      Tests  251 passed (251)
+
+$ npx vitest run web/src/ui/containerCommands.test.ts
+ Test Files  1 passed (1)
+      Tests  21 passed (21)
+
+$ npm run check                  # tsc (both configs) + eslint: clean, exit 0
+$ npm test
+ Test Files  197 passed (197)
+      Tests  2266 passed (2266)  # 2248 before this goal; coverage thresholds green
+$ npm run build                  # ok
+$ npx playwright test e2e/container-membership.spec.ts e2e/doc01-context-menu.spec.ts e2e/p0-regressions.spec.ts
+  9 passed (8.1s)                # the goal's own scenarios + the two guards it touches
+$ npx playwright test            # whole suite
+  377 passed, 2 failed (2.3m)    # both failures were known-value-properties' section order,
+                                 # which this goal extends on purpose (see Tests added)
+$ npx playwright test e2e/known-value-properties.spec.ts
+  4 passed (2.9s)
+$ npx playwright test            # whole suite, after that one test update
+  379 passed (2.3m)
+$ bash scripts/check-docs.sh
+ check-docs: OK — 9 docs, all links resolve, .pcd blocks valid
+$ bash scripts/check-jargon.sh main
+ OK — no opaque identifier-only references added since main
+
+# the goal's recorded verify command, run as one chain after committing:
+$ npx vitest run web/src/engine/model web/src/ui/CanvasController.test.ts web/src/ui/PropertiesPanel.test.tsx \
+    && npm run check && npm test && npm run build \
+    && npx playwright test e2e/container-membership.spec.ts e2e/doc01-context-menu.spec.ts e2e/p0-regressions.spec.ts \
+    && bash scripts/check-docs.sh
+ Test Files  13 passed (13) / Tests  251 passed (251)
+    (tsc + eslint: clean)
+ Test Files  197 passed (197) / Tests  2266 passed (2266)
+    (build ok)
+   9 passed (8.1s)               # container membership + DOC-01 + P0 regressions
+ check-docs: OK — 9 docs, all links resolve, .pcd blocks valid
+ exit 0
+$ bash scripts/check-selfcontained.sh && bash scripts/check-repo-clean.sh
+  both OK                        # no external origins in the bundle, no generated content
+                                 # tracked, worktree clean
+```
+
+### Screenshot/vision review
+
+Captures: `container-membership-{light,dark}.png`,
+`container-membership-properties-{light,dark}.png`, `container-membership-narrow.png` and
+`container-membership-narrow-canvas.png` (artifacts under `test-results/screenshots/`). No shell
+chrome moved, so the curated set in `e2e/goldens/` is unchanged.
+
+| Surface | Finding |
+|---|---|
+| Drawn boundary | Dashed muted outline with the name at its top-left, eight handles when selected, contents painted above it — the boundary is visibly behind what it holds in both themes |
+| Membership editor | `CONTAINER` section: **Contained by** as a full-width select, **Direct members** as name + *Remove* rows, **Arrange** as four stacked buttons; the two impossible commands are visibly disabled at the bottom of the stack |
+| Code view | The saved document agrees with the panel at every step (`contains …`, `size 480 160`, `z -1`), which is why the captures are taken with the code view open |
+| Narrow drawer | At 480 px the same controls fit the Properties drawer; the capture is taken after scrolling the section into view and the spec asserts the button's bottom-right corner stays inside 480×900, so a clipped control fails the run rather than the review |
+| Contrast | The section labels carry the same muted token as their neighbours; `pc-prospective-parent` reuses the accent, so nothing new was introduced to check |
+
+Two pre-existing observations, recorded rather than fixed here: the Properties body scrolls under a
+non-opaque header, so a scrolled panel can show a clipped row beneath the title; and every notice,
+including "Undone: remove from container", uses the single notice style, which reads as an error.
+Neither is caused by this goal.
+
+### Decisions and trade-offs
+
+- **A palette click on the group stencil arms, it does not place.** Clicking still cannot lose the
+  ability to add a container, so the armed tool's click branch falls through to the default
+  placement; only the drag is new. Palette drag-and-drop and the quick-add key were deliberately
+  left alone, because two regression specs pin them and "press a key, get a shape" must not acquire
+  a hidden mode.
+- **Reconciliation is scoped to what the gesture touched.** Growing a boundary around an object will
+  not adopt it until that object is itself moved or resized. The alternative — re-evaluating the
+  document on every commit — would silently rewrite membership the author never touched, and would
+  make one drag rewrite unrelated parts of the file.
+- **Membership order is append-on-add.** Removing and re-adding a member moves it to the end of
+  `contains`, which is why a capture taken after those steps reads `contains b a`. The list has no
+  semantic order, the panel and the document show the same order, and the alternative (re-sorting on
+  every edit) would churn lines the author did not change.
+- **One entry point per command across both surfaces.** The context menu and the Properties buttons
+  call the same `orderSelected` / `setContainedBy`, so the two surfaces cannot disagree; the specs
+  exercise both.
+- **The section is called *Arrange* in both places** even though the Properties group holds only the
+  four ordering commands: the shared name is what makes the same four commands findable in both
+  surfaces, and each button still names exactly what it does.
+
+### Handoff
+
+```text
+Goal and scope: 11 — container drawing, membership editor, ordering commands
+Completed behavior: the group stencil arms a boundary tool (drag draws the rectangle and claims
+  every fully enclosed root, click keeps the default placement, Escape cancels with no document
+  change); creating, moving or resizing an object or group shows the prospective parent during the
+  gesture and commits geometry, the affected membership and the automatic stacking below contents as
+  one undo step; Properties → Container sets and clears the retaining boundary (refused choices
+  listed with their reason) and removes direct members; Bring to front / Bring forward / Send
+  backward / Send to back run from the context menu's Arrange group and from Properties, act on the
+  visual order as one contiguous block, and are one undo step each
+Files/contracts changed: web/src/ui/CanvasController.ts (armed tool, draw mode, membership on commit,
+  ordering), web/src/ui/canvasModel.ts (new), web/src/ui/CanvasMenu.tsx, web/src/ui/PropertiesPanel.tsx,
+  web/src/ui/ShellSlots.tsx, web/src/ui/canvasCommands.ts (paste remap), web/src/ui/App.tsx
+  (palette click arms the group tool), web/src/ui/app.css, web/src/ui/strings.ts,
+  web/src/engine/model/containment.ts (parentBlock), web/src/engine/model/merge.ts (contains carried,
+  absent means unknown), web/src/workspace/workspace.ts, web/src/ui/containerCommands.test.ts (new),
+  web/src/ui/PropertiesPanel.test.tsx, e2e/container-membership.spec.ts (new),
+  e2e/doc01-context-menu.spec.ts, e2e/known-value-properties.spec.ts, docs/USER-GUIDE.md,
+  docs/FILE-FORMAT.md §3.4 status, docs/CHANGELOG.md, docs/milestones/UX-ADOPTION.md
+Tests actually run: commands and output above — 2266 unit tests, the goal's 9 browser scenarios,
+  and the whole 379-scenario browser suite green
+Screenshot/vision evidence: light/dark canvas + Properties captures and both narrow captures
+  reviewed; no shell chrome moved, so e2e/goldens/ is unchanged
+Decisions and ADR/spec references: FILE-FORMAT §3 and §3.4 (membership, ordering, automatic
+  stacking), plan §4 Goal 11 slices, UX contract §2.6 (keyboard-only placement and Arrange reachable
+  as form controls), agents.md on no unverified claims, no weakened tests and no new dependencies
+Remaining unchecked work: none in this goal
+Known risks: resizing a boundary does not re-evaluate members it already holds (documented above);
+  the group quick-add key is 8, its palette position, which is easy to mistake for 7 — the spec now
+  says so; Playwright cannot click a container's interior through a locator because the outline has
+  no painted fill, so the browser spec clicks world points the way a person does (adding
+  pointer-events to the outline would make the DOM, not the canvas hit test, decide what a click
+  selects)
+Next goal and dependency status: Goal 12 (integrated acceptance, performance budgets, docs,
+  archival) is unblocked; it should re-read the two pre-existing panel findings above before the
+  docs pass
 Worktree/branch state: feat/ux-adoption
 ```
 

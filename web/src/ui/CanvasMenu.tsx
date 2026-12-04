@@ -39,6 +39,16 @@ function alignItems(ctrl: CanvasController, enabled: boolean): MenuItem[] {
   ];
 }
 
+/** The four ordering commands, in the order they stack (FILE-FORMAT §3). */
+function orderItems(ctrl: CanvasController): MenuItem[] {
+  return [
+    { id: 'bring-to-front', label: s('Bring to front'), onSelect: () => ctrl.orderSelected('front'), disabled: !ctrl.canOrder('front') },
+    { id: 'bring-forward', label: s('Bring forward'), onSelect: () => ctrl.orderSelected('forward'), disabled: !ctrl.canOrder('forward') },
+    { id: 'send-backward', label: s('Send backward'), onSelect: () => ctrl.orderSelected('backward'), disabled: !ctrl.canOrder('backward') },
+    { id: 'send-to-back', label: s('Send to back'), onSelect: () => ctrl.orderSelected('back'), disabled: !ctrl.canOrder('back') },
+  ];
+}
+
 /** Objects, edges, canvas: direct commands, then one Arrange group. */
 export function CanvasMenu({ ctrl, x, y, selectionCount, linkCount = 0, selection, onResetDiagramLayout, onClose }: CanvasMenuProps) {
   const many = selectionCount > 1;
@@ -50,7 +60,9 @@ export function CanvasMenu({ ctrl, x, y, selectionCount, linkCount = 0, selectio
   const arrange: MenuGroup = {
     id: 'arrange',
     label: s('Arrange'),
-    items: alignItems(ctrl, many),
+    // Alignment first (the common multi-selection task), then the four ordering
+    // commands. They stay inside Arrange, so the top-level menu gains no entry.
+    items: [...alignItems(ctrl, many), ...orderItems(ctrl)],
   };
   const items: ContextEntry[] = [
     {

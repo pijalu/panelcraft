@@ -203,3 +203,81 @@ describe('link controls (F-11/F-12)', () => {
     expect(patches[10]).toEqual({ speed: undefined });
   });
 });
+
+describe('container section (IR v16)', () => {
+  const container = (
+    over: Partial<Parameters<typeof PropertiesPanel>[0]['container'] & object> = {},
+    objOver: Partial<DiagramObject> = {},
+  ) => {
+    const calls: string[] = [];
+    const value = {
+      parent: null as string | null,
+      candidates: [
+        { id: 'g1', name: 'Outer', eligible: true },
+        { id: 'g2', name: 'Inner', eligible: false, reason: 'cycle' as const },
+      ],
+      members: [] as { id: string; name: string }[],
+      onSetParent: (id: string, groupId: string | null) => calls.push(`parent:${id}:${groupId ?? 'none'}`),
+      onRemoveMember: (id: string) => calls.push(`remove:${id}`),
+      onOrder: (command: string) => calls.push(`order:${command}`),
+      canOrder: (command: string) => command !== 'forward',
+      ...over,
+    };
+    render(
+      <PropertiesPanel
+        obj={obj(objOver)}
+        link={null}
+        onChangeObject={() => {}}
+        onChangeLink={() => {}}
+        container={value as Parameters<typeof PropertiesPanel>[0]['container']}
+      />,
+    );
+    return { calls, value };
+  };
+
+  it('offers Contained by with None and every group, explaining the unavailable ones', () => {
+    container();
+    const select = screen.getByTestId('prop-contained-by') as HTMLSelectElement;
+    expect(select.value).toBe('');
+    const options = [...select.options].map((o) => ({
+      value: o.value,
+      disabled: o.disabled,
+      text: o.textContent ?? '',
+      title: o.title,
+    }));
+    expect(options[0]).toMatchObject({ value: '', disabled: false });
+    expect(options[1]).toMatchObject({ value: 'g1', disabled: false });
+    // An invalid descendant is still listed, disabled, with the accessible reason.
+    expect(options[2]?.disabled).toBe(true);
+    expect(options[2]?.text).toContain('circular');
+    expect(options[2]?.title).toContain('circular');
+  });
+
+  it('commits a chosen group and a removal through one controller call each', () => {
+    const { calls } = container();
+    fireEvent.change(screen.getByTestId('prop-contained-by'), { target: { value: 'g1' } });
+    fireEvent.change(screen.getByTestId('prop-contained-by'), { target: { value: '' } });
+    expect(calls).toEqual(['parent:api:g1', 'parent:api:none']);
+  });
+
+  it('lists the direct members of a boundary and removes one', () => {
+    const { calls } = container({ members: [{ id: 'api', name: 'API' }] }, { kind: 'group', name: 'Tier' });
+    expect(screen.getByTestId('prop-member-api').textContent).toContain('API');
+    fireEvent.click(screen.getByTestId('prop-member-remove-api'));
+    expect(calls).toEqual(['remove:api']);
+  });
+
+  it('shows the four ordering commands, disabled when there is no neighbour', () => {
+    const { calls } = container();
+    expect((screen.getByTestId('prop-order-forward') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('prop-order-front') as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTestId('prop-order-front'));
+    fireEvent.click(screen.getByTestId('prop-order-backward'));
+    expect(calls).toEqual(['order:front', 'order:backward']);
+  });
+
+  it('hides the member list for a non-boundary object', () => {
+    container();
+    expect(screen.queryByTestId('prop-members')).toBeNull();
+  });
+});

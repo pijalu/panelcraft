@@ -32,6 +32,8 @@ export interface CanvasObjectLike {
   size?: { w: number; h: number };
   /** Optional integer stacking override (CX-03). */
   z?: number;
+  /** Direct members of a `group` boundary (FILE-FORMAT §3.4). */
+  contains?: string[];
   /** Custom key-value properties (F-11). */
   properties?: { key: string; value: string }[];
   /** Style overrides written into the object's `style` block (F-11). */
@@ -116,6 +118,7 @@ function mergeObject(existing: Obj | undefined, c: CanvasObjectLike): Obj {
   // explicit geometry (F-13): written only when the canvas knows it
   setField(o, 'size', c.size === undefined ? undefined : { w: c.size.w, h: c.size.h });
   setField(o, 'z', c.z);
+  mergeMembership(o, c.contains);
   // custom properties (F-11): an empty list drops the attribute entirely
   setField(
     o,
@@ -136,6 +139,17 @@ function mergeObject(existing: Obj | undefined, c: CanvasObjectLike): Obj {
   if (dashedStyle === undefined) delete o.style;
   else o.style = dashedStyle;
   return o;
+}
+
+/**
+ * Membership (FILE-FORMAT §3.4): the group owns `contains`, so an empty list
+ * drops the attribute rather than printing an empty statement. An *absent* list
+ * means the canvas does not know the field at all, and then the document keeps
+ * what it authored — a partial canvas projection never erases membership.
+ */
+function mergeMembership(o: Obj, contains: string[] | undefined): void {
+  if (contains === undefined) return;
+  setField(o, 'contains', contains.length > 0 ? [...contains] : undefined);
 }
 
 function mergeLinkStyle(style: StyleBlock | undefined, c: CanvasLinkLike): StyleBlock | undefined {

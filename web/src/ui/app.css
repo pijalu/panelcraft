@@ -995,6 +995,35 @@ body {
   color: var(--pc-warn);
 }
 
+/* Containers (IR v16): direct members and the four ordering commands. The
+   member row reuses the property-row layout so the panel keeps one rhythm. */
+.prop-row-list,
+.prop-order {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--pc-space-2);
+}
+
+.prop-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--pc-text-xs);
+}
+
+.prop-order .prop-action {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.prop-order .prop-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .prop-action {
   min-height: var(--pc-control-min);
   padding: var(--pc-space-1) var(--pc-space-2);
@@ -1561,6 +1590,29 @@ body {
 .pc-kind-group .pc-shape {
   fill: none;
   stroke-dasharray: 6 4;
+  /* A boundary is context, not content: it sits behind its members and reads
+     lighter than they do, so a nested parent never competes with the diagram. */
+  stroke: var(--pc-muted);
+  opacity: 0.85;
+}
+
+/* Prospective parent while a gesture runs: transient feedback only, never a
+   document change (FILE-FORMAT §3.4). */
+.pc-obj.pc-prospective-parent .pc-shape {
+  stroke: var(--pc-accent);
+  stroke-dasharray: none;
+  stroke-width: 2;
+  opacity: 1;
+}
+
+/* Members the armed boundary tool would claim when the rectangle is released. */
+.pc-obj.pc-draw-enclosed .pc-shape {
+  stroke: var(--pc-accent);
+  stroke-width: 2;
+}
+
+.pc-canvas.pc-tool-armed {
+  cursor: crosshair;
 }
 
 .pc-kind-system_ext .pc-shape {

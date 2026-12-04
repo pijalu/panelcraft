@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// DOC-01: the user guide's context-menu list must match the shipped menu, and the
-// guide must not advertise stacking commands that do not exist (CX-03 put
-// stacking order in Properties → Advanced instead).
+// DOC-01: the user guide's context-menu list must match the shipped menu. The
+// ordering commands used to be absent on purpose — layering was reachable only
+// from Properties → Advanced; the container work ships them, so this spec now
+// asserts they are present in the Arrange group — and that the top-level menu
+// did not grow four extra entries to hold them.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
@@ -39,12 +41,15 @@ const DOCUMENTED_SINGLE = [
   'Duplicate', 'Copy', 'Paste', 'Delete',
 ];
 
-/** Alignment and distribution live in the Arrange group (item 7). */
+/** Alignment, distribution and the four ordering commands live in Arrange. */
 const DOCUMENTED_ARRANGE = [
   'Align left', 'Align centre (horizontal)', 'Align right',
   'Align top', 'Align middle (vertical)', 'Align bottom',
   'Distribute horizontally', 'Distribute vertically', 'Equal size',
 ];
+
+/** The four ordering commands (FILE-FORMAT §3, "Ordering commands"). */
+const DOCUMENTED_ORDER = ['Bring to front', 'Bring forward', 'Send backward', 'Send to back'];
 
 const DOCUMENTED_MULTI = ['Align left', 'Distribute horizontally', 'Equal size'];
 
@@ -90,24 +95,28 @@ for (const theme of ['light', 'dark'] as const) {
     ]);
     await page.getByTestId('ctx-arrange').click();
     const arrangeLabels = await menu.locator('#arrange-menu').getByRole('menuitem').allInnerTexts();
-    expect(arrangeLabels.map((t) => t.trim())).toEqual(DOCUMENTED_ARRANGE);
+    expect(arrangeLabels.map((t) => t.trim())).toEqual([...DOCUMENTED_ARRANGE, ...DOCUMENTED_ORDER]);
     await capture(page, `doc01-context-menu-${theme}`);
     await axe(page);
     for (const label of DOCUMENTED_SINGLE) {
       await expect(menu.getByRole('menuitem', { name: label, exact: true })).toBeVisible();
     }
-    // No stacking command is advertised: layering lives in Properties.
-    for (const absent of ['Bring to front', 'Bring to back', 'Forward', 'Backward']) {
-      await expect(menu.getByRole('menuitem', { name: absent, exact: true })).toHaveCount(0);
+    // The four ordering commands are reachable and the menu budget held: the
+    // top-level list gained no entries, they live inside Arrange.
+    for (const label of DOCUMENTED_ORDER) {
+      await expect(menu.getByRole('menuitem', { name: label, exact: true })).toBeVisible();
+    }
+    for (const label of DOCUMENTED_ORDER) {
+      expect(labels.map((t) => t.trim())).not.toContain(label);
     }
     await page.keyboard.press('Escape');
 
     // The guide itself: documented commands present, unsupported claim gone.
     const guide = readFileSync('docs/USER-GUIDE.md', 'utf8');
-    for (const label of [...DOCUMENTED_SINGLE, ...DOCUMENTED_ARRANGE]) {
+    for (const label of [...DOCUMENTED_SINGLE, ...DOCUMENTED_ARRANGE, ...DOCUMENTED_ORDER]) {
       expect(guide, `USER-GUIDE must document "${label}"`).toContain(label);
     }
-    expect(guide).not.toMatch(/bring to front/i);
+    expect(guide).toContain('Contained by');
     expect(guide).toContain('Stacking order');
   });
 }

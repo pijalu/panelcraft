@@ -53,6 +53,12 @@ export interface CanvasObject {
   properties?: { key: string; value: string }[];
   /** Style overrides from the `style` block (F-11). */
   style?: { fill?: string; stroke?: string; text?: string; icon?: string };
+  /**
+   * Direct members of a `group` boundary (FILE-FORMAT §3.4, IR v16). Membership
+   * is group-owned: no member names its parent, so this list is the only
+   * authoring surface and the one parent projection every surface reads.
+   */
+  contains?: string[];
 }
 
 export interface CanvasLink {
@@ -138,6 +144,7 @@ export function stateToDoc(state: CanvasState): Doc {
     icon: o.icon,
     size: o.size === undefined ? undefined : { w: o.size.w, h: o.size.h },
     z: o.z,
+    contains: o.contains && o.contains.length > 0 ? [...o.contains] : undefined,
     properties: o.properties && o.properties.length > 0
       ? o.properties.map((p) => ({ key: p.key, value: p.value }))
       : undefined,
@@ -219,6 +226,7 @@ function docObjectFields(o: Obj): Omit<CanvasObject, 'x' | 'y' | 'w' | 'h'> {
     tags: o.tags,
     icon: o.icon,
     z: o.z,
+    contains: o.contains === undefined ? undefined : [...o.contains],
     dashed: o.style?.line === 'dashed' ? true : undefined,
     properties: o.properties?.map((p) => ({ key: p.key, value: p.value })),
     style: {

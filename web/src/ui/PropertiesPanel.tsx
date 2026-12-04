@@ -55,6 +55,24 @@ export interface GeneralProps {
   uploadMessage?: { kind: 'success' | 'error'; text: string } | null;
 }
 
+/**
+ * Container facts of one object (FILE-FORMAT §3.4): the group that owns it, the
+ * groups it may join, its own direct members when it is a boundary, and the four
+ * ordering commands. Plain data, so the panel stays presentational.
+ */
+export interface ContainerProps {
+  /** Direct parent group id, or null when the object is not a member. */
+  parent: string | null;
+  /** Every group as a `Contained by` choice; ineligible ones carry the reason. */
+  candidates: { id: string; name: string; eligible: boolean; reason?: 'self' | 'cycle' | 'depth' }[];
+  /** Direct members of the selected boundary, in authored order. */
+  members: { id: string; name: string }[];
+  onSetParent: (objectId: string, groupId: string | null) => void;
+  onRemoveMember: (memberId: string) => void;
+  onOrder: (command: 'front' | 'forward' | 'backward' | 'back') => void;
+  canOrder: (command: 'front' | 'forward' | 'backward' | 'back') => boolean;
+}
+
 export interface PropertiesPanelProps {
   obj: DiagramObject | null;
   link: DiagramLink | null;
@@ -82,6 +100,8 @@ export interface PropertiesPanelProps {
   hierarchy?: HierarchyProps;
   /** Diagram-wide controls shown when no object/link inspector owns the panel. */
   general?: GeneralProps;
+  /** Containers, membership and ordering of the selected object (IR v16). */
+  container?: ContainerProps;
 }
 
 /**
@@ -244,6 +264,93 @@ function IconIdentityField(props: {
   );
 }
 
+/** Why a `Contained by` choice is unavailable, in the user's words. */
+const BLOCK_REASON: Record<'self' | 'cycle' | 'depth', string> = {
+  self: 'the object is the group',
+  cycle: 'the grouping would be circular',
+  depth: 'this would nest deeper than 8 levels',
+};
+
+/**
+ * Containers and ordering for one object (FILE-FORMAT §3, §3.4). `Contained by`
+ * is an ordinary form control: Tab reaches it, arrows change it, a change is
+ * committed immediately and is one undo step. A boundary also lists its direct
+ * members, and the four ordering commands live here as well as in the canvas
+ * context menu — same controller calls, same behavior.
+ */
+function ContainerFields(props: { obj: DiagramObject; container: ContainerProps }) {
+  const { obj, container } = props;
+  const current = container.parent ?? '';
+  return (
+    <Section id="container" title={s('Container')} open>
+      <Field label={s('Contained by')}>
+        <select
+          data-testid="prop-contained-by"
+          value={current}
+          onChange={(e) => {
+            const value = (e.target as HTMLSelectElement).value;
+            container.onSetParent(obj.id, value === '' ? null : value);
+          }}
+        >
+          <option value="">{s('None')}</option>
+          {container.candidates.map((c) => (
+            <option
+              key={c.id}
+              value={c.id}
+              disabled={!c.eligible}
+              title={c.eligible ? undefined : s('Cannot contain: {reason}', { reason: BLOCK_REASON[c.reason ?? 'cycle'] })}
+            >
+              {c.eligible ? c.name : s('{name} — {reason}', { name: c.name, reason: BLOCK_REASON[c.reason ?? 'cycle'] })}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {obj.kind === 'group' && (
+        <div class="prop-row-list" data-testid="prop-members">
+          <span class="field-label">{s('Direct members')}</span>
+          {container.members.length === 0 && (
+            <p class="muted" data-testid="prop-members-empty">{s('No direct members')}</p>
+          )}
+          {container.members.map((member) => (
+            <div class="prop-row" key={member.id} data-testid={`prop-member-${member.id}`}>
+              <span class="prop-row-name">{member.name}</span>
+              <button
+                type="button"
+                class="prop-row-del"
+                data-testid={`prop-member-remove-${member.id}`}
+                aria-label={s('Remove {name} from this container', { name: member.name })}
+                onClick={() => container.onRemoveMember(member.id)}
+              >
+                {s('Remove')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div class="prop-order" data-testid="prop-order">
+        <span class="field-label">{s('Arrange')}</span>
+        {([
+          ['front', 'Bring to front'],
+          ['forward', 'Bring forward'],
+          ['backward', 'Send backward'],
+          ['back', 'Send to back'],
+        ] as const).map(([command, label]) => (
+          <button
+            key={command}
+            type="button"
+            class="prop-action"
+            data-testid={`prop-order-${command}`}
+            disabled={!container.canOrder(command)}
+            onClick={() => container.onOrder(command)}
+          >
+            {s(label)}{' '}
+          </button>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
 /** Object fields grouped into the four sections. */
 function ObjectFields(props: {
   obj: DiagramObject;
@@ -255,8 +362,9 @@ function ObjectFields(props: {
   projectIcons?: IconDecl[];
   onManageIcons?: () => void;
   hierarchy?: HierarchyProps;
+  container?: ContainerProps;
 }) {
-  const { obj, onChange, sections, onToggleSection, hierarchy } = props;
+  const { obj, onChange, sections, onToggleSection, hierarchy, container } = props;
   const open = (id: string): boolean => sections[id] !== false;
   return (
     <aside class="properties" data-testid="properties" aria-label={s("Properties")}>
@@ -327,6 +435,7 @@ function ObjectFields(props: {
           />
         </Section>
       )}
+      {container !== undefined && <ContainerFields obj={obj} container={container} />}
       <Section id="advanced" title={s("Advanced")} open={open('advanced')} onToggle={onToggleSection}>
         <Field label={s("Stacking order")}>
           <input
@@ -727,6 +836,7 @@ export function PropertiesPanel(props: PropertiesPanelProps) {
         projectIcons={props.projectIcons}
         onManageIcons={props.onManageIcons}
         hierarchy={props.hierarchy}
+        container={props.container}
       />
     );
   }

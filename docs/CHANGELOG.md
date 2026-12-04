@@ -4,6 +4,31 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — draw a container, edit its members, order what is on top
+
+- The **group** stencil now arms a boundary tool: drag a rectangle over the drawing and
+  releasing creates the container with exactly that rectangle, claiming every element it
+  fully encloses. A plain click still places a default-sized container, the quick-add key
+  still places one with no pointer at all, and **Escape** cancels the armed tool or an
+  in-flight rectangle without changing the file.
+- Membership follows enclosure. An element belongs to the smallest container that fully
+  encloses it, so an element inside two nested boundaries belongs to the inner one and a
+  partial overlap never adds anything. Moving or resizing an element re-derives only that
+  element's membership when the gesture ends — dragged out it leaves, dragged back in it
+  returns — and the would-be parent is highlighted *during* the drag as feedback only, so
+  the file changes once: geometry, membership and the automatic stacking that keeps a
+  boundary behind its contents are one undo step.
+- **Properties → Container** shows and edits the same membership: a **Contained by** list of
+  the containers that could own the selection (*None*, and every candidate whose choice would
+  group an element inside itself or nest deeper than eight levels is listed but unavailable,
+  with the reason), and the selected container's **direct members**, each removable in one
+  undo step.
+- **Bring to front**, **Bring forward**, **Send backward** and **Send to back** are now
+  commands rather than a hand-edited `z`: they act on the whole selection as one contiguous
+  block in visual order, they are reachable from Properties → Container → Arrange and from
+  the canvas context menu's Arrange group (which did not grow four top-level entries), and a
+  command that would change nothing is disabled instead of recording an empty history step.
+
 ## Unreleased — see how an object is wired by selecting it
 
 - Selecting **one** object now animates every connector that touches it, incoming and

@@ -83,6 +83,29 @@ import {
 } from '../engine/render/overlay';
 import { ValueChange, UndoStack, type CoalescableCommand } from '../workspace/undo';
 import type { Doc, Kind } from '../engine/model/types';
+import {
+  candidateParents,
+  encloses,
+  parentBlock,
+  reconcileContainment,
+  type ParentBlock,
+} from '../engine/model/containment';
+import {
+  bringForward,
+  bringToFront,
+  sendBackward,
+  sendToBack,
+  stackBoundaryBelowContents,
+  type StackingResult,
+} from '../engine/model/stackingOps';
+import {
+  applyField,
+  geometryOf,
+  membersOfObject,
+  objectsAsDoc,
+  parentOfObject,
+  pruneCanvasMembership,
+} from './canvasModel';
 import type { LinkRename } from '../engine/model/linkOps';
 import { s, type StringKey } from './strings';
 import { writeObjectIcon } from './iconCommands';
@@ -110,6 +133,12 @@ export interface DiagramObject {
   icon?: string;
   /** Optional integer stacking override; absent = auto/effective z=0 (CX-03). */
   z?: number;
+  /**
+   * Direct members of a `group` boundary (FILE-FORMAT §3.4, IR v16). Membership
+   * is group-owned: the group lists its members and no member names its parent,
+   * so this list is the only authoring surface.
+   */
+  contains?: string[];
 }
 
 export interface DiagramLink {
@@ -184,6 +213,8 @@ type Mode =
   | { t: 'pan'; button: number; startScreen: Point; startT: Transform }
   | { t: 'drag'; startCanvas: Point; before: PositionRec[]; moved: boolean }
   | { t: 'band'; startCanvas: Point; additive: boolean }
+  /** An armed boundary tool dragging its rectangle (FILE-FORMAT §3.4). */
+  | { t: 'draw'; startCanvas: Point; moved: boolean }
   | { t: 'link'; fromId: string; fromSide: Side }
   | { t: 'resize'; id: string; handle: ResizeHandle; startCanvas: Point; before: Rect; original: DiagramObject }
   | { t: 'endpoint'; linkId: string; end: 'from' | 'to'; before: Pick<DiagramLink, 'fromAnchor' | 'toAnchor'> }
@@ -403,6 +434,25 @@ function listEq<T>(a: T[], b: T[]): boolean {
 /** UX08-WP09: the document fields a route gesture may rewrite. */
 type RoutePatch = Pick<DiagramLink, 'waypoints' | 'fromAnchor' | 'toAnchor'>;
 
+/** The four ordering commands (FILE-FORMAT §3, "Ordering commands"). */
+export type OrderCommand = 'front' | 'forward' | 'backward' | 'back';
+
+/** The one operation behind each command; the canvas never re-implements them. */
+const ORDER_OPS: Record<OrderCommand, (doc: Doc, ids: Iterable<string>) => StackingResult> = {
+  front: bringToFront,
+  forward: bringForward,
+  backward: sendBackward,
+  back: sendToBack,
+};
+
+/** Undo labels, so the history reads in the user's words. */
+const ORDER_LABELS: Record<OrderCommand, StringKey> = {
+  front: 'Bring to front',
+  forward: 'Bring forward',
+  backward: 'Send backward',
+  back: 'Send to back',
+};
+
 /** Geometry → stored waypoints; an automatic route stores nothing at all. */
 function pointsToWaypoints(points: readonly Point[]): [number, number][] | undefined {
   return points.length === 0 ? undefined : points.map((p) => [p.x, p.y] as [number, number]);
@@ -416,6 +466,8 @@ function copyWaypoints(waypoints: readonly [number, number][]): [number, number]
 /** UX08-WP09: how close (in screen px) a channel must be to snap to a line. */
 const SNAP_THRESHOLD_PX = 6;
 /** Arrow-key nudge: one grid cell, or one canvas unit with Shift. */
+/** Smallest drawn boundary, in canvas units (below this a press is a click). */
+const DRAW_MIN = 8;
 const KEY_STEP = 8;
 const FINE_KEY_STEP = 1;
 
@@ -547,6 +599,8 @@ export class CanvasController {
    */
   private iconResources: ResourceTable | null = null;
   private spaceDown = false;
+  /** The boundary tool waits for its next gesture (FILE-FORMAT §3.4). */
+  private armed = false;
   private suppressContextMenu = false;
   private routes = new Map<string, Polyline>();
   /** Curved routes: direction of travel at each end (drives the end handles). */
@@ -666,11 +720,48 @@ export class CanvasController {
       id, kind, x: spot.x, y: spot.y, w, h, name, lines: fit.lines,
     };
     const before = this.state.objects;
-    this.state = { ...this.state, objects: [...before, obj] };
+    // A created object joins the smallest boundary that fully encloses it, and a
+    // created boundary goes behind the contents it claims (FILE-FORMAT §3.4,
+    // §3 "Automatic stacking") — one undo step with the geometry.
+    const created = this.reconcileMembership([...before, obj], [id], kind === 'group' ? id : undefined);
+    const added = created.find((object) => object.id === id) as DiagramObject;
+    this.state = { ...this.state, objects: created };
     this.selectObjects([id]);
-    this.undo.push(this.addRemoveCommand(obj, before));
+    this.undo.push(this.addRemoveCommand(added, before));
     this.render();
     return id;
+  }
+
+  // ---- boundary tool (FILE-FORMAT §3.4) -------------------------------------
+
+  /**
+   * Arm the boundary tool: the next canvas drag draws the boundary rectangle and
+   * a plain click keeps the default placement (the keyboard path). Escape
+   * disarms without touching the document.
+   */
+  armBoundaryTool(): void {
+    this.armed = true;
+    this.svg.classList.add('pc-tool-armed');
+    this.svg.setAttribute('aria-description', s('Boundary tool armed: drag to draw, Escape cancels'));
+    // The next gesture happens on the canvas, so the canvas takes focus: that is
+    // also what makes Escape (a canvas key) reach the armed tool instead of the
+    // editor the palette press left behind.
+    this.svg.focus?.();
+    this.render();
+  }
+
+  /** Leave the armed tool; the document is never part of this state. */
+  disarmTool(): void {
+    if (!this.armed) return;
+    this.armed = false;
+    this.svg.classList.remove('pc-tool-armed');
+    this.svg.removeAttribute('aria-description');
+    this.render();
+  }
+
+  /** `true` while the boundary tool waits for its gesture. */
+  toolArmed(): boolean {
+    return this.armed;
   }
 
   /** Fit an object to its label unless it carries explicit geometry (F-13). */
@@ -784,6 +875,149 @@ export class CanvasController {
       const sized = new Map(equalSizeObjects(targets).map((o) => [o.id, o]));
       return objects.map((o) => sized.get(o.id) ?? o);
     }, s('equal size'));
+  }
+
+  // ---- containers, membership and ordering (FILE-FORMAT §3, §3.4) -----------
+
+  /** Direct parent group of an object, or `null` when it is not a member. */
+  containedBy(id: string): string | null {
+    return parentOfObject(this.state, id);
+  }
+
+  /** Direct members of a group boundary, in the order the group lists them. */
+  membersOf(groupId: string): string[] {
+    return membersOfObject(this.state, groupId);
+  }
+
+  /**
+   * Every group as a possible `Contained by` choice. Self, cycles and chains
+   * that would break the nesting limit are reported as unavailable with the
+   * reason instead of being silently hidden.
+   */
+  containmentCandidates(id: string): { id: string; name: string; eligible: boolean; reason?: ParentBlock }[] {
+    const doc = objectsAsDoc(this.state.objects);
+    return this.state.objects
+      .filter((object) => object.kind === 'group' && object.id !== id)
+      .map((group) => {
+        const reason = parentBlock(doc, id, group.id);
+        return {
+          id: group.id,
+          name: group.name && group.name.length > 0 ? group.name : group.id,
+          eligible: reason === undefined,
+          ...(reason === undefined ? {} : { reason }),
+        };
+      });
+  }
+
+  /**
+   * Manual membership (Properties → Contained by, or removing a direct member).
+   * Membership stays group-owned: the member leaves every other group and the
+   * chosen group lists it last. One undo step, and nothing is written when the
+   * document would not change.
+   */
+  setContainedBy(id: string, groupId: string | null): void {
+    if (!this.state.objects.some((object) => object.id === id)) return;
+    if (groupId !== null) {
+      const view = objectsAsDoc(this.state.objects);
+      if (!view.objects.some((object) => object.id === groupId && object.kind === 'group')) return;
+      if (parentBlock(view, id, groupId) !== undefined) return;
+    }
+    if (this.containedBy(id) === groupId) return;
+    this.mutateObjects(
+      (objects) => objects.map((object) => {
+        if (object.kind !== 'group') return object;
+        const current = object.contains ?? [];
+        const without = current.filter((member) => member !== id);
+        const next = object.id === groupId ? [...without, id] : without;
+        if (next.length === current.length && next.every((member, i) => current[i] === member)) return object;
+        // An empty list is "known to have no members", which drops the
+        // attribute on save; `undefined` would mean the canvas never saw it.
+        return { ...object, contains: next };
+      }),
+      s(groupId === null ? 'remove from container' : 'set container'),
+    );
+  }
+
+  /** `true` when the command would change the drawing (menu enablement). */
+  canOrder(command: OrderCommand): boolean {
+    const ids = [...this.selObjects];
+    if (ids.length === 0) return false;
+    return ORDER_OPS[command](objectsAsDoc(this.state.objects), ids).changedIds.length > 0;
+  }
+
+  /**
+   * One of the four ordering commands. It acts on the whole selection as one
+   * contiguous block and is a single undo step; a command that would not change
+   * the drawing writes nothing.
+   */
+  orderSelected(command: OrderCommand): void {
+    const ids = [...this.selObjects];
+    if (ids.length === 0) return;
+    this.mutateObjects((objects) => {
+      const result = ORDER_OPS[command](objectsAsDoc(objects), ids);
+      return result.changedIds.length === 0 ? objects : applyField(objects, result.objects, 'z');
+    }, s(ORDER_LABELS[command]));
+  }
+
+  /**
+   * Reconcile automatic membership for the objects a gesture changed and put a
+   * new boundary behind its contents. Pure inputs, so the same call serves the
+   * drag commit, the resize commit and creation.
+   */
+  private reconcileMembership(
+    objects: DiagramObject[],
+    touched: Iterable<string>,
+    createdBoundary?: string,
+  ): DiagramObject[] {
+    let ids = [...touched];
+    if (createdBoundary !== undefined) {
+      // A boundary that was just created or drawn claims every root it fully
+      // encloses (FILE-FORMAT §3.4, "Automatic membership from geometry"): the
+      // gesture touched those objects by enclosing them, so they are the ones
+      // whose membership is re-derived.
+      const boundary = objects.find((object) => object.id === createdBoundary);
+      if (boundary !== undefined) {
+        const rect = rectOf(boundary);
+        ids = [
+          ...ids,
+          ...objects
+            .filter((object) => object.id !== createdBoundary && encloses(rect, rectOf(object)))
+            .map((object) => object.id),
+        ];
+      }
+    }
+    const reconciled = reconcileContainment(objectsAsDoc(objects), geometryOf(objects), ids);
+    let next = reconciled.changedIds.length === 0 ? objects : applyField(objects, reconciled.objects, 'contains');
+    if (createdBoundary === undefined) return next;
+    // Automatic stacking writes ordering only at creation (FILE-FORMAT §3): the
+    // new boundary sits directly below every member it just claimed.
+    const stacked = stackBoundaryBelowContents(objectsAsDoc(next), createdBoundary);
+    if (stacked.changedIds.length > 0) next = applyField(next, stacked.objects, 'z');
+    return next;
+  }
+
+  /** The prospective parent of each object, highlighted while a gesture runs. */
+  private paintProspectiveParents(ids: Iterable<string>): void {
+    const doc = objectsAsDoc(this.state.objects);
+    const geometry = geometryOf(this.state.objects);
+    const wanted = new Map<string, string>();
+    for (const id of ids) {
+      const parent = candidateParents(doc, geometry, id)[0];
+      if (parent !== undefined) wanted.set(parent.id, id);
+    }
+    for (const object of this.state.objects) {
+      this.renderer.elementFor(object.id)?.classList.toggle(
+        'pc-prospective-parent',
+        wanted.has(object.id),
+      );
+    }
+  }
+
+  /** Drop the transient feedback without touching the document. */
+  private clearProspectiveParents(): void {
+    for (const object of this.state.objects) {
+      this.renderer.elementFor(object.id)?.classList.remove('pc-prospective-parent');
+    }
   }
 
   /** Apply an object-list transform as one undoable command (no-op when equal). */
@@ -1118,8 +1352,11 @@ export class CanvasController {
     if (this.selObjects.size === 0 && this.selLinks.size === 0) return;
     const removed = new Set(this.selObjects);
     const before = this.state;
+    // A deleted member must leave no stale `contains` entry behind, or the file
+    // would name a missing object (P105) after the very next save.
+    const kept = before.objects.filter((o) => !removed.has(o.id));
     const after: DiagramState = {
-      objects: before.objects.filter((o) => !removed.has(o.id)),
+      objects: pruneCanvasMembership(kept),
       links: before.links.filter(
         (l) => !removed.has(l.from) && !removed.has(l.to) && !this.selLinks.has(l.id),
       ),
@@ -1950,7 +2187,15 @@ export class CanvasController {
             : l),
       };
       this.recomputeRoutes();
+    } else if (this.mode.t === 'draw') {
+      // An in-flight boundary drag and the armed tool both cancel without a
+      // document change: nothing was written while the rectangle was drawn.
+      for (const o of this.state.objects) {
+        this.renderer.elementFor(o.id)?.classList.remove('pc-draw-enclosed');
+      }
+      clearOverlay(this.renderer.overlay);
     }
+    this.disarmTool();
     this.mode = { t: 'idle' };
     this.selectObjects([]);
     this.render();
@@ -1969,6 +2214,12 @@ export class CanvasController {
     );
     if (ghost) {
       this.onGhostOpen?.(ghost.path);
+      return;
+    }
+    // The armed boundary tool owns the press: dragging draws the rectangle, a
+    // click keeps the default placement.
+    if (this.armed) {
+      this.mode = { t: 'draw', startCanvas: p, moved: false };
       return;
     }
     const hit = pick(this.state.objects, this.sceneLinks(), p);
@@ -2100,6 +2351,9 @@ export class CanvasController {
       case 'band':
         this.bandMove(e);
         break;
+      case 'draw':
+        this.drawMove(e);
+        break;
       case 'link':
         this.linkMove(e);
         break;
@@ -2163,6 +2417,8 @@ export class CanvasController {
     this.state = { ...this.state, objects: next };
     this.recomputeRoutes();
     this.render();
+    // Prospective parent only: the `.pcd` membership changes once, on commit.
+    this.paintProspectiveParents(this.selObjects);
     clearOverlay(this.renderer.overlay);
     drawGuides(this.renderer.overlay, guides);
   }
@@ -2176,6 +2432,81 @@ export class CanvasController {
     const ids = this.state.objects.filter((o) => rectsOverlap(o, band)).map((o) => o.id);
     const base = m.additive ? [...this.selObjects] : [];
     this.renderer.setSelection([...new Set([...base, ...ids])], [...this.selLinks]);
+  }
+
+  /**
+   * The armed boundary tool dragging its rectangle: the rubber band is the
+   * boundary being drawn, and every object it fully encloses is highlighted as a
+   * prospective member. Nothing is written to the document until release.
+   */
+  private drawMove(e: PointerEvent): void {
+    const m = this.mode;
+    if (m.t !== 'draw') return;
+    const rect = normRect(m.startCanvas, this.toCanvas(e));
+    if (rect.w >= DRAW_MIN || rect.h >= DRAW_MIN) m.moved = true;
+    clearOverlay(this.renderer.overlay);
+    drawRubberBand(this.renderer.overlay, rect);
+    const enclosed = new Set(
+      this.state.objects.filter((o) => encloses(rect, rectOf(o))).map((o) => o.id),
+    );
+    for (const o of this.state.objects) {
+      this.renderer.elementFor(o.id)?.classList.toggle('pc-draw-enclosed', enclosed.has(o.id));
+    }
+  }
+
+  /** The drawn boundary becomes a group with its geometry, members and order. */
+  private commitDraw(e: PointerEvent): void {
+    const m = this.mode;
+    if (m.t !== 'draw') return;
+    const rect = normRect(m.startCanvas, this.toCanvas(e));
+    for (const o of this.state.objects) {
+      this.renderer.elementFor(o.id)?.classList.remove('pc-draw-enclosed');
+    }
+    clearOverlay(this.renderer.overlay);
+    this.disarmTool();
+    // A press that never became a drag keeps the default placement.
+    if (!m.moved || rect.w < DRAW_MIN || rect.h < DRAW_MIN) {
+      this.addObject('group', { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
+      return;
+    }
+    this.addGroupAt(rect);
+  }
+
+  /**
+   * Create a boundary with the drawn rectangle. The geometry, the members it
+   * fully encloses and the automatic stacking below them are one undo step.
+   */
+  addGroupAt(rect: Rect): string {
+    const id = uniqueId(this.takenObjectIds(), 'o', ++this.seq);
+    this.seq = Math.max(this.seq, seqOf(id, 'o'));
+    const name = firstFreeName(this.state.objects, 'group', labelFor('group'));
+    const snapped: Rect = {
+      x: this.snapped(rect.x),
+      y: this.snapped(rect.y),
+      w: Math.max(DRAW_MIN, this.snapped(rect.w)),
+      h: Math.max(DRAW_MIN, this.snapped(rect.h)),
+    };
+    const obj: DiagramObject = {
+      id,
+      kind: 'group',
+      x: snapped.x,
+      y: snapped.y,
+      w: snapped.w,
+      h: snapped.h,
+      // An explicit size records the drawn rectangle, so the boundary does not
+      // shrink back to its label on the next load.
+      size: { w: snapped.w, h: snapped.h },
+      name,
+    };
+    obj.lines = explicitLines(obj, name, this.measure, snapped.w);
+    const before = this.state.objects;
+    const created = this.reconcileMembership([...before, obj], [id], id);
+    const added = created.find((object) => object.id === id) as DiagramObject;
+    this.state = { ...this.state, objects: created };
+    this.selectObjects([id]);
+    this.undo.push(this.addRemoveCommand(added, before));
+    this.render();
+    return id;
   }
 
   private linkMove(e: PointerEvent): void {
@@ -2234,6 +2565,7 @@ export class CanvasController {
     this.recomputeRoutes();
     // Intermediate geometry is view-only: commit/cancel owns code sync and persistence.
     this.render(false);
+    this.paintProspectiveParents([m.id]);
     clearOverlay(this.renderer.overlay);
     drawResizeHandle(this.renderer.overlay, snapped, m.id);
     drawResizeCues(this.renderer.overlay, cues);
@@ -2316,12 +2648,27 @@ export class CanvasController {
     // the handle node alive, which is what lets the browser pair two clicks into
     // a `dblclick` — it only fires when both land on the same element.
     const inert = this.mode.t === 'segment' && !this.mode.moved;
+    this.commitMode(e);
+    this.mode = { t: 'idle' };
+    for (const o of this.state.objects) {
+      this.renderer.elementFor(o.id)?.classList.remove('pc-link-target');
+    }
+    this.clearProspectiveParents();
+    if (!inert) this.render();
+    this.dispatchDeferredContextMenu(deferredMenu);
+  }
+
+  /** Commit whatever gesture the pointer-up ends; each branch owns its undo entry. */
+  private commitMode(e: PointerEvent): void {
     switch (this.mode.t) {
       case 'drag':
         this.commitDrag();
         break;
       case 'band':
         this.commitBand(e);
+        break;
+      case 'draw':
+        this.commitDraw(e);
         break;
       case 'link':
         this.commitLink(e);
@@ -2341,12 +2688,6 @@ export class CanvasController {
       default:
         break;
     }
-    this.mode = { t: 'idle' };
-    for (const o of this.state.objects) {
-      this.renderer.elementFor(o.id)?.classList.remove('pc-link-target');
-    }
-    if (!inert) this.render();
-    this.dispatchDeferredContextMenu(deferredMenu);
   }
 
   private deferredContextMenu(e: PointerEvent): DeferredContextMenu | undefined {
@@ -2665,33 +3006,38 @@ export class CanvasController {
   private commitDrag(): void {
     const m = this.mode;
     if (m.t !== 'drag' || !m.moved) return;
-    const after: PositionRec[] = this.state.objects
-      .filter((o) => m.before.some((b) => b.id === o.id))
-      .map((o) => ({ id: o.id, x: o.x, y: o.y }));
-    const set = (recs: PositionRec[]) => {
-      this.state = {
-        ...this.state,
-        objects: this.state.objects.map((o) => {
-          const r = recs.find((c) => c.id === o.id);
-          return r ? { ...o, x: r.x, y: r.y } : o;
-        }),
-      };
+    const movedIds = m.before.map((b) => b.id);
+    // Gesture start snapshot: the live state already carries the dragged
+    // positions, so the "before" list is the same objects at their old spots.
+    const beforeObjects = this.state.objects.map((o) => {
+      const r = m.before.find((c) => c.id === o.id);
+      return r ? { ...o, x: r.x, y: r.y } : o;
+    });
+    // Geometry, affected membership and automatic stacking are one undo step:
+    // the reconciliation result *is* the committed object list.
+    const afterObjects = this.reconcileMembership(this.state.objects, movedIds);
+    const set = (objects: DiagramObject[]) => {
+      this.state = { ...this.state, objects };
       this.recomputeRoutes();
       this.render();
     };
-    this.undo.push({
-      label: s('move'),
-      coalesceKey: m.before.length === 1 ? `pos:${m.before[0]?.id}` : 'pos:multi',
-      undo: () => {
-        set(m.before);
-        this.geometryChanged();
-      },
-      redo: () => {
-        set(after);
-        this.geometryChanged();
-      },
-      coalesce: () => null,
-    });
+    const same = listEq(beforeObjects, afterObjects);
+    if (!same) {
+      this.undo.push({
+        label: s('move'),
+        coalesceKey: m.before.length === 1 ? `pos:${m.before[0]?.id}` : 'pos:multi',
+        undo: () => {
+          set(beforeObjects);
+          this.geometryChanged();
+        },
+        redo: () => {
+          set(afterObjects);
+          this.geometryChanged();
+        },
+        coalesce: () => null,
+      });
+    }
+    if (afterObjects !== this.state.objects) set(afterObjects);
     // F-14: the drag end commits the moved positions to the active view
     const beforePos: Record<string, { x: number; y: number }> = {};
     for (const b of m.before) beforePos[b.id] = { x: b.x, y: b.y };
@@ -2739,7 +3085,9 @@ export class CanvasController {
     // one undo entry per drag: the before-rect is restored without a size flag
     // unless the object already had an explicit size
     const before = this.state.objects.map((o) => o.id === m.id ? m.original : o);
-    const after = this.state.objects;
+    // A resize reconsiders the resized object: it may now fit inside a boundary,
+    // or no longer fit in the one that claimed it.
+    const after = this.reconcileMembership(this.state.objects, [m.id]);
     if (listEq(before, after)) return;
     this.undo.push(
       new ValueChange<DiagramObject[]>(
@@ -2755,5 +3103,8 @@ export class CanvasController {
         listEq,
       ),
     );
+    // Apply the reconciled membership; the repaint happens once, after the
+    // gesture mode is cleared, so the drag's overlay does not flicker.
+    if (after !== this.state.objects) this.state = { ...this.state, objects: after };
   }
 }

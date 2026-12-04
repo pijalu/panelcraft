@@ -669,7 +669,16 @@ function bodyPanels(
       player,
       onEditFraming: p.flowEdit.focusFraming,
     }),
-    palette: <PaletteSlot ui={ui} onPlace={(kind) => ctrl?.addObject(kind)} onDragDrop={canvas.onPaletteDrop} />,
+    palette: (
+      <PaletteSlot
+        ui={ui}
+        // The boundary tool is armed by choosing it, so the next canvas drag
+        // draws its rectangle; every other kind keeps one-press placement, and
+        // the quick-add key stays the keyboard path for a boundary too.
+        onPlace={(kind) => (kind === 'group' ? ctrl?.armBoundaryTool() : ctrl?.addObject(kind))}
+        onDragDrop={canvas.onPaletteDrop}
+      />
+    ),
     code: (
       <CodeSlot
         ui={ui}

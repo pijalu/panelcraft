@@ -224,14 +224,42 @@ entering it; it does not silently copy work between browser, server and director
   are direct entries, followed by the **Arrange** group. Arrange holds the alignment
   commands — **Align left**, **Align centre (horizontal)**, **Align right**, **Align top**,
   **Align middle (vertical)**, **Align bottom** — plus **Distribute horizontally**,
-  **Distribute vertically** and **Equal size**; the group stays reachable and its entries
-  explain themselves when the selection is too small. Arrow keys, Home/End and Enter work
-  in the menu exactly as in the application menu, and closing returns focus to the canvas
-  without changing the selection. There are no stacking commands in the menu: layering is
-  the **Stacking order** field in properties → Advanced.
+  **Distribute vertically**, **Equal size** and the four ordering commands **Bring to
+  front**, **Bring forward**, **Send backward** and **Send to back**; the group stays
+  reachable and its entries explain themselves when the selection is too small, and an
+  ordering command with no neighbour to cross is disabled. Arrow keys, Home/End and Enter
+  work in the menu exactly as in the application menu, and closing returns focus to the
+  canvas without changing the selection. The four ordering commands live only in Arrange and
+  in Properties, so the top-level menu grows no entries; the numeric **Stacking order** field
+  in properties → Advanced still takes an exact `z` value.
 - **History**: Ctrl/Cmd+Z / Shift-Ctrl/Cmd+Z act on the surface that has focus;
   the header's `⟲ History` lists the last actions across canvas and code with
   routed Undo/Redo.
+
+### Containers and ordering
+- **Draw a container**: pick **group** in the palette and the boundary tool is armed (the
+  cursor becomes a crosshair). Drag a rectangle over the diagram and releasing creates the
+  boundary with that rectangle, including every element it fully encloses. A plain click
+  instead places a default-sized boundary, and the quick-add key keeps placing one without
+  the pointer at all. Escape cancels the armed tool or an in-flight boundary without
+  changing the document.
+- **Membership is enclosure**: an element belongs to the smallest boundary that fully
+  encloses it, so an element inside two nested boundaries belongs to the inner one, and an
+  equal-area tie is settled by document order. Partial overlap never adds membership.
+- **Moving and resizing** an element re-derives only that element's membership when the
+  gesture ends: dragged fully outside its boundary it leaves, dragged back in it returns.
+  The would-be parent is highlighted while you drag as feedback only — the file changes once,
+  on release, together with the position and the automatic ordering, as a single undo step.
+- **Contained by** (Properties → Container) lists the current boundary, **None**, and every
+  boundary that may own the element; a choice that would group an element inside itself or
+  nest deeper than eight levels is listed but unavailable, with the reason. Changing it
+  rewrites the boundary's member list and is one undo step. A selected boundary also lists
+  its **direct members**, each removable from the list.
+- **Ordering commands**: **Bring to front**, **Bring forward**, **Send backward** and **Send
+  to back** work on the whole selection as one block in Properties → Container → Arrange and
+  in the context menu's Arrange group. They act on the visual order, *Bring forward* and
+  *Send backward* cross exactly one neighbour, and a multi-selection keeps its internal
+  order. A new boundary is placed behind the contents it encloses.
 
 ### Icons and images
 - **Paste an image onto an object**: select exactly one object, put an SVG, PNG or JPEG on
