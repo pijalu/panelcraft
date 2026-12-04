@@ -404,8 +404,10 @@ another.
 
 > Status: implemented (IR v16). Nesting is valid in both engines; the diagnostics
 > below are reported by validation, and the corpus cases `nested-groups`,
-> `sem-group-cycle` and `sem-group-multiparent` pin them. The canvas interactions
-> that create and reconcile membership arrive with the container goal.
+> `sem-group-cycle` and `sem-group-multiparent` pin them. The membership and
+> ordering rules below are implemented as pure operations in
+> `web/src/engine/model/containment.ts` and `web/src/engine/model/stackingOps.ts`;
+> the canvas gestures that call them arrive with the container-interaction goal.
 
 A `group` is a boundary with members, and boundaries may nest. Membership has
 exactly **one author**: the group lists its members with `contains`, and no member

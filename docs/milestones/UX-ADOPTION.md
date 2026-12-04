@@ -26,7 +26,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | 0 | done | Ratified contracts and acceptance fixtures | [§ Goal 0](#goal-0--ratify-contracts-and-acceptance-fixtures) |
 | 1 | done | Text/raster resource format, trailing printer section | [§ Goal 1](#goal-1--resource-format-and-canonical-trailing-section) |
 | 2 | done | Nested-group format, validation, layout, conversion | [§ Goal 2](#goal-2--nested-groups) |
-| 3 | pending | Pure containment and stacking operations | — |
+| 3 | done | Pure containment and stacking operations | [§ Goal 3](#goal-3--pure-containment-and-stacking-operations) |
 | 4 | pending | Read-only document preview renderer | — |
 | 5 | pending | Diagrams home, Back action, preserved editor session | — |
 | 6 | pending | Resource resolution, raster drawing, broken-resource state | — |
@@ -307,6 +307,93 @@ Known risks: geometry-driven membership (dragging into a boundary) is Goal 3/11,
   today nesting comes from `contains` only
 Next goal and dependency status: Goal 3 unblocked (needs this projection), Goals 4
   and 9 also unblocked
+Worktree/branch state: feat/ux-adoption, committed per goal
+```
+
+## Goal 3 — Pure containment and stacking operations
+
+**Objective:** implement geometry-to-membership and front/back behaviour once, with no
+DOM or Preact dependency, so the canvas and the properties panel invoke the same
+operations.
+**Completed:** 2026-12-04.
+
+### Implemented
+
+- `web/src/engine/model/containment.ts` (new, pure): `encloses` (full enclosure,
+  touching edges included), `isUsableRect`, `rectArea`, `candidateParents`,
+  `chooseParent` and `reconcileContainment`, plus the clipboard clean-ups
+  `pruneMembership` and `remapMembership`. Candidates are groups only, must fully
+  enclose the object, may not close a membership cycle and must leave room for the
+  object's own subtree inside the eight-level nesting limit. The smallest-area
+  candidate wins and equal areas fall back to document order, so the result never
+  depends on drag direction. Only touched objects are reconsidered: an object with
+  unusable geometry is left alone, unrelated manual membership is untouched, and a
+  repeated reconciliation returns no change.
+- `web/src/engine/model/stackingOps.ts` (new, pure): the stable `(z, document index)`
+  projection moved here from `engine/render/stacking.ts` (which now re-exports it, so
+  paint order, hit-testing, the mini-map and the CLI still share one sort), plus
+  `bringToFront`, `bringForward`, `sendBackward`, `sendToBack`, `normalizeStacking`
+  and `stackBoundaryBelowContents`. A multi-selection moves as one block with its
+  internal order preserved, only the moved block receives an explicit `z`, and a
+  command that would change nothing writes nothing.
+- Both modules return one typed result — `objects` plus `changedIds` — and are
+  immutable: unchanged objects keep their identity, so a caller can commit a single
+  undo entry. No Preact, DOM or storage imports.
+
+### Bugs the tests caught
+
+- Raising a block near `Number.MAX_SAFE_INTEGER` bypassed the overflow check:
+  `base + span - 1` rounded back into range at 2^53, so a `z` of
+  `9007199254740992` was written. The range test now subtracts first
+  (`base > MAX_Z - span + 1`).
+- Ordering a block that already sat at the requested extreme still wrote a `z`
+  value, producing a redundant document change; `applyOrder` now compares the
+  requested order with the current one and returns an unchanged result.
+- Reconciliation kept a stale membership edge when no candidate enclosed the object
+  (`targets.has` instead of "was this object considered"), so dragging an object out
+  of a boundary left it a member. The considered-id set fixes it and is covered by a
+  dedicated case.
+
+### Evidence
+
+```text
+$ npx vitest run web/src/engine/model
+Test Files  11 passed (11)
+Tests  161 passed (161)
+
+$ npm run check
+clean (tsc both configs + eslint)
+
+$ npm test
+Test Files  180 passed (180)
+Tests  2034 passed (2034)
+coverage: containment.ts 97.65% lines / 90.36% branches,
+          stackingOps.ts 93.02% lines / 83.87% branches
+```
+
+The focused suites are `containment.test.ts` (22 cases: enclosure incl. touching
+edges, partial overlap, zero-size and non-finite geometry, smallest-area parent,
+document-order tie, cycle-safe candidates, depth limit incl. the member's subtree,
+idempotence, drag-direction independence, unrelated membership survival,
+multi-selection, side-effect freedom, delete/paste clean-ups and a seeded property
+loop) and `stackingOps.test.ts` (21 cases: the four commands, block moves,
+explicit-`z` preservation, safe-integer normalisation and automatic boundary
+stacking).
+
+### Handoff
+
+```text
+Goal and scope: 3 — pure containment reconciliation and stacking operations
+Completed behavior: geometry-to-membership and the four ordering commands as
+  immutable, DOM-free operations returning { objects, changedIds }
+Tests actually run: commands above
+Screenshot/vision evidence: none — no UI surface changed yet (Goal 11 wires it)
+Known risks: stacking normalisation renumbers the run above a squeezed block, so a
+  command near the numeric limit can rewrite explicit z values of neighbours
+  (relative order preserved); membership reconciliation re-derives the parent from
+  geometry, so a manual membership is only safe until that object is moved again
+Next goal and dependency status: Goal 4 unblocked; Goals 5, 6 and 11 consume these
+  operations
 Worktree/branch state: feat/ux-adoption, committed per goal
 ```
 
