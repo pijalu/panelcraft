@@ -164,6 +164,27 @@ test.describe('folded resources', () => {
     await expect(folds(page)).toHaveCount(2);
   });
 
+  test('typing inside an unfolded resource is undoable and leaves the folds alone', async ({ page }) => {
+    await seed(page);
+    // Type on the label line of the drawing resource: a real edit inside a body
+    // that starts folded.
+    await folds(page).first().click();
+    const labelLine = page.locator('.cm-line').filter({ hasText: 'Company mark' });
+    await labelLine.click();
+    // End of the line is past the closing quote; step inside the string first.
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type(' Ltd');
+    await expect(editor(page)).toContainText('Company mark Ltd');
+    // The caret history still points at that text: undo takes the words back.
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor(page)).not.toContainText('Company mark Ltd');
+    await expect(editor(page)).toContainText('Company mark');
+    // One body is open because the reader opened it; the raster stays folded.
+    await expect(folds(page)).toHaveCount(1);
+    await expect(editor(page)).not.toContainText(PNG_B64);
+  });
+
   test('a search finds a payload match and opens the fold that hid it', async ({ page }) => {
     await seed(page);
     await expect(folds(page)).toHaveCount(2);

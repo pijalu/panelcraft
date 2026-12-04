@@ -1050,7 +1050,7 @@ $ npx vitest run web/src/ui/codeview web/src/engine/format
       Tests  468 passed (468)
 $ npm run build                                  # ok
 $ npx playwright test e2e/resource-code-view.spec.ts e2e/doc01-context-menu.spec.ts
-  16 passed (5.3s)
+  17 passed (6.0s)
 $ npm test
  Test Files  192 passed (192)
       Tests  2199 passed (2199)                  # coverage thresholds met
