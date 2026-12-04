@@ -1,0 +1,32 @@
+{
+  "irVersion": 16,
+  "formatVersion": "1.0",
+  "icons": [
+    {
+      "id": "claims_png",
+      "mediaType": "image/png",
+      "data": "/9j/2Q==",
+      "pos": {
+        "line": 10,
+        "col": 1
+      }
+    }
+  ],
+  "objects": [
+    {
+      "kind": "system",
+      "id": "shop",
+      "name": "Webshop",
+      "icon": "claims_png",
+      "comments": [
+        "P221: the declared media type must match the bytes. `claims_png` declares PNG",
+        "but carries JPEG bytes, so it is reported and renders as a broken resource",
+        "while the rest of the drawing stays usable."
+      ],
+      "pos": {
+        "line": 6,
+        "col": 1
+      }
+    }
+  ]
+}

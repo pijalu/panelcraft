@@ -1,0 +1,19 @@
+{
+  "parse": [],
+  "validate": [
+    {
+      "code": "P201",
+      "message": "\"shop\" is orphaned (no links, no flow references)",
+      "line": 6,
+      "col": 1,
+      "severity": "warning"
+    },
+    {
+      "code": "P221",
+      "message": "icon \"claims_png\" bytes do not match the declared media type \"image/png\"",
+      "line": 10,
+      "col": 1,
+      "severity": "error"
+    }
+  ]
+}

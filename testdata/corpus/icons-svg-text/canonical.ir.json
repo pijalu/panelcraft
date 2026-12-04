@@ -1,0 +1,64 @@
+{
+  "irVersion": 16,
+  "formatVersion": "1.0",
+  "title": "Resources as source text",
+  "level": "container",
+  "icons": [
+    {
+      "id": "brand",
+      "label": "Company mark",
+      "mediaType": "image/svg+xml",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"currentColor\">\n  <path d=\"M4 4h16v4H4z\"/>\n  <path d=\"M4 12h10v4H4z\"/>\n</svg>",
+      "comments": [
+        "New SVG declarations carry sanitized source, one quoted line per source line:",
+        "a reader can see the drawing and skip the payload without decoding anything."
+      ],
+      "pos": {
+        "line": 16,
+        "col": 1
+      }
+    }
+  ],
+  "objects": [
+    {
+      "kind": "person",
+      "id": "shopper",
+      "name": "Shopper",
+      "pos": {
+        "line": 5,
+        "col": 1
+      }
+    },
+    {
+      "kind": "system",
+      "id": "shop",
+      "name": "Webshop",
+      "icon": "brand",
+      "pos": {
+        "line": 6,
+        "col": 1
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": "shopper",
+      "to": "shop",
+      "label": "browse",
+      "pos": {
+        "line": 10,
+        "col": 1
+      }
+    }
+  ],
+  "layout": {
+    "directive": {
+      "mode": "auto",
+      "dir": "LR"
+    },
+    "pos": {
+      "line": 12,
+      "col": 1
+    }
+  }
+}

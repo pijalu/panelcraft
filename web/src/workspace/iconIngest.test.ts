@@ -75,15 +75,15 @@ describe('icon ingest sanitizer', () => {
     const fromData = ingestIconInput(`data:image/svg+xml;base64,${encodeIconSvg(svg)}`);
     const fromBase64 = ingestIconInput(encodeIconSvg(svg));
     expect(fromMarkup.error).toBeNull();
-    expect(fromBase64.data).toBe(fromMarkup.data);
-    expect(fromData.data).toBe(fromMarkup.data);
+    expect(fromBase64.svg).toBe(fromMarkup.svg);
+    expect(fromData.svg).toBe(fromMarkup.svg);
     expect(ingestIconInput('hello').error).toContain('neither SVG markup nor canonical Base64');
     expect(ingestIconInput('').error).toContain('paste SVG markup');
   });
 
   it('is idempotent: re-ingesting a stored payload changes nothing', () => {
     const once = ingestSvgText('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="4"/></svg>');
-    const twice = ingestIconInput(once.data as string);
-    expect(twice.data).toBe(once.data);
+    const twice = ingestIconInput(once.svg as string);
+    expect(twice.svg).toBe(once.svg);
   });
 });

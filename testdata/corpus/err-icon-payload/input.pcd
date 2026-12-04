@@ -1,0 +1,10 @@
+pcd 1.0
+
+# E121: a declaration carries one payload form, never both and never neither.
+icon mixed {
+  media "image/svg+xml"
+  text "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0h1v1z\"/></svg>"
+  data "PHN2Zy8+"
+}
+
+system shop "Webshop"

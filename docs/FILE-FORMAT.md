@@ -165,10 +165,9 @@ note n1 "PCI scope ends at PSP" { attach erp }
 
 ### 3.1 Document icons — resources (IR v9, payload v16)
 
-> Status: the v16 payload forms below are the **ratified contract**, implemented in the
-> resource goal of the [adoption plan](UX-ADOPTION-IMPLEMENTATION-PLAN.md); until that
-> lands, do not assume a build accepts `text` payloads. The section states what the format
-> is, not what today's build parses.
+> Status: implemented (IR v16). Both payload forms parse, print and validate in the
+> TypeScript engine and the Go CLI, and the corpus fixtures (`icons-svg-text`,
+> `icons-raster`, `icons-project`) pin the round trip.
 
 An object's `icon name` property first pointed only at the built-in set. A file
 may now carry its **own** icons, so a diagram stays self-contained when it is
@@ -190,6 +189,13 @@ carries one or more `text` lines, a **raster** declaration carries exactly one
 icon slot.
 
 ```
+pcd 1.0
+title "Resource section"
+
+system shop "Webshop" {
+  icon brand
+}
+
 icon brand {
   label "Company mark"
   media "image/svg+xml"

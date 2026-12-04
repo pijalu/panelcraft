@@ -329,7 +329,7 @@ function useIconActions(props: IconManagerProps) {
 
   const add = (draft: string, labelled: string): boolean => {
     const ingested = ingestIconInput(draft);
-    if (ingested.data === null) {
+    if (ingested.svg === null) {
       setError(ingested.error ?? s('that icon cannot be used'));
       return false;
     }
@@ -348,7 +348,7 @@ function useIconActions(props: IconManagerProps) {
       id: handle,
       label: labelled.trim() === '' ? undefined : labelled.trim(),
       mediaType: 'image/svg+xml',
-      data: ingested.data,
+      svg: ingested.svg,
       pos: { line: 0, col: 0 },
     };
     const payload = declarationProblem(decl);
@@ -389,11 +389,19 @@ function useIconActions(props: IconManagerProps) {
     const current = props.doc.icons.find((d) => d.id === id);
     if (current === undefined) return;
     const ingested = ingestIconInput(input);
-    if (ingested.data === null) {
+    if (ingested.svg === null) {
       setError(ingested.error ?? s('that icon cannot be used'));
       return;
     }
-    props.onCommit(replaceIcon(props.doc, { ...current, data: ingested.data }), `icon replace: ${id}`);
+    const decl: IconDecl = {
+      id: current.id,
+      ...(current.label === undefined ? {} : { label: current.label }),
+      mediaType: 'image/svg+xml',
+      svg: ingested.svg,
+      pos: current.pos,
+      ...(current.comments === undefined ? {} : { comments: current.comments }),
+    };
+    props.onCommit(replaceIcon(props.doc, decl), `icon replace: ${id}`);
     setError(null);
   };
 

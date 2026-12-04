@@ -2,17 +2,6 @@ pcd 1.0
 title "Project icons"
 level container
 
-# Project icons travel inside the file: explicit media type + canonical Base64.
-icon brand {
-  label "Company mark"
-  media "image/svg+xml"
-  data "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTQgNGgxNnYxNkg0eiIvPjwvc3ZnPg=="
-}
-icon badge {
-  media "image/svg+xml"
-  data "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOSIgZmlsbD0iIzBhZiIvPjwvc3ZnPg=="
-}
-
 person shopper "Shopper"
 system shop "Webshop" {
   icon brand
@@ -27,3 +16,15 @@ system legacy "Built-in icon still works" {
 shopper -> shop : "browse"
 shop -> cdn : "assets"
 cdn -> legacy : "miss"
+
+# Legacy fixture: these declarations still use Base64 SVG, which must keep
+# parsing. Printing migrates them to the `text` form (canonical.pcd shows that).
+icon brand {
+  label "Company mark"
+  media "image/svg+xml"
+  text "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M4 4h16v16H4z\"/></svg>"
+}
+icon badge {
+  media "image/svg+xml"
+  text "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"#0af\"/></svg>"
+}

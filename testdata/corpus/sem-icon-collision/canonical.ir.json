@@ -1,31 +1,31 @@
 {
-  "irVersion": 15,
+  "irVersion": 16,
   "formatVersion": "1.0",
   "icons": [
     {
       "id": "cloud",
       "mediaType": "image/svg+xml",
-      "data": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTQgNGgxNnYxNkg0eiIvPjwvc3ZnPg==",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M4 4h16v16H4z\"/></svg>",
       "pos": {
-        "line": 3,
+        "line": 12,
         "col": 1
       }
     },
     {
       "id": "cloud2",
       "mediaType": "image/svg+xml",
-      "data": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOSIgZmlsbD0iIzBhZiIvPjwvc3ZnPg==",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"#0af\"/></svg>",
       "pos": {
-        "line": 7,
+        "line": 16,
         "col": 1
       }
     },
     {
       "id": "cloud2",
       "mediaType": "image/svg+xml",
-      "data": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOSIgZmlsbD0iIzBhZiIvPjwvc3ZnPg==",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"#0af\"/></svg>",
       "pos": {
-        "line": 11,
+        "line": 20,
         "col": 1
       }
     }
@@ -37,7 +37,7 @@
       "name": "P",
       "icon": "cloud",
       "pos": {
-        "line": 16,
+        "line": 3,
         "col": 1
       }
     },
@@ -47,7 +47,7 @@
       "name": "S",
       "icon": "missing-handle",
       "pos": {
-        "line": 19,
+        "line": 6,
         "col": 1
       }
     }
@@ -57,7 +57,7 @@
       "from": "p",
       "to": "s",
       "pos": {
-        "line": 23,
+        "line": 10,
         "col": 1
       }
     }

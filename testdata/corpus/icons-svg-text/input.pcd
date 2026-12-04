@@ -1,0 +1,23 @@
+pcd 1.0
+title "Resources as source text"
+level container
+
+# New SVG declarations carry sanitized source, one quoted line per source line:
+# a reader can see the drawing and skip the payload without decoding anything.
+icon brand {
+  label "Company mark"
+  media "image/svg+xml"
+  text "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"currentColor\">"
+  text "  <path d=\"M4 4h16v4H4z\"/>"
+  text "  <path d=\"M4 12h10v4H4z\"/>"
+  text "</svg>"
+}
+
+person shopper "Shopper"
+system shop "Webshop" {
+  icon brand
+}
+
+shopper -> shop : "browse"
+
+layout auto LR

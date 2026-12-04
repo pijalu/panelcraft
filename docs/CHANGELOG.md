@@ -4,6 +4,26 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — resources: SVG as source text, PNG/JPEG as bytes (IR v16)
+
+- Document icons store SVG as **source text**, one quoted `text` line per source
+  line, instead of Base64. A reader — human, diff, or language model — can now see
+  the drawing and skip the payload section without decoding it. PNG (with
+  transparency) and JPEG are accepted as canonical Base64 of the bytes the author
+  supplied; GIF and WebP are refused rather than silently re-encoded.
+- Resource declarations print **last**, after the layout section, so the payload
+  block no longer pushes the drawing off the first screen of a file. Legacy files
+  whose SVG is Base64 keep parsing and are migrated to `text` when printed; a
+  payload that is not UTF-8 text is preserved verbatim and reported instead of
+  being corrupted.
+- New limits per declaration and document (64 KiB of SVG source, 512 KiB of raster
+  bytes, 4 MiB per document, 64 declarations, 2048 × 2048 px per raster) and a new
+  `P221` error when a raster's bytes do not match its declared media type. Syntax
+  codes `E121` (both or neither payload form) and `E115` (a media type this build
+  cannot draw) fail the file, because such a declaration could never be rendered.
+- See [FILE-FORMAT §3.1](FILE-FORMAT.md) and the amended
+  [document-scoped icons ADR](adr/0006-document-scoped-icons.md).
+
 ## Unreleased — breaking: single-owner diagram DSL (IR v14)
 
 - Flow messages now reference a stable connector id (`L1`, optionally with `: "label"`

@@ -1,0 +1,10 @@
+pcd 1.0
+
+# E115: GIF and WebP are refused rather than silently converted, because a
+# re-encode would store an image the author did not paste.
+icon anim {
+  media "image/gif"
+  data "R0lGODlhAQABAAAAACw="
+}
+
+system shop "Webshop"

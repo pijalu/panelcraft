@@ -1,0 +1,12 @@
+{
+  "parse": [
+    {
+      "code": "E121",
+      "message": "icon declaration cannot carry both text and data payloads",
+      "line": 4,
+      "col": 1,
+      "severity": "error"
+    }
+  ],
+  "validate": []
+}

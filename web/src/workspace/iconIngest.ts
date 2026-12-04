@@ -15,7 +15,6 @@ import {
   ICON_MAX_BYTES,
   decodeIconBase64,
   decodeIconSvg,
-  encodeIconSvg,
   isCanonicalBase64,
   svgIssues,
 } from '../engine/format/iconSvg';
@@ -24,15 +23,13 @@ import {
 export type IngestError = string | null;
 
 export interface IngestResult {
-  /** Canonical Base64 of the sanitized SVG, or `null` when refused. */
-  data: string | null;
-  /** Sanitized SVG source (for previews), or `null`. */
+  /** Sanitized SVG source, or `null` when refused. Stored as `text` lines. */
   svg: string | null;
-  /** Structured reason when `data` is null (UI shows it verbatim). */
+  /** Structured reason when `svg` is null (UI shows it verbatim). */
   error: IngestError;
 }
 
-const fail = (error: string): IngestResult => ({ data: null, svg: null, error });
+const fail = (error: string): IngestResult => ({ svg: null, error });
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -84,7 +81,7 @@ function ensureViewBox(root: Element): void {
   root.setAttribute('viewBox', box);
 }
 
-/** Sanitize SVG markup (already-parsed text) into storable canonical Base64. */
+/** Sanitize SVG markup (already-parsed text) into storable canonical source. */
 export function ingestSvgText(text: string): IngestResult {
   if (text.trim() === '') return fail('the file is empty');
   if (new TextEncoder().encode(text).length > ICON_MAX_BYTES) {
@@ -107,7 +104,7 @@ export function ingestSvgText(text: string): IngestResult {
   const svg = new XMLSerializer().serializeToString(root);
   const issues = svgIssues(svg);
   if (issues.length > 0) return fail(`the icon still contains unsafe content: ${issues.join(', ')}`);
-  return { data: encodeIconSvg(svg), svg, error: null };
+  return { svg, error: null };
 }
 
 /**

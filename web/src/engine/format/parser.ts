@@ -4,7 +4,7 @@
 // semantic problems defer to engine/model validation (P-codes).
 import { lex, type ArrowInfo, type Token } from './lexer';
 import { E, diag, type Diagnostic } from './diagnostics';
-import { ICON_MEDIA_TYPES, decodeIconBase64, isCanonicalBase64 } from './iconSvg';
+import { ICON_MEDIA_TYPES, joinSvgLines, isCanonicalBase64, decodeIconSvg } from './iconSvg';
 import {
   type Drilldown, FORMAT_VERSION, IR_VERSION,
   type Branch, type CameraSpec, type Comments, type Doc, type Flow, type FlowStep,
@@ -257,10 +257,11 @@ class Parser {
   }
 
   /**
-   * Document icon declaration (§3.1): `icon <id> { label "…" media "…" data "…" }`.
-   * Media type and payload are required and checked here, because a declaration
-   * that cannot be decoded is a syntax problem, not a semantic one: it can never
-   * be rendered, and the canonical printer would emit an unusable file.
+   * Document icon declaration (§3.1): `icon <id> { label "…" media "…" text … | data "…" }`.
+   * The media type and the payload form are syntax, not semantics: a declaration
+   * with both or neither payload form, an unreadable Base64 payload or a media
+   * type this build cannot draw can never be rendered, so it aborts the file
+   * rather than round-tripping as something unusable (errata E-28).
    */
   private parseIcon(): IconDecl {
     const t0 = this.next();
@@ -268,20 +269,16 @@ class Parser {
     const id = this.ident();
     const block = this.iconBlock(t0);
     const mediaType = this.iconMedia(t0, block.mediaType);
-    const data = block.data;
-    if (data === undefined) this.fail(t0, E.unexpected, 'icon declaration requires a data line');
-    if (!isCanonicalBase64(data) || decodeIconBase64(data) === null) {
-      this.fail(t0, E.invalidIconData, 'icon data must be canonical Base64 (standard alphabet, padding, no whitespace)');
-    }
-    const ic: IconDecl = { id, mediaType, data, pos: tokPos(t0) };
+    const payload = this.iconPayload(t0, mediaType, block);
+    const ic: IconDecl = { id, mediaType, ...payload, pos: tokPos(t0) };
     if (block.label !== undefined) ic.label = block.label;
     if (comments.length > 0) ic.comments = comments;
     return ic;
   }
 
   /** Body of an icon block (order-free, each line at most once). */
-  private iconBlock(t0: Token): { label?: string; mediaType?: string; data?: string } {
-    const block: { label?: string; mediaType?: string; data?: string } = {};
+  private iconBlock(t0: Token): { label?: string; mediaType?: string; lines: string[]; data?: string } {
+    const block: { label?: string; mediaType?: string; lines: string[]; data?: string } = { lines: [] };
     const seen = new Set<string>();
     this.expect('punct', '{');
     for (;;) {
@@ -296,30 +293,74 @@ class Parser {
     }
   }
 
-  /** One `label`/`media`/`data` line of an icon block. */
+  /** One `label`/`media`/`text`/`data` line of an icon block. */
   private iconLine(
     kw: Token,
     seen: Set<string>,
-    block: { label?: string; mediaType?: string; data?: string },
+    block: { label?: string; mediaType?: string; lines: string[]; data?: string },
   ): void {
     const key = kw.text;
-    if (key !== 'label' && key !== 'media' && key !== 'data') {
+    if (key !== 'label' && key !== 'media' && key !== 'text' && key !== 'data') {
       this.fail(kw, E.unexpected, `unknown icon line '${key}'`);
     }
-    this.once(seen, kw, key);
+    // `text` repeats (one line per source line); every other key is unique.
+    if (key !== 'text') this.once(seen, kw, key);
     const value = this.str();
     if (key === 'label') block.label = value;
     else if (key === 'media') block.mediaType = value;
+    else if (key === 'text') block.lines.push(value);
     else block.data = value;
   }
 
-  /** Required media line: this version draws SVG only, so anything else aborts. */
+  /** Required media line: the three types this build can draw (E115 otherwise). */
   private iconMedia(t0: Token, declared: string | undefined): string {
     if (declared === undefined) this.fail(t0, E.unexpected, 'icon declaration requires a media line');
     if (!ICON_MEDIA_TYPES.includes(declared)) {
       this.fail(t0, E.invalidIconMedia, `unsupported icon media type '${declared}'`);
     }
     return declared;
+  }
+
+  /**
+   * Exactly one payload form per declaration (E121): `text` lines for SVG source,
+   * one `data` line for rasters and for legacy Base64 SVG.
+   *
+   * A legacy SVG payload is normalised to source text on load, so printing
+   * migrates the file (errata E-28) and every later round trip is byte-stable. A
+   * payload that is not UTF-8 text cannot be normalised without corrupting it, so
+   * it is kept verbatim as `data` and reported by validation (`P209`).
+   */
+  private iconPayload(
+    t0: Token,
+    mediaType: string,
+    block: { lines: string[]; data?: string },
+  ): { svg: string } | { data: string } {
+    const hasText = block.lines.length > 0;
+    const hasData = block.data !== undefined;
+    if (hasText === hasData) {
+      this.fail(
+        t0,
+        E.iconPayloadForm,
+        hasText
+          ? 'icon declaration cannot carry both text and data payloads'
+          : 'icon declaration requires text (SVG) or data (raster/legacy SVG) payload lines',
+      );
+    }
+    if (hasText) {
+      if (mediaType !== 'image/svg+xml') {
+        this.fail(t0, E.iconPayloadForm, 'text payload lines require media "image/svg+xml"');
+      }
+      return { svg: joinSvgLines(block.lines) };
+    }
+    const data = block.data as string;
+    if (!isCanonicalBase64(data)) {
+      this.fail(t0, E.invalidIconData, 'icon data must be canonical Base64 (standard alphabet, padding, no whitespace)');
+    }
+    if (mediaType === 'image/svg+xml') {
+      const svg = decodeIconSvg(data);
+      if (svg !== null) return { svg };
+    }
+    return { data };
   }
 
   private parseObject(): Obj {

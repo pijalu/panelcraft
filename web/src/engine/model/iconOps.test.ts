@@ -7,7 +7,6 @@ import {
   addIcon, declarationProblem, handleProblem, iconInventory, iconUsageCount, iconUsages,
   removeIcon, renameIcon, replaceIcon,
 } from './iconOps';
-import { encodeIconSvg } from '../format/iconSvg';
 import type { Doc, IconDecl } from './types';
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>';
@@ -16,7 +15,7 @@ const EVIL = '<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>';
 const decl = (id: string, svg = SVG): IconDecl => ({
   id,
   mediaType: 'image/svg+xml',
-  data: encodeIconSvg(svg),
+  svg,
   pos: { line: 2, col: 1 },
 });
 
@@ -53,8 +52,19 @@ describe('icon handles (§3.1)', () => {
   it('refuses a payload that is unsafe or not SVG', () => {
     expect(declarationProblem(decl('ok'))).toBeNull();
     expect(declarationProblem(decl('evil', EVIL))).toContain('script');
-    expect(declarationProblem({ ...decl('png'), mediaType: 'image/png' })).toContain('media type');
-    expect(declarationProblem({ ...decl('b64'), data: 'not base64' })).toContain('Base64');
+    expect(declarationProblem({ ...decl('gif'), mediaType: 'image/gif' })).toContain('media type');
+    expect(declarationProblem({ id: 'b64', mediaType: 'image/png', data: 'not base64', pos: { line: 1, col: 1 } }))
+      .toContain('Base64');
+  });
+
+  it('accepts a raster only when its bytes match the declared type', () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const jpeg = '/9j/2Q==';
+    const raster = (mediaType: string, data: string): IconDecl => ({ id: 'r', mediaType, data, pos: { line: 1, col: 1 } });
+    expect(declarationProblem(raster('image/png', png))).toBeNull();
+    expect(declarationProblem(raster('image/jpeg', jpeg))).toBeNull();
+    expect(declarationProblem(raster('image/jpeg', png))).toContain('JPEG');
+    expect(declarationProblem(raster('image/png', jpeg))).toContain('PNG');
   });
 
   it('adds, replaces and rejects duplicates', () => {
@@ -63,7 +73,7 @@ describe('icon handles (§3.1)', () => {
     expect(() => addIcon(one, decl('brand'))).toThrow();
     expect(() => addIcon(one, decl('cloud'))).toThrow();
     const replaced = replaceIcon(one, decl('brand', EVIL.replace('<script>x</script>', '')));
-    expect(replaced.icons[0]?.data).not.toBe(one.icons[0]?.data);
+    expect(replaced.icons[0]?.svg).not.toBe(one.icons[0]?.svg);
     expect(replaced.icons[0]?.pos).toEqual({ line: 2, col: 1 });
   });
 });

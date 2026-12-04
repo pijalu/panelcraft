@@ -57,6 +57,8 @@ const (
 	ErrEmptyFlowDescription = "E119"
 	// ErrEmptyStepText: step prose block without a text line.
 	ErrEmptyStepText = "E120"
+	// ErrIconPayloadForm: icon carries both payload forms, or neither (IR v16, §3.1).
+	ErrIconPayloadForm = "E121"
 )
 
 // Semantic warning codes mirrored from TS validate.ts.

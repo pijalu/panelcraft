@@ -42,6 +42,8 @@ export const E = {
   emptyFlowDescription: 'E119',
   /** Step prose block with no `text` line — nothing to show or print (§6). */
   emptyStepText: 'E120',
+  /** Icon declaration payload: `text` and `data` both present, or neither (§3.1). */
+  iconPayloadForm: 'E121',
 } as const;
 
 export const diag = (

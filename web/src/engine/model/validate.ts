@@ -6,12 +6,12 @@
 import type { Diagnostic } from '../format/diagnostics';
 import { diag } from '../format/diagnostics';
 import {
-  ICON_MAX_BYTES, ICON_MAX_COUNT, ICON_TOTAL_MAX_BYTES, decodeIconBase64, decodeIconSvg,
-  svgIssues,
+  ICON_MAX_COUNT, ICON_TOTAL_MAX_BYTES, decodeIconBase64, iconPayloadBytes, iconSource,
+  iconSizeLimit, isRasterMedia, rasterSignatureOk, svgIssues,
 } from '../format/iconSvg';
 import { BUILTIN_ICON_NAMES, isBuiltinIcon } from './icons';
 import { checkHierarchy } from './hierarchy';
-import type { Doc, FlowStep } from './types';
+import type { Doc, FlowStep, IconDecl } from './types';
 
 export interface ImportSource {
   /** Classify an import path written in `from`: ok (with resolved id),
@@ -188,9 +188,51 @@ export function iconHandles(doc: Doc): Set<string> {
 }
 
 /** Resolve the SVG source of a declared icon, or `null` when unusable. */
-export function iconSource(decl: { data: string }): string | null {
-  return decodeIconSvg(decl.data);
-}
+export { iconSource };
+
+/** Payload findings for one declaration: size, signature and SVG safety. */
+const checkIconPayload = (ic: IconDecl, out: Diagnostic[]): number => {
+  const bytes = iconPayloadBytes(ic);
+  const limit = iconSizeLimit(ic.mediaType);
+  if (bytes > limit) {
+    out.push(diag(
+      'P208',
+      `icon "${ic.id}" payload is ${bytes} bytes (limit ${limit})`,
+      ic.pos.line,
+      ic.pos.col,
+    ));
+  }
+  // A raster is bytes, never source text: the declared type must match the
+  // signature the file actually carries (`P221`), because the renderer has no
+  // second way to know what it is holding.
+  if (isRasterMedia(ic.mediaType)) {
+    const bytesOf = ic.data === undefined ? null : decodeIconBase64(ic.data);
+    if (bytesOf === null || !rasterSignatureOk(ic.mediaType, bytesOf)) {
+      out.push(diag(
+        'P221',
+        `icon "${ic.id}" bytes do not match the declared media type "${ic.mediaType}"`,
+        ic.pos.line,
+        ic.pos.col,
+      ));
+    }
+    return bytes;
+  }
+  const svg = iconSource(ic);
+  if (svg === null) {
+    out.push(diag('P209', `icon "${ic.id}" payload is not valid UTF-8`, ic.pos.line, ic.pos.col));
+    return bytes;
+  }
+  const issues = svgIssues(svg);
+  if (issues.length > 0) {
+    out.push(diag(
+      'P209',
+      `icon "${ic.id}" has unsafe or unsupported SVG content: ${issues.join(', ')}`,
+      ic.pos.line,
+      ic.pos.col,
+    ));
+  }
+  return bytes;
+};
 
 const checkIcons = (doc: Doc, out: Diagnostic[]): void => {
   const seen = new Set<string>();
@@ -212,30 +254,7 @@ const checkIcons = (doc: Doc, out: Diagnostic[]): void => {
         ic.pos.col,
       ));
     }
-    const bytes = decodeIconBase64(ic.data)?.length ?? 0;
-    total += bytes;
-    if (bytes > ICON_MAX_BYTES) {
-      out.push(diag(
-        'P208',
-        `icon "${ic.id}" payload is ${bytes} bytes (limit ${ICON_MAX_BYTES})`,
-        ic.pos.line,
-        ic.pos.col,
-      ));
-    }
-    const svg = iconSource(ic);
-    if (svg === null) {
-      out.push(diag('P209', `icon "${ic.id}" payload is not valid UTF-8`, ic.pos.line, ic.pos.col));
-    } else {
-      const issues = svgIssues(svg);
-      if (issues.length > 0) {
-        out.push(diag(
-          'P209',
-          `icon "${ic.id}" has unsafe or unsupported SVG content: ${issues.join(', ')}`,
-          ic.pos.line,
-          ic.pos.col,
-        ));
-      }
-    }
+    total += checkIconPayload(ic, out);
   }
   if (doc.icons.length > ICON_MAX_COUNT) {
     out.push(diag('P208', `document declares ${doc.icons.length} icons (limit ${ICON_MAX_COUNT})`, 1, 1));

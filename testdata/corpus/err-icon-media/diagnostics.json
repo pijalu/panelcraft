@@ -1,0 +1,12 @@
+{
+  "parse": [
+    {
+      "code": "E115",
+      "message": "unsupported icon media type 'image/gif'",
+      "line": 5,
+      "col": 1,
+      "severity": "error"
+    }
+  ],
+  "validate": []
+}

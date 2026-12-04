@@ -189,14 +189,29 @@ func checkIcons(doc *ir.Doc, out []Diagnostic) []Diagnostic {
 				fmt.Sprintf("icon handle \"%s\" collides with the built-in icon of the same name", ic.ID),
 				ic.Pos.Line, ic.Pos.Col))
 		}
-		bytes := len(ir.DecodeIconBase64(ic.Data))
+		bytes := ir.IconPayloadBytes(*ic)
 		total += bytes
-		if bytes > ir.IconMaxBytes {
+		limit := ir.IconSizeLimit(ic.MediaType)
+		if bytes > limit {
 			out = append(out, diag("P208",
-				fmt.Sprintf("icon \"%s\" payload is %d bytes (limit %d)", ic.ID, bytes, ir.IconMaxBytes),
+				fmt.Sprintf("icon \"%s\" payload is %d bytes (limit %d)", ic.ID, bytes, limit),
 				ic.Pos.Line, ic.Pos.Col))
 		}
-		svg := ir.DecodeIconSvg(ic.Data)
+		// A raster is bytes, never source text: the declared type must match the
+		// bytes the file carries (P221).
+		if ir.IsRasterMedia(ic.MediaType) {
+			decoded := []byte(nil)
+			if ic.Data != nil {
+				decoded = ir.DecodeIconBase64(*ic.Data)
+			}
+			if decoded == nil || !ir.RasterSignatureOk(ic.MediaType, decoded) {
+				out = append(out, diag("P221",
+					fmt.Sprintf("icon \"%s\" bytes do not match the declared media type \"%s\"", ic.ID, ic.MediaType),
+					ic.Pos.Line, ic.Pos.Col))
+			}
+			continue
+		}
+		svg := ir.IconSource(ic.SVG, ic.Data)
 		if svg == nil {
 			out = append(out, diag("P209", fmt.Sprintf("icon \"%s\" payload is not valid UTF-8", ic.ID), ic.Pos.Line, ic.Pos.Col))
 			continue

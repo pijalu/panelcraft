@@ -3,7 +3,7 @@
 // Normative shape: docs/FILE-FORMAT.md §7 + docs/milestones/M1.md decisions.
 // Versioning rule: `irVersion` (int) bumps on any schema change; forward-only.
 
-export const IR_VERSION = 15;
+export const IR_VERSION = 16;
 export const FORMAT_VERSION = '1.0';
 
 /** 1-based source position attached to every statement (FILE-FORMAT §10). */
@@ -38,24 +38,30 @@ export interface ImportStmt {
 }
 
 /**
- * Document-scoped icon declaration (IR v9, `icon <id> { … }`): the portable
- * way to carry a project icon inside the file itself. The payload is canonical
- * Base64 of the *sanitized* asset, and the media type is explicit so a reader
- * never has to guess. Declared handles are referenced by the existing object
- * `icon name` property, which resolves document icons first and falls back to
- * the built-in set (docs/FILE-FORMAT.md §3.1).
+ * Document-scoped icon declaration (IR v9, payload v16, `icon <id> { … }`): the
+ * portable way to carry a project icon inside the file itself. Two payload forms
+ * exist and exactly one is used:
+ *
+ * - `svg` — sanitized SVG **source text** (one quoted line per source line);
+ * - `data` — canonical Base64 bytes for PNG/JPEG, and for legacy SVG payloads
+ *   that are not UTF-8 text (kept verbatim so printing cannot corrupt them).
+ *
+ * Declared handles are referenced by the existing object `icon name` property,
+ * which resolves document icons first and falls back to the built-in set
+ * (docs/FILE-FORMAT.md §3.1).
  */
-export interface IconDecl {
+interface IconDeclBase {
   id: string;
   /** Human label for the picker; absent = the handle is shown as-is. */
   label?: string;
-  /** Explicit media type. v1 accepts `image/svg+xml` only (FILE-FORMAT §3.1). */
+  /** Explicit media type: `image/svg+xml`, `image/png` or `image/jpeg`. */
   mediaType: string;
-  /** Canonical Base64 (standard alphabet, padding, no whitespace). */
-  data: string;
   comments?: Comments;
   pos: Pos;
 }
+
+export type IconDecl = IconDeclBase &
+  ({ svg: string; data?: never } | { data: string; svg?: never });
 
 /** Unknown-but-parseable attribute kept as raw data (FILE-FORMAT §12). */
 export interface RawAttr {

@@ -64,6 +64,7 @@ const iconDecl = (ic: IconDecl): JSONRecord =>
     ['id', ic.id],
     ['label', ic.label],
     ['mediaType', ic.mediaType],
+    ['svg', ic.svg],
     ['data', ic.data],
     comments(ic.comments),
     ['pos', pos(ic.pos)],

@@ -1,18 +1,5 @@
 pcd 1.0
 
-icon cloud {
-  media "image/svg+xml"
-  data "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTQgNGgxNnYxNkg0eiIvPjwvc3ZnPg=="
-}
-icon cloud2 {
-  media "image/svg+xml"
-  data "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOSIgZmlsbD0iIzBhZiIvPjwvc3ZnPg=="
-}
-icon cloud2 {
-  media "image/svg+xml"
-  data "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOSIgZmlsbD0iIzBhZiIvPjwvc3ZnPg=="
-}
-
 person p "P" {
   icon cloud
 }
@@ -21,3 +8,16 @@ system s "S" {
 }
 
 p -> s
+
+icon cloud {
+  media "image/svg+xml"
+  text "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M4 4h16v16H4z\"/></svg>"
+}
+icon cloud2 {
+  media "image/svg+xml"
+  text "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"#0af\"/></svg>"
+}
+icon cloud2 {
+  media "image/svg+xml"
+  text "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"#0af\"/></svg>"
+}

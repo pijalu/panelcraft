@@ -1,0 +1,87 @@
+{
+  "irVersion": 16,
+  "formatVersion": "1.0",
+  "title": "Raster resources",
+  "level": "container",
+  "icons": [
+    {
+      "id": "logo",
+      "label": "Company logo (transparent PNG)",
+      "mediaType": "image/png",
+      "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      "comments": [
+        "A raster cannot be text, so PNG and JPEG keep canonical Base64 of the bytes the",
+        "author supplied (no re-encode). The declared media type must match the bytes.",
+        "`logo` is a real 1x1 PNG; `photo` carries a JPEG signature only, so a renderer",
+        "reports it as a broken resource while the document itself stays valid."
+      ],
+      "pos": {
+        "line": 22,
+        "col": 1
+      }
+    },
+    {
+      "id": "photo",
+      "mediaType": "image/jpeg",
+      "data": "/9j/2Q==",
+      "pos": {
+        "line": 27,
+        "col": 1
+      }
+    }
+  ],
+  "objects": [
+    {
+      "kind": "system",
+      "id": "shop",
+      "name": "Webshop",
+      "icon": "logo",
+      "pos": {
+        "line": 5,
+        "col": 1
+      }
+    },
+    {
+      "kind": "system",
+      "id": "archive",
+      "name": "Asset archive",
+      "icon": "photo",
+      "pos": {
+        "line": 8,
+        "col": 1
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": "shop",
+      "to": "archive",
+      "label": "uploads",
+      "pos": {
+        "line": 12,
+        "col": 1
+      }
+    }
+  ],
+  "layout": {
+    "directive": {
+      "mode": "saved"
+    },
+    "positions": [
+      {
+        "id": "shop",
+        "x": 80,
+        "y": 60
+      },
+      {
+        "id": "archive",
+        "x": 320,
+        "y": 60
+      }
+    ],
+    "pos": {
+      "line": 14,
+      "col": 1
+    }
+  }
+}

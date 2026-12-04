@@ -1,0 +1,30 @@
+pcd 1.0
+title "Raster resources"
+level container
+
+# A raster cannot be text, so PNG and JPEG keep canonical Base64 of the bytes the
+# author supplied (no re-encode). The declared media type must match the bytes.
+# `logo` is a real 1x1 PNG; `photo` carries a JPEG signature only, so a renderer
+# reports it as a broken resource while the document itself stays valid.
+icon logo {
+  label "Company logo (transparent PNG)"
+  media "image/png"
+  data "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+}
+icon photo {
+  media "image/jpeg"
+  data "/9j/2Q=="
+}
+
+system shop "Webshop" {
+  icon logo
+}
+system archive "Asset archive" {
+  icon photo
+}
+
+shop -> archive : "uploads"
+
+layout saved
+position shop (80, 60)
+position archive (320, 60)

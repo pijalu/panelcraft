@@ -505,7 +505,8 @@ func printImport(imp ir.ImportStmt, p *printer) {
 }
 
 // printIcon prints a document icon declaration (§3.1): canonical order label,
-// media, data; media and data are mandatory in the grammar so they always print.
+// media, then the payload — one `text` line per SVG source line, or one `data`
+// line for bytes. Payload characters are never rewritten.
 func printIcon(ic ir.IconDecl, p *printer) {
 	p.comment(ic.Comments, 0)
 	p.add(fmt.Sprintf("icon %s {", ic.ID))
@@ -513,8 +514,24 @@ func printIcon(ic ir.IconDecl, p *printer) {
 		p.add(fmt.Sprintf("%slabel %s", indent, Quote(*ic.Label)))
 	}
 	p.add(fmt.Sprintf("%smedia %s", indent, Quote(ic.MediaType)))
-	p.add(fmt.Sprintf("%sdata %s", indent, Quote(ic.Data)))
+	if ic.SVG != nil {
+		for _, line := range splitSvgLines(*ic.SVG) {
+			p.add(fmt.Sprintf("%stext %s", indent, Quote(line)))
+		}
+	} else if ic.Data != nil {
+		p.add(fmt.Sprintf("%sdata %s", indent, Quote(*ic.Data)))
+	}
 	p.add("}")
+}
+
+// splitSvgLines splits stored SVG source into the `text` lines a declaration
+// prints. Empty source has no lines; a trailing newline becomes a final empty
+// line, so printing and parsing are exact inverses.
+func splitSvgLines(svg string) []string {
+	if svg == "" {
+		return nil
+	}
+	return strings.Split(svg, "\n")
 }
 
 func printSection[T any](p *printer, items []T, print func(x T, pp *printer)) {
@@ -546,7 +563,6 @@ func PrintDoc(doc *ir.Doc) string {
 		p.add("drawingStyle " + doc.DrawingStyle)
 	}
 	printSection(p, doc.Imports, printImport)
-	printSection(p, doc.Icons, printIcon)
 	printSection(p, doc.Objects, printObject)
 	printSection(p, doc.Links, printLink)
 	printSection(p, doc.Flows, printFlow)
@@ -554,5 +570,8 @@ func PrintDoc(doc *ir.Doc) string {
 		p.blank()
 		printLayout(doc.Layout, p)
 	}
+	// Resources print last (§2, §11): the payload section sits behind an obvious
+	// boundary instead of pushing the drawing off the first screen of the file.
+	printSection(p, doc.Icons, printIcon)
 	return p.text()
 }

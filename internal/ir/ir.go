@@ -12,7 +12,7 @@ import (
 )
 
 // IRVersion is the schema version (bump on any change; forward-only).
-const IRVersion = 15
+const IRVersion = 16
 
 // Pos is a 1-based source position (line, col).
 type Pos struct {
@@ -58,14 +58,19 @@ type ImportStmt struct {
 	Pos      Pos      `json:"pos"`
 }
 
-// IconDecl is a document-scoped icon declaration (IR v9, FILE-FORMAT §3.1):
-// an explicit media type plus a canonical Base64 payload, referenced by the
+// IconDecl is a document-scoped icon declaration (IR v16, FILE-FORMAT §3.1):
+// an explicit media type plus exactly one payload form, referenced by the
 // existing object `icon name` property. Label is the picker name and optional.
+//
+// SVG is stored as source **text** (SVG *string); PNG/JPEG bytes, and legacy SVG
+// payloads that are not UTF-8 text, are stored as canonical Base64 (Data *string).
+// Exactly one of the two is non-nil, mirroring the TypeScript union.
 type IconDecl struct {
 	ID        string   `json:"id"`
 	Label     *string  `json:"label,omitempty"`
 	MediaType string   `json:"mediaType"`
-	Data      string   `json:"data"`
+	SVG       *string  `json:"svg,omitempty"`
+	Data      *string  `json:"data,omitempty"`
 	Comments  []string `json:"comments,omitempty"`
 	Pos       Pos      `json:"pos"`
 }

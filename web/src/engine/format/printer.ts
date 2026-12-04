@@ -6,6 +6,7 @@
 import type {
   Branch, Comments, Doc, FlowStep, IconDecl, ImportStmt, Link, Obj, SourceBlock, StyleBlock,
 } from '../model/types';
+import { splitSvgLines } from './iconSvg';
 
 const INDENT = '  ';
 const pad = (depth: number): string => INDENT.repeat(depth);
@@ -368,16 +369,20 @@ const printImport = (imp: ImportStmt, p: Printer): void => {
 };
 
 /**
- * Document icon declaration (§3.1). Canonical line order is label, media, data;
- * `media` and `data` are always printed because the parser requires them, and
- * the payload is already canonical Base64, so printing cannot drift.
+ * Document icon declaration (§3.1). Canonical line order is label, media, then
+ * the payload: one `text` line per SVG source line, or one `data` line for bytes.
+ * Payload characters are never rewritten, so the section is byte-stable.
  */
 const printIcon = (ic: IconDecl, p: Printer): void => {
   p.comment(ic.comments, 0);
   p.add(`icon ${ic.id} {`);
   if (ic.label !== undefined) p.add(`${INDENT}label ${quote(ic.label)}`);
   p.add(`${INDENT}media ${quote(ic.mediaType)}`);
-  p.add(`${INDENT}data ${quote(ic.data)}`);
+  if (ic.svg !== undefined) {
+    for (const line of splitSvgLines(ic.svg)) p.add(`${INDENT}text ${quote(line)}`);
+  } else {
+    p.add(`${INDENT}data ${quote(ic.data)}`);
+  }
   p.add('}');
 };
 
@@ -402,7 +407,6 @@ export function printDoc(doc: Doc): string {
     if (val !== undefined) p.add(`${key} ${quoted ? quote(val) : val}`);
   }
   printSection(p, doc.imports, printImport);
-  printSection(p, doc.icons, printIcon);
   printSection(p, doc.objects, printObject);
   printSection(p, doc.links, printLink);
   printSection(p, doc.flows, printFlow);
@@ -410,5 +414,8 @@ export function printDoc(doc: Doc): string {
     p.blank();
     printLayout(doc.layout, p);
   }
+  // Resources print last (§2, §11): the payload section sits behind an obvious
+  // boundary instead of pushing the drawing off the first screen of the file.
+  printSection(p, doc.icons, printIcon);
   return p.text();
 }

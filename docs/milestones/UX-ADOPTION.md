@@ -24,7 +24,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 | Goal | Status | Deliverable | Evidence |
 |---|---|---|---|
 | 0 | done | Ratified contracts and acceptance fixtures | [§ Goal 0](#goal-0--ratify-contracts-and-acceptance-fixtures) |
-| 1 | pending | Text/raster resource format, trailing printer section | — |
+| 1 | done | Text/raster resource format, trailing printer section | [§ Goal 1](#goal-1--resource-format-and-canonical-trailing-section) |
 | 2 | pending | Nested-group format, validation, layout, conversion | — |
 | 3 | pending | Pure containment and stacking operations | — |
 | 4 | pending | Read-only document preview renderer | — |
@@ -137,6 +137,94 @@ Known risks or blocked cases: none blocked; Goal 1 must keep legacy `data` SVG p
   while normalising it to `text`, which makes old corpus IR goldens a reviewed diff
 Next goal and dependency status: Goal 1 may start; Goals 2, 4 and 9 unblocked as well
 Worktree/branch state: branch feat/ux-adoption, docs committed per goal
+```
+
+## Goal 1 — Resource format and canonical trailing section
+
+**Objective:** persist SVG as source text and PNG/JPEG as Base64, keep old files
+parseable, print resources last, TypeScript and Go byte-identical.
+**Completed:** 2026-11-20.
+
+### Implemented
+
+- `web/src/engine/model/types.ts` — `IconDecl` is now `{ svg: string }` or
+  `{ data: string }`, never both; `IR_VERSION` is 16.
+- `web/src/engine/format/iconSvg.ts` — media allowlist (SVG + PNG + JPEG), split
+  limits (`ICON_MAX_BYTES` 64 KiB SVG source, `ICON_MAX_RASTER_BYTES` 512 KiB,
+  `ICON_TOTAL_MAX_BYTES` 4 MiB, `ICON_MAX_COUNT` 64, `ICON_MAX_RASTER_SIDE` 2048),
+  `splitSvgLines`/`joinSvgLines`, `iconSource`, PNG/JPEG signature helpers.
+- `web/src/engine/format/parser.ts` — `text` lines, `E121` payload-form rule,
+  `E115` media allowlist, legacy Base64 SVG normalised to source text at load
+  (non-UTF-8 payloads stay Base64 so nothing is corrupted).
+- `web/src/engine/format/printer.ts` — payload lines printed as `text`/`data`, and
+  the whole resource section moved after the layout section.
+- `web/src/engine/model/validate.ts` — per-declaration size limit by media type,
+  `P221` signature mismatch, `P209` unchanged for SVG safety/UTF-8.
+- `web/src/engine/model/serialize.ts` — `svg` key before `data`, only the stored
+  payload is emitted.
+- Ingest/picker/renderer paths adapted to text payloads; rasters resolve in Goal 6.
+- Go: `internal/ir` (`IconDecl.SVG/Data`, `IconPayloadBytes`, `IconSource`,
+  media/signature/size helpers, `IRVersion = 16`), `internal/pdl` parser, printer and
+  validation mirror the TypeScript rules; `ErrIconPayloadForm = E121`.
+- Corpus: `icons-project` kept as the legacy-Base64 compatibility fixture (its
+  `canonical.pcd` now shows the migrated `text` form); new cases
+  `icons-svg-text` (source text, declaration written before the objects),
+  `icons-raster` (PNG + JPEG), `err-icon-payload` (E121), `err-icon-media` (E115),
+  `sem-icon-signature` (P221). All regenerated with the acceptance generator, then
+  verified by the non-mutating check.
+
+### Evidence
+
+```text
+$ npx vitest run web/src/engine/format/iconResources.test.ts   # before implementation
+18 tests: 15 failed, 3 passed — first failure "unknown icon line 'text'" (E100)
+
+$ npx vitest run web/src/engine/format/iconResources.test.ts   # after implementation
+Tests  18 passed (18)
+
+$ npm run check
+tsc --noEmit (both configs) + eslint: no errors
+
+$ npm test
+Test Files  177 passed (177)
+Tests  1965 passed (1965)      # coverage thresholds satisfied
+
+$ npm run corpus:check
+Tests  40 passed (40)
+
+$ go build ./... && go vet ./... && staticcheck ./... && gocyclo -over 15 cmd internal web
+go vet: clean   staticcheck: clean   gocyclo: no output (no function above 15)
+
+$ go test ./...
+ok cmd/panelcraft  ok internal/corpus  ok internal/ir  ok internal/pdl
+ok internal/server  ok internal/storage
+
+$ npm run build && npx playwright test e2e/item15-project-icons.spec.ts
+4 passed (2.6s)      # a legacy Base64 fixture still renders in a real browser
+
+$ bash scripts/check-docs.sh
+check-docs: OK — 9 docs, all links resolve, .pcd blocks valid
+
+$ go run ./cmd/panelcraft validate docs/architecture
+2 files checked, 0 errors, 4 warnings, 0 infos
+```
+
+### Handoff
+
+```text
+Goal and scope: 1 — resource format and canonical trailing section
+Completed behavior: SVG stored as source text, PNG/JPEG as canonical Base64,
+  legacy Base64 SVG migrated on print, resources printed last, E121/E115/P221,
+  new limits, TS⇄Go parity
+testdata/corpus icons-project canonical.pcd now emits `text` lines — a reviewed
+  migration diff, not a hand edit
+Tests actually run: listed above (all green)
+Screenshot/vision evidence: none needed — no visual change; the raster rendering
+  and broken-resource placeholder are Goal 6
+Known risks: rasters are stored but not drawn yet (iconAssets skips them until
+  Goal 6); the code view shows payloads unfolded until Goal 8
+Next goal and dependency status: Goals 2, 4 and 9 are unblocked
+Worktree/branch state: feat/ux-adoption, committed per goal
 ```
 
 ## Handoff template for Goals 1–12

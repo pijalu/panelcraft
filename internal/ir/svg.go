@@ -19,15 +19,55 @@ import (
 	"unicode/utf8"
 )
 
-// Icon payload limits (§3.1).
+// Icon payload limits (§3.1). SVG source is measured as text; a raster by its
+// decoded byte count.
 const (
-	IconMaxBytes      = 64 * 1024
-	IconTotalMaxBytes = 256 * 1024
-	IconMaxCount      = 64
+	IconMaxBytes       = 64 * 1024
+	IconMaxRasterBytes = 512 * 1024
+	IconTotalMaxBytes  = 4 * 1024 * 1024
+	IconMaxCount       = 64
 )
 
-// IconMediaTypes are the media types a declaration may name (v1: SVG only).
-var IconMediaTypes = []string{"image/svg+xml"}
+// IconMaxRasterSide is the pixel-dimension limit, enforced wherever a raster is
+// decoded (the Go side never decodes image bytes, so it cannot check this).
+const IconMaxRasterSide = 2048
+
+// IconMediaTypes are the media types a declaration may name.
+var IconMediaTypes = []string{"image/svg+xml", "image/png", "image/jpeg"}
+
+// IsRasterMedia reports whether the media type's payload is bytes, not text.
+func IsRasterMedia(mediaType string) bool {
+	return mediaType == "image/png" || mediaType == "image/jpeg"
+}
+
+// IconSizeLimit is the per-declaration limit for a media type.
+func IconSizeLimit(mediaType string) int {
+	if IsRasterMedia(mediaType) {
+		return IconMaxRasterBytes
+	}
+	return IconMaxBytes
+}
+
+// RasterSignatureOk reports whether the bytes match the declared raster type.
+// The declared type is never trusted over the bytes (P221).
+func RasterSignatureOk(mediaType string, bytes []byte) bool {
+	switch mediaType {
+	case "image/png":
+		if len(bytes) < 8 {
+			return false
+		}
+		sig := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
+		for i, b := range sig {
+			if bytes[i] != b {
+				return false
+			}
+		}
+		return true
+	case "image/jpeg":
+		return len(bytes) >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff
+	}
+	return false
+}
 
 // IconAllowedElements are the elements a project icon may contain.
 var IconAllowedElements = map[string]bool{
@@ -132,6 +172,30 @@ func DecodeIconSvg(data string) *string {
 	}
 	s := string(bytes)
 	return &s
+}
+
+// IconSource resolves the SVG source of a declaration: the stored text payload
+// when present, otherwise a legacy Base64 payload decoded as UTF-8.
+func IconSource(svg, data *string) *string {
+	if svg != nil {
+		return svg
+	}
+	if data == nil {
+		return nil
+	}
+	return DecodeIconSvg(*data)
+}
+
+// IconPayloadBytes is the §3.1 size measure of one declaration: source text as
+// UTF-8 bytes, a Base64 payload by its decoded length.
+func IconPayloadBytes(ic IconDecl) int {
+	if ic.SVG != nil {
+		return len(*ic.SVG)
+	}
+	if ic.Data == nil {
+		return 0
+	}
+	return len(DecodeIconBase64(*ic.Data))
 }
 
 // iconTag is one scanned element start/end tag.

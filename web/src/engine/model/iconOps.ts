@@ -7,7 +7,10 @@
 // touching twelve objects lands as a single history step, and a removal that
 // would strand references is refused unless the caller asks to clear them.
 
-import { ICON_MEDIA_TYPES, decodeIconSvg, isCanonicalBase64, svgIssues } from '../format/iconSvg';
+import {
+  ICON_MAX_RASTER_BYTES, ICON_MEDIA_TYPES, decodeIconBase64, decodeIconSvg, isRasterMedia,
+  rasterSignatureOk, svgIssues,
+} from '../format/iconSvg';
 import { isBuiltinIcon } from './icons';
 import type { Doc, IconDecl, Obj } from './types';
 
@@ -66,11 +69,24 @@ export function handleProblem(doc: Doc, handle: string, ignore?: string): string
   return null;
 }
 
+/** Why a raster declaration cannot be stored, or `null` when it is acceptable. */
+function rasterProblem(mediaType: string, data: string | undefined): string | null {
+  const bytes = data === undefined ? null : decodeIconBase64(data);
+  if (bytes === null) return 'payload is not canonical Base64';
+  if (!rasterSignatureOk(mediaType, bytes)) {
+    return `payload bytes are not ${mediaType === 'image/png' ? 'PNG' : 'JPEG'}`;
+  }
+  if (bytes.length > ICON_MAX_RASTER_BYTES) {
+    return `the image is larger than ${ICON_MAX_RASTER_BYTES / 1024} KiB`;
+  }
+  return null;
+}
+
 /** Why a declaration cannot be stored, or `null` when it is acceptable. */
 export function declarationProblem(decl: IconDecl): string | null {
   if (!ICON_MEDIA_TYPES.includes(decl.mediaType)) return `unsupported media type "${decl.mediaType}"`;
-  if (!isCanonicalBase64(decl.data)) return 'payload is not canonical Base64';
-  const svg = decodeIconSvg(decl.data);
+  if (isRasterMedia(decl.mediaType)) return rasterProblem(decl.mediaType, decl.data);
+  const svg = decl.svg ?? (decl.data === undefined ? null : decodeIconSvg(decl.data));
   if (svg === null) return 'payload is not valid UTF-8 text';
   const issues = svgIssues(svg);
   if (issues.length > 0) return `unsafe or unsupported SVG content: ${issues.join(', ')}`;

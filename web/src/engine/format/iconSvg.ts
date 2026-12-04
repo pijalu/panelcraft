@@ -10,15 +10,25 @@
 // an *allowlist*: anything not named is refused, which is what keeps unknown
 // future SVG features from slipping through.
 
-/** Decoded payload limit for one icon (bytes of SVG source). */
+/** SVG source limit for one declaration (bytes of source text). */
 export const ICON_MAX_BYTES = 64 * 1024;
-/** Decoded payload limit for the whole document (all declared icons). */
-export const ICON_TOTAL_MAX_BYTES = 256 * 1024;
+/** PNG/JPEG bytes limit for one declaration. */
+export const ICON_MAX_RASTER_BYTES = 512 * 1024;
+/** Payload bytes limit for the whole document (all declared icons). */
+export const ICON_TOTAL_MAX_BYTES = 4 * 1024 * 1024;
 /** Declarations per document. */
 export const ICON_MAX_COUNT = 64;
+/** Raster pixel-dimension limit, enforced wherever an image is decoded. */
+export const ICON_MAX_RASTER_SIDE = 2048;
 
-/** Media types a declaration may name. Rasters are a future major version. */
-export const ICON_MEDIA_TYPES: readonly string[] = ['image/svg+xml'];
+/** Media types a declaration may name (`image/svg+xml` and the two rasters). */
+export const ICON_MEDIA_TYPES: readonly string[] = ['image/svg+xml', 'image/png', 'image/jpeg'];
+
+/** Media types whose payload is bytes, not source text. */
+export const RASTER_MEDIA_TYPES: readonly string[] = ['image/png', 'image/jpeg'];
+
+/** `true` when `mediaType` is a raster type — its payload is Base64 bytes. */
+export const isRasterMedia = (mediaType: string): boolean => RASTER_MEDIA_TYPES.includes(mediaType);
 
 /**
  * Elements a project icon may contain. Deliberately static-drawing only:
@@ -117,6 +127,12 @@ export function encodeIconBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/** SVG source of a declaration, or `null` when it has no readable SVG payload. */
+export const iconSource = (decl: { svg?: string; data?: string }): string | null => {
+  if (decl.svg !== undefined) return decl.svg;
+  return decl.data === undefined ? null : decodeIconSvg(decl.data);
+};
+
 /** SVG source text of a payload, or `null` when it does not decode as UTF-8. */
 export function decodeIconSvg(data: string): string | null {
   const bytes = decodeIconBase64(data);
@@ -132,6 +148,55 @@ export function decodeIconSvg(data: string): string | null {
 export function encodeIconSvg(text: string): string {
   return encodeIconBase64(new TextEncoder().encode(text));
 }
+
+/** UTF-8 byte length of a string, without allocating when the runtime allows. */
+export const utf8Bytes = (text: string): number => new TextEncoder().encode(text).length;
+
+/**
+ * Split stored SVG source into the `text` lines a declaration prints. Empty
+ * source has no lines; a trailing newline becomes a final empty line, so the
+ * join/split pair is exact in both directions.
+ */
+export const splitSvgLines = (svg: string): string[] => (svg === '' ? [] : svg.split('\n'));
+
+/** Inverse of {@link splitSvgLines}: join printed `text` lines into source. */
+export const joinSvgLines = (lines: readonly string[]): string => lines.join('\n');
+
+/**
+ * Decoded payload bytes of one declaration, used for the §3.1 size limits. SVG
+ * source is measured as UTF-8 text; a Base64 payload by its decoded length.
+ */
+export function iconPayloadBytes(decl: { svg?: string; data?: string }): number {
+  if (decl.svg !== undefined) return utf8Bytes(decl.svg);
+  const bytes = decodeIconBase64(decl.data ?? '');
+  return bytes === null ? 0 : bytes.length;
+}
+
+/** Per-declaration size limit that applies to this media type. */
+export const iconSizeLimit = (mediaType: string): number =>
+  isRasterMedia(mediaType) ? ICON_MAX_RASTER_BYTES : ICON_MAX_BYTES;
+
+/** PNG magic bytes. */
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** `true` when the bytes start with the PNG signature. */
+export const isPngBytes = (bytes: Uint8Array): boolean =>
+  bytes.length >= PNG_SIGNATURE.length && PNG_SIGNATURE.every((b, i) => bytes[i] === b);
+
+/** `true` when the bytes start with a JPEG SOI marker (`FF D8 FF`). */
+export const isJpegBytes = (bytes: Uint8Array): boolean =>
+  bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+
+/**
+ * `true` when the payload bytes match the declared raster media type. Declared
+ * type is never trusted over the bytes: a file that claims PNG and carries JPEG
+ * is `P221`, not a silently mis-rendered icon.
+ */
+export const rasterSignatureOk = (mediaType: string, bytes: Uint8Array): boolean => {
+  if (mediaType === 'image/png') return isPngBytes(bytes);
+  if (mediaType === 'image/jpeg') return isJpegBytes(bytes);
+  return false;
+};
 
 /* ---- lexical scan ------------------------------------------------------- */
 

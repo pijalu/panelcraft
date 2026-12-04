@@ -1,0 +1,13 @@
+pcd 1.0
+
+# P221: the declared media type must match the bytes. `claims_png` declares PNG
+# but carries JPEG bytes, so it is reported and renders as a broken resource
+# while the rest of the drawing stays usable.
+system shop "Webshop" {
+  icon claims_png
+}
+
+icon claims_png {
+  media "image/png"
+  data "/9j/2Q=="
+}

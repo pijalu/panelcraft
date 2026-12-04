@@ -315,16 +315,18 @@ func (p *parser) parseImport() ir.ImportStmt {
 	return ir.ImportStmt{Alias: alias, Path: path, Comments: comments, Pos: tokPos(t0)}
 }
 
-// parseIcon reads a document icon declaration (§3.1): the payload's media
-// type and Base64 are syntax, not semantics — a declaration that cannot be
-// decoded can never be rendered, so it aborts the file like any other grammar
-// error instead of round-tripping as unusable data.
+// parseIcon reads a document icon declaration (§3.1): the payload form (one or
+// more `text` lines for SVG source, one `data` line for rasters and legacy SVG)
+// and the media type are syntax, not semantics — a declaration that carries both
+// or neither form, an unreadable Base64 payload or a media type this build cannot
+// draw can never be rendered, so it aborts the file like any other grammar error.
 func (p *parser) parseIcon() ir.IconDecl {
 	t0 := p.next()
 	comments := p.takeComments()
 	id := p.ident()
 	pos := tokPos(t0)
 	var label, mediaType, data *string
+	var lines []string
 	seen := map[string]bool{}
 	p.expect(TokPunct, "{")
 	for {
@@ -347,6 +349,9 @@ func (p *parser) parseIcon() ir.IconDecl {
 			p.once(seen, kw, "media")
 			v := p.str()
 			mediaType = &v
+		case "text":
+			// `text` repeats: one quoted line per SVG source line.
+			lines = append(lines, p.str())
 		case "data":
 			p.once(seen, kw, "data")
 			v := p.str()
@@ -367,13 +372,42 @@ func (p *parser) parseIcon() ir.IconDecl {
 	if !supported {
 		p.fail(t0, ErrInvalidIconMedia, fmt.Sprintf("unsupported icon media type '%s'", *mediaType))
 	}
-	if data == nil {
-		p.fail(t0, ErrUnexpected, "icon declaration requires a data line")
+	decl := ir.IconDecl{ID: id, Label: label, MediaType: *mediaType, Comments: comments, Pos: pos}
+	p.iconPayload(t0, &decl, lines, data)
+	return decl
+}
+
+// iconPayload enforces exactly one payload form (E121) and normalises a legacy
+// Base64 SVG payload to source text, so printing migrates the file. A payload
+// that is not UTF-8 text cannot be normalised without corrupting it, so it stays
+// as Base64 and is reported by validation (P209).
+func (p *parser) iconPayload(t0 Token, decl *ir.IconDecl, lines []string, data *string) {
+	hasText := len(lines) > 0
+	hasData := data != nil
+	if hasText == hasData {
+		if hasText {
+			p.fail(t0, ErrIconPayloadForm, "icon declaration cannot carry both text and data payloads")
+		}
+		p.fail(t0, ErrIconPayloadForm, "icon declaration requires text (SVG) or data (raster/legacy SVG) payload lines")
+	}
+	if hasText {
+		if decl.MediaType != "image/svg+xml" {
+			p.fail(t0, ErrIconPayloadForm, "text payload lines require media \"image/svg+xml\"")
+		}
+		svg := strings.Join(lines, "\n")
+		decl.SVG = &svg
+		return
 	}
 	if !ir.IsCanonicalBase64(*data) {
 		p.fail(t0, ErrInvalidIconData, "icon data must be canonical Base64 (standard alphabet, padding, no whitespace)")
 	}
-	return ir.IconDecl{ID: id, Label: label, MediaType: *mediaType, Data: *data, Comments: comments, Pos: pos}
+	if decl.MediaType == "image/svg+xml" {
+		if svg := ir.DecodeIconSvg(*data); svg != nil {
+			decl.SVG = svg
+			return
+		}
+	}
+	decl.Data = data
 }
 
 func (p *parser) parseObject() ir.Obj {
