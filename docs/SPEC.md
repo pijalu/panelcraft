@@ -631,6 +631,11 @@ implemented and covered by tests.
 
 ## 12.2 Open items (post-v1 backlog)
 
+The clarified diagram-browser, selection-emphasis, pasted-resource, nested-container, and
+ordering workstream is tracked in [Diagram browser and canvas adoption UX](UX-ADOPTION-UPDATE.md).
+It is proposed work, not shipped behavior; completed work must update the product docs and
+move the finished implementation plan to `docs/archive/`.
+
 Comments/annotations on objects · export to draw.io/PlantUML · plugin API for custom
 stencils · additional diagram notations (sequence-native, deployment advanced) ·
 provider-neutral remote Git and a possible GitHub adapter after separate security and UX
