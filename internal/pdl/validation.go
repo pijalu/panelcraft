@@ -143,8 +143,6 @@ func checkObjects(doc *ir.Doc, s ids, out []Diagnostic) []Diagnostic {
 		for _, c := range o.Contains {
 			if !s.objects[c] {
 				out = append(out, diag("P105", fmt.Sprintf("%s \"%s\" contains unknown id \"%s\"", o.Kind, o.ID, c), o.Pos.Line, o.Pos.Col))
-			} else if o.Kind == "group" && s.groups[c] {
-				out = append(out, diag("P105", fmt.Sprintf("group \"%s\" contains nested group \"%s\" (v1: flat groups)", o.ID, c), o.Pos.Line, o.Pos.Col))
 			}
 		}
 		if o.Attach != "" && !endpointOk(o.Attach, s) {
@@ -153,6 +151,12 @@ func checkObjects(doc *ir.Doc, s ids, out []Diagnostic) []Diagnostic {
 		for _, a := range o.Attributes {
 			out = append(out, diagSev("P205", fmt.Sprintf("unknown attribute \"%s\" kept verbatim", a.Raw), a.Pos.Line, a.Pos.Col, SevWarning))
 		}
+	}
+	// Membership shape is decided once in the parent projection (§3.4): nested
+	// groups are valid, ambiguous or cyclic ones are reported rather than
+	// silently resolved by map-overwrite order.
+	for _, issue := range membershipIssues(doc) {
+		out = append(out, diag(issue.code, issue.message, issue.group.Pos.Line, issue.group.Pos.Col))
 	}
 	return out
 }

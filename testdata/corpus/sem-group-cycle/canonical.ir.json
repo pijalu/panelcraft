@@ -1,0 +1,47 @@
+{
+  "irVersion": 16,
+  "formatVersion": "1.0",
+  "objects": [
+    {
+      "kind": "group",
+      "id": "a",
+      "name": "A",
+      "contains": [
+        "b"
+      ],
+      "comments": [
+        "P226: membership must be acyclic. `a` names `b`, `b` names `a`, so neither can",
+        "be rendered as the other's parent; the document stays readable and the author",
+        "fixes the code."
+      ],
+      "pos": {
+        "line": 6,
+        "col": 1
+      }
+    },
+    {
+      "kind": "group",
+      "id": "b",
+      "name": "B",
+      "contains": [
+        "a"
+      ],
+      "pos": {
+        "line": 9,
+        "col": 1
+      }
+    },
+    {
+      "kind": "group",
+      "id": "c",
+      "name": "C",
+      "contains": [
+        "c"
+      ],
+      "pos": {
+        "line": 12,
+        "col": 1
+      }
+    }
+  ]
+}

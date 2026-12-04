@@ -1,0 +1,11 @@
+pcd 1.0
+
+# P224: an object has one direct parent. Two groups claiming the same component
+# is an error, not a silent last-writer-wins choice.
+group one "One" {
+  contains svc
+}
+group two "Two" {
+  contains svc
+}
+component svc "Service"

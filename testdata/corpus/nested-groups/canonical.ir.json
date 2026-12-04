@@ -1,0 +1,97 @@
+{
+  "irVersion": 16,
+  "formatVersion": "1.0",
+  "title": "Nested boundaries",
+  "level": "container",
+  "objects": [
+    {
+      "kind": "group",
+      "id": "env",
+      "name": "Production",
+      "contains": [
+        "cluster"
+      ],
+      "comments": [
+        "Boundaries nest (§3.4): an environment contains a cluster, the cluster contains",
+        "its services. Membership stays group-owned, so one parent projection answers",
+        "\"where does this live?\" for validation, layout, properties and the canvas."
+      ],
+      "pos": {
+        "line": 8,
+        "col": 1
+      }
+    },
+    {
+      "kind": "group",
+      "id": "cluster",
+      "name": "Payments cluster",
+      "contains": [
+        "api",
+        "db"
+      ],
+      "pos": {
+        "line": 11,
+        "col": 1
+      }
+    },
+    {
+      "kind": "container",
+      "id": "api",
+      "name": "Payments API",
+      "technology": "Go",
+      "pos": {
+        "line": 14,
+        "col": 1
+      }
+    },
+    {
+      "kind": "datastore",
+      "id": "db",
+      "name": "Payments DB",
+      "technology": "PostgreSQL",
+      "pos": {
+        "line": 17,
+        "col": 1
+      }
+    },
+    {
+      "kind": "person",
+      "id": "shopper",
+      "name": "Shopper",
+      "pos": {
+        "line": 20,
+        "col": 1
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": "shopper",
+      "to": "api",
+      "label": "pays",
+      "pos": {
+        "line": 22,
+        "col": 1
+      }
+    },
+    {
+      "from": "api",
+      "to": "db",
+      "label": "writes",
+      "pos": {
+        "line": 23,
+        "col": 1
+      }
+    }
+  ],
+  "layout": {
+    "directive": {
+      "mode": "auto",
+      "dir": "LR"
+    },
+    "pos": {
+      "line": 25,
+      "col": 1
+    }
+  }
+}

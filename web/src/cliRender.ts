@@ -9,6 +9,7 @@ import { docToState } from './workspace/workspace';
 import { iconAssetsOf } from './engine/render/iconAssets';
 import { exportSvg, svgExportStyle } from './workspace/io';
 import { effectiveLayout, fadeSets } from './ui/layoutDoc';
+import { parentMap } from './engine/model/parents';
 import { createDrawingStyleRegistry, type DrawingStylePackage } from './engine/render/drawingStyle';
 import { parseDrawingStylePackage } from './engine/render/drawingStylePackage';
 
@@ -103,10 +104,7 @@ function renderDiagramInTheme(source: string, options: CliRenderOptions): CliRen
     const ev = effectiveLayout(doc);
     if (ev.layout.mode === 'auto') {
       const current = ctrl.currentPositions();
-      const parentOf = new Map<string, string>();
-      for (const o of doc.objects) {
-        for (const child of o.contains ?? []) parentOf.set(child, o.id);
-      }
+      const parentOf = parentMap(doc);
       const nodes = doc.objects.map((o) => ({
         id: o.id,
         parent: parentOf.get(o.id),

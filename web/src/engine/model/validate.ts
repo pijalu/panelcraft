@@ -11,6 +11,7 @@ import {
 } from '../format/iconSvg';
 import { BUILTIN_ICON_NAMES, isBuiltinIcon } from './icons';
 import { checkHierarchy } from './hierarchy';
+import { membershipIssues } from './parents';
 import type { Doc, FlowStep, IconDecl } from './types';
 
 export interface ImportSource {
@@ -95,8 +96,6 @@ const checkObjects = (doc: Doc, ids: Ids, out: Diagnostic[]): void => {
     for (const c of o.contains ?? []) {
       if (!ids.objects.has(c)) {
         out.push(diag('P105', `${o.kind} "${o.id}" contains unknown id "${c}"`, o.pos.line, o.pos.col));
-      } else if (o.kind === 'group' && ids.groups.has(c)) {
-        out.push(diag('P105', `group "${o.id}" contains nested group "${c}" (v1: flat groups)`, o.pos.line, o.pos.col));
       }
     }
     if (o.attach !== undefined && !endpointOk(o.attach, ids)) {
@@ -105,6 +104,12 @@ const checkObjects = (doc: Doc, ids: Ids, out: Diagnostic[]): void => {
     for (const a of o.attributes ?? []) {
       out.push(diag('P205', `unknown attribute "${a.raw}" kept verbatim`, a.pos.line, a.pos.col, 'warning'));
     }
+  }
+  // Membership shape is decided once in the parent projection (§3.4): nested
+  // groups are valid, ambiguous or cyclic ones are reported rather than being
+  // silently resolved by map-overwrite order.
+  for (const issue of membershipIssues(doc)) {
+    out.push(diag(issue.code, issue.message, issue.group.pos.line, issue.group.pos.col));
   }
 };
 

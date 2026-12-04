@@ -8,15 +8,13 @@ import type { CanvasController } from './CanvasController';
 import { DEFAULT_SHAPE } from './CanvasController';
 import type { Doc } from '../engine/model/types';
 import { dagreLayoutEngine } from '../engine/layout/dagre';
+import { parentMap } from '../engine/model/parents';
 import type { RouteResetTarget } from './commandPolicy';
 
 /** Deterministic positions for the whole diagram, from the document's nodes/links. */
 export function autoLayoutPositions(doc: Doc, dir: 'LR' | 'TB' | 'RL' | 'BT'): Record<string, { x: number; y: number }> {
   const current: Record<string, { x: number; y: number }> = {};
-  const parentOf = new Map<string, string>();
-  for (const o of doc.objects) {
-    for (const child of o.contains ?? []) parentOf.set(child, o.id);
-  }
+  const parentOf = parentMap(doc);
   const nodes = doc.objects.map((o) => ({
     id: o.id,
     parent: parentOf.get(o.id),

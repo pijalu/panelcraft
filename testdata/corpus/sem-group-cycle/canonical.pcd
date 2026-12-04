@@ -1,0 +1,14 @@
+pcd 1.0
+
+# P226: membership must be acyclic. `a` names `b`, `b` names `a`, so neither can
+# be rendered as the other's parent; the document stays readable and the author
+# fixes the code.
+group a "A" {
+  contains b
+}
+group b "B" {
+  contains a
+}
+group c "C" {
+  contains c
+}

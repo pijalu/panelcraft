@@ -2,13 +2,6 @@
   "parse": [],
   "validate": [
     {
-      "code": "P105",
-      "message": "group \"prod\" contains nested group \"node1\" (v1: flat groups)",
-      "line": 5,
-      "col": 1,
-      "severity": "error"
-    },
-    {
       "code": "P201",
       "message": "\"node1\" is orphaned (no links, no flow references)",
       "line": 8,

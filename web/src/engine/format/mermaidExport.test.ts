@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { parsePDL } from './parser';
 import { fromMermaid } from './mermaid';
 import { docToMermaid } from './mermaidExport';
+import { membershipIssues } from '../model/parents';
 import type { Doc } from '../model/types';
 
 const ROOT = join('testdata', 'corpus');
@@ -215,12 +216,10 @@ const assertObjectsSurvive = (doc: Doc, back: Doc): Set<string> => {
     expect(got!.kind, `kind of ${o.id} via shape inverse`).toBe(o.kind === 'system' ? 'container' : o.kind);
     expect(got!.name ?? got!.id, `name of ${o.id}`).toBe(o.name ?? o.id);
     if (o.kind === 'group') {
-      // nested groups are a declared drop — compare direct non-group members
-      const nonGroup = (o.contains ?? [])
-        .filter((cid) => doc.objects.find((x) => x.id === cid)?.kind !== 'group')
-        .map(san)
-        .sort();
-      expect([...(got!.contains ?? [])].sort(), `contains of ${o.id}`).toEqual(nonGroup);
+      // Nesting survives the round trip now that nested subgraphs are emitted
+      // and imported (§3.4): compare every direct member, groups included.
+      const expected = (o.contains ?? []).map(san).sort();
+      expect([...(got!.contains ?? [])].sort(), `contains of ${o.id}`).toEqual(expected);
     }
   }
   return seen;
@@ -251,6 +250,15 @@ describe('re-import property: export → fromMermaid is lossless on the declared
       const doc = loadCanonical(c);
       const { text } = docToMermaid(doc);
       const back = fromMermaid(text).doc;
+
+      // Invalid membership (a cycle, a duplicate or a second claiming group) has
+      // no hierarchy to export: validation reports P223–P226, and the property
+      // below is only defined for a document that actually has a tree. The export
+      // still terminates and produces a readable flowchart.
+      if (membershipIssues(doc).length > 0) {
+        expect(text).toContain('flowchart');
+        return;
+      }
 
       // Objects: every exported object (deduped by sanitized id — mermaid node
       // ids are unique, so duplicate-id docs keep their first definition) must

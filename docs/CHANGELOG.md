@@ -4,6 +4,21 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — containers: nested boundaries (IR v16)
+
+- A `group` may contain another `group`. The flat-group restriction (`P105`
+  "nested group") is gone, so an environment can hold a cluster that holds its
+  services instead of flattening every boundary into one level.
+- One parent projection serves validation, automatic layout, the properties panel
+  and the canvas, replacing the last-writer-wins map each path built for itself. An
+  ambiguous document (two groups claiming one object, `P224`), a self or duplicate
+  membership (`P223`), nesting deeper than 8 levels (`P225`) and a cycle (`P226`) is
+  reported instead of silently resolved, and every one of them still renders.
+- Nested mermaid subgraphs now convert in **both** directions; the old "nested
+  groups are a declared drop" entry is removed from the matrix because the
+  hierarchy survives the round trip.
+- See [FILE-FORMAT §3.4](FILE-FORMAT.md) and the mermaid sections (§8, §9).
+
 ## Unreleased — resources: SVG as source text, PNG/JPEG as bytes (IR v16)
 
 - Document icons store SVG as **source text**, one quoted `text` line per source

@@ -25,7 +25,7 @@ the concrete blocker and the exact unblocking input here and leave its row
 |---|---|---|---|
 | 0 | done | Ratified contracts and acceptance fixtures | [§ Goal 0](#goal-0--ratify-contracts-and-acceptance-fixtures) |
 | 1 | done | Text/raster resource format, trailing printer section | [§ Goal 1](#goal-1--resource-format-and-canonical-trailing-section) |
-| 2 | pending | Nested-group format, validation, layout, conversion | — |
+| 2 | done | Nested-group format, validation, layout, conversion | [§ Goal 2](#goal-2--nested-groups) |
 | 3 | pending | Pure containment and stacking operations | — |
 | 4 | pending | Read-only document preview renderer | — |
 | 5 | pending | Diagrams home, Back action, preserved editor session | — |
@@ -224,6 +224,89 @@ Screenshot/vision evidence: none needed — no visual change; the raster renderi
 Known risks: rasters are stored but not drawn yet (iconAssets skips them until
   Goal 6); the code view shows payloads unfolded until Goal 8
 Next goal and dependency status: Goals 2, 4 and 9 are unblocked
+Worktree/branch state: feat/ux-adoption, committed per goal
+```
+
+## Goal 2 — Nested groups
+
+**Objective:** replace the flat-group restriction with deterministic acyclic nesting,
+one parent projection, real layout and honest mermaid conversion.
+**Completed:** 2026-11-20.
+
+### Implemented
+
+- `web/src/engine/model/parents.ts` (new, pure): `parentMap`, `childrenMap`,
+  `ancestorsOf`, `inCycle`, `depthOf`, `membershipIssues`, `MAX_GROUP_DEPTH = 8`.
+  First-claim projection keeps a broken document renderable, while the issue list
+  reports it instead of resolving it silently.
+- `web/src/engine/model/validate.ts`: nested groups are valid; `P105` now means only
+  "`contains` names an unknown id", and `P223`–`P226` come from the projection.
+- `web/src/ui/diagramCommands.ts` and `web/src/cliRender.ts` use `parentMap`
+  instead of each building its own last-writer-wins map.
+- `web/src/engine/format/mermaid.ts`: an inner `subgraph` becomes a member of the
+  enclosing group (no more "nested subgraphs are not supported").
+- `web/src/engine/format/mermaidExport.ts`: recursive `subgraph` emission with a
+  `visiting` guard so a cyclic document terminates instead of recursing forever;
+  the `nested groups (group inside group)` drop is removed from the generated
+  catalogue.
+- Go: `internal/pdl/parents.go` mirrors the projection (`ParentMap`, `AncestorsOf`,
+  `InCycle`, `membershipIssues`, `MaxGroupDepth`), and `checkObjects` reports the
+  same codes.
+- Corpus: new `nested-groups` (valid three-level seed), `sem-group-cycle` (P226 +
+  P223 for the self-containing group), `sem-group-multiparent` (P224).
+  `sem-contains`, `c4-deployment` and their export goldens changed because the old
+  `P105` rejection and the nested flattening are gone — reviewed diffs.
+- `docs/MERMAID-MATRIX.md` regenerated from the code (its test asserts the
+  catalogue, so the drop cannot be dropped without regenerating).
+
+### Bugs the tests caught
+
+- Cycle detection was dead code: `ancestorsOf` stops *before* revisiting, so
+  `includes(group.id)` could never be true. Added `inCycle` in both languages.
+- The exporter would have recursed forever on a cyclic document; the `visiting`
+  guard now makes it terminate and still emit a readable flowchart.
+
+### Evidence
+
+```text
+$ npx vitest run web/src/engine/model/nestedGroups.test.ts
+Tests  17 passed (17)        # first run: 2 failed (order-independence, P226)
+
+$ npx vitest run web/src/engine/format/mermaid.test.ts web/src/engine/format/mermaidExport.test.ts
+Tests  87 passed (87)        # after updating the two intentionally-changed cases
+
+$ npm run check
+clean (tsc both configs + eslint)
+
+$ npm test
+Test Files  178 passed (178)
+Tests  1991 passed (1991)
+
+$ npm run corpus:check
+43 passed
+
+$ go build ./... && go vet ./... && staticcheck ./... && gocyclo -over 15 cmd internal web
+clean; gocyclo printed nothing
+
+$ go test ./internal/corpus/ ./internal/pdl/ -count=1
+ok — canonical bytes and diagnostics match the TS goldens for the new cases
+
+$ bash scripts/check-docs.sh
+check-docs: OK — 9 docs, all links resolve, .pcd blocks valid
+```
+
+### Handoff
+
+```text
+Goal and scope: 2 — nested groups across format, validation, layout, conversion
+Completed behavior: nesting valid, one parent projection in both engines,
+  P223/P224/P225/P226, three-level dagre layout, nested mermaid round trip
+Tests actually run: listed above
+Screenshot/vision evidence: none yet — boundary styling is Goal 11
+Known risks: geometry-driven membership (dragging into a boundary) is Goal 3/11, so
+  today nesting comes from `contains` only
+Next goal and dependency status: Goal 3 unblocked (needs this projection), Goals 4
+  and 9 also unblocked
 Worktree/branch state: feat/ux-adoption, committed per goal
 ```
 

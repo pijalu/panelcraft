@@ -1,0 +1,19 @@
+{
+  "parse": [],
+  "validate": [
+    {
+      "code": "P201",
+      "message": "\"env\" is orphaned (no links, no flow references)",
+      "line": 8,
+      "col": 1,
+      "severity": "warning"
+    },
+    {
+      "code": "P201",
+      "message": "\"cluster\" is orphaned (no links, no flow references)",
+      "line": 11,
+      "col": 1,
+      "severity": "warning"
+    }
+  ]
+}

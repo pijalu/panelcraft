@@ -219,11 +219,6 @@ const parseEdgeLine = (ctx: ConvertCtx, line: string, lineNo: number): boolean =
 const SUBGRAPH_RE = /^subgraph\s+([A-Za-z_][A-Za-z0-9_-]*)?\s*(?:\[\s*([^\]]*?)\s*\]|\(\s*([^)]*?)\s*\))?\s*$/;
 
 const parseSubgraph = (ctx: ConvertCtx, line: string, lineNo: number): void => {
-  if (ctx.groupStack.length > 0) {
-    ctx.diags.push(diag(M.unsupported, 'nested subgraphs are not supported; children stay in the outer group', lineNo, 1, 'warning'));
-    ctx.groupStack.push({ id: '' });
-    return;
-  }
   const m = SUBGRAPH_RE.exec(line);
   if (!m) {
     ctx.diags.push(diag(M.unsupported, `unsupported subgraph form: ${line}`, lineNo, 1, 'warning'));
@@ -234,6 +229,10 @@ const parseSubgraph = (ctx: ConvertCtx, line: string, lineNo: number): void => {
   const id = m[1] ?? (title.replace(/\s+/g, '_').toLowerCase() || 'group');
   ctx.groupIds.add(id);
   ctx.objects.push({ kind: 'group', id, name: title || undefined, contains: [], pos: { line: lineNo, col: 1 } });
+  // Mermaid nests subgraphs, and the format nests groups (§3.4), so an inner
+  // subgraph becomes a member of the enclosing group rather than being flattened
+  // into it: the parent projection then sees the real hierarchy.
+  attachToGroup(ctx, id);
   ctx.groupStack.push({ id });
 };
 

@@ -1,6 +1,6 @@
 # Diagram browser and canvas adoption — implementation plan
 
-**Status:** Goal 0 and Goal 1 complete; Goals 2–12 pending
+**Status:** Goals 0–2 complete; Goals 3–12 pending
 **Requirements:** [Diagram browser and canvas adoption UX](UX-ADOPTION-UPDATE.md)
 **Evidence log:** [Diagram browser and canvas adoption](milestones/UX-ADOPTION.md) — decisions,
 per-goal command output, screenshot review, handoffs
@@ -45,7 +45,7 @@ run successfully and its evidence has been recorded.
 |---|---|---|---|---|
 | 0 | done | Ratified format contracts and acceptance matrix | UX approval | None; this freezes later contracts |
 | 1 | done | Text/raster resource format and trailing printer section | 0 | Goals 2, 4, 9 |
-| 2 | pending | Nested-group format, validation, layout, and conversion | 0 | Goals 1, 4, 9 |
+| 2 | done | Nested-group format, validation, layout, and conversion | 0 | Goals 1, 4, 9 |
 | 3 | pending | Pure containment reconciliation and stacking operations | 2 | Goals 5, 6, 8, 9 |
 | 4 | pending | Read-only document preview renderer | 0 | Goals 1, 2, 9 |
 | 5 | pending | Diagrams home, Back action, preserved editor session | 4 | Goals 3, 6, 8, 9 |

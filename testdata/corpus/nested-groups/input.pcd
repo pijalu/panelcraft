@@ -1,0 +1,25 @@
+pcd 1.0
+title "Nested boundaries"
+level container
+
+# Boundaries nest (§3.4): an environment contains a cluster, the cluster contains
+# its services. Membership stays group-owned, so one parent projection answers
+# "where does this live?" for validation, layout, properties and the canvas.
+group env "Production" {
+  contains cluster
+}
+group cluster "Payments cluster" {
+  contains api db
+}
+container api "Payments API" {
+  technology "Go"
+}
+datastore db "Payments DB" {
+  technology "PostgreSQL"
+}
+person shopper "Shopper"
+
+shopper -> api : "pays"
+api -> db : "writes"
+
+layout auto LR

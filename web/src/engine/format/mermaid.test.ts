@@ -91,7 +91,7 @@ describe('flowchart — subgraphs', () => {
     expect(g?.name).toBe('Core services');
     expect(g?.contains).toEqual(['a', 'b']);
   });
-  it('nested subgraphs warn and children land in the outer group', () => {
+  it('nested subgraphs become nested groups without a flattening warning', () => {
     const { doc, diagnostics } = fromMermaid([
       'flowchart LR',
       'subgraph outer [Outer]',
@@ -101,9 +101,11 @@ describe('flowchart — subgraphs', () => {
       '  b',
       'end',
     ].join('\n'));
-    expect(codesOf(diagnostics)).toEqual(['M200']);
-    expect(doc.objects.find((o) => o.id === 'outer')?.contains).toEqual(['a', 'b']);
-    expect(doc.objects.find((o) => o.id === 'inner')).toBeUndefined();
+    // The format nests boundaries (§3.4), so the hierarchy is kept instead of
+    // being flattened into the outer group with an "unsupported" warning.
+    expect(codesOf(diagnostics)).toEqual([]);
+    expect(doc.objects.find((o) => o.id === 'outer')?.contains).toEqual(['inner', 'b']);
+    expect(doc.objects.find((o) => o.id === 'inner')?.contains).toEqual(['a']);
   });
   it('subgraph used as an edge endpoint warns and is dropped', () => {
     const { doc, diagnostics } = fromMermaid([

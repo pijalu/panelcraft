@@ -133,8 +133,12 @@ describe('P105 group contains', () => {
   it('unknown contains id → P105', () => {
     expect(codes(`${HEAD}group g "G" { contains zz }\n`)).toContain('P105');
   });
-  it('group inside group (nested) → P105', () => {
-    expect(codes(`${HEAD}group g "G" { contains h }\ngroup h "H"\n`)).toContain('P105');
+  it('group inside group is valid nesting, not P105', () => {
+    // Nested boundaries are how a container sits inside an environment (§3.4);
+    // the flat-group restriction was removed with IR v16.
+    const found = codes(`${HEAD}group g "G" { contains h }\ngroup h "H"\n`);
+    expect(found).not.toContain('P105');
+    expect(found.filter((c) => c.startsWith('P22'))).toEqual([]);
   });
   it('group containing a component → clean', () => {
     expect(codes(`${HEAD}group g "G" { contains c }\ncomponent c "C"\n`)).not.toContain('P105');

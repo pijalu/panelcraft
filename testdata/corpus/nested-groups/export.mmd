@@ -1,0 +1,10 @@
+flowchart LR
+  subgraph env[Production]
+    subgraph cluster[Payments cluster]
+      api[Payments API]
+      db[(Payments DB)]
+    end
+  end
+  shopper((Shopper))
+  shopper -->|pays| api
+  api -->|writes| db

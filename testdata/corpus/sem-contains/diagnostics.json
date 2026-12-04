@@ -23,13 +23,6 @@
       "severity": "warning"
     },
     {
-      "code": "P105",
-      "message": "group \"g2\" contains nested group \"g\" (v1: flat groups)",
-      "line": 9,
-      "col": 1,
-      "severity": "error"
-    },
-    {
       "code": "P201",
       "message": "\"g2\" is orphaned (no links, no flow references)",
       "line": 9,

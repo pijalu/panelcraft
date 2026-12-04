@@ -43,7 +43,6 @@ Every string below can appear in `dropped[]`; anything starting with
 - `style beyond fill (stroke/text/shape)`
 - `waypoints`
 - `system vs container kind distinction (both export as rect)`
-- `nested groups (group inside group)`
 - `links with group endpoints`
 
 ## Declared C4 export drops (`docToC4`)

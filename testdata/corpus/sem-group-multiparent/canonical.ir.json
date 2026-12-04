@@ -1,0 +1,43 @@
+{
+  "irVersion": 16,
+  "formatVersion": "1.0",
+  "objects": [
+    {
+      "kind": "group",
+      "id": "one",
+      "name": "One",
+      "contains": [
+        "svc"
+      ],
+      "comments": [
+        "P224: an object has one direct parent. Two groups claiming the same component",
+        "is an error, not a silent last-writer-wins choice."
+      ],
+      "pos": {
+        "line": 5,
+        "col": 1
+      }
+    },
+    {
+      "kind": "group",
+      "id": "two",
+      "name": "Two",
+      "contains": [
+        "svc"
+      ],
+      "pos": {
+        "line": 8,
+        "col": 1
+      }
+    },
+    {
+      "kind": "component",
+      "id": "svc",
+      "name": "Service",
+      "pos": {
+        "line": 11,
+        "col": 1
+      }
+    }
+  ]
+}

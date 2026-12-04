@@ -402,9 +402,10 @@ another.
 
 ## 3.4 Containers and membership (IR v16)
 
-> Status: ratified contract — nested membership is implemented by the nesting goal of the
-> [adoption plan](UX-ADOPTION-IMPLEMENTATION-PLAN.md). Until that lands, a nested group is
-> rejected instead of validated.
+> Status: implemented (IR v16). Nesting is valid in both engines; the diagnostics
+> below are reported by validation, and the corpus cases `nested-groups`,
+> `sem-group-cycle` and `sem-group-multiparent` pin them. The canvas interactions
+> that create and reconcile membership arrive with the container goal.
 
 A `group` is a boundary with members, and boundaries may nest. Membership has
 exactly **one author**: the group lists its members with `contains`, and no member

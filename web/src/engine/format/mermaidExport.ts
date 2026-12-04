@@ -71,21 +71,53 @@ const emitTags = (doc: Doc, lines: string[]): void => {
 
 /** Emit objects. Groups first: the §8 re-import keeps the first definition of
  * a node, so children must be *created* inside the subgraph block for
- * `contains` to survive the round trip; un-grouped nodes follow. */
+ * `contains` to survive the round trip; un-grouped nodes follow. Nested groups
+ * become nested `subgraph` blocks (§3.4 nesting is representable in mermaid). */
 const emitObjects = (doc: Doc, lines: string[]): void => {
   emitGroups(doc, lines);
   emitUngrouped(doc, lines);
 };
 
-const emitGroups = (doc: Doc, lines: string[]): void => {
+const byId = (doc: Doc, id: string): Doc['objects'][number] | undefined =>
+  doc.objects.find((o) => o.id === id);
+
+/** One group block, recursing into nested boundaries with one indent per level.
+ * `visiting` stops a cyclic document (P226) from recursing forever: such a file is
+ * already an error, and the export must still terminate. */
+const emitGroup = (
+  doc: Doc,
+  group: Doc['objects'][number],
+  lines: string[],
+  depth: number,
+  visiting: ReadonlySet<string>,
+): void => {
+  const pad = '  '.repeat(depth);
+  lines.push(`${pad}subgraph ${sanitizeId(group.id)}[${labelOf(group)}]`);
+  const inside = new Set([...visiting, group.id]);
+  for (const cid of group.contains ?? []) {
+    const child = byId(doc, cid);
+    if (child === undefined || inside.has(child.id)) continue;
+    if (child.kind === 'group') emitGroup(doc, child, lines, depth + 1, inside);
+    else lines.push(`${pad}  ${sanitizeId(child.id)}${shapeOf(child)}`);
+  }
+  lines.push(`${pad}end`);
+};
+
+/** Ids of groups that sit inside another group (they are emitted by the parent). */
+const nestedGroupIds = (doc: Doc): Set<string> => {
+  const nested = new Set<string>();
   for (const g of doc.objects) {
     if (g.kind !== 'group') continue;
-    lines.push(`  subgraph ${sanitizeId(g.id)}[${labelOf(g)}]`);
-    for (const cid of g.contains ?? []) {
-      const child = doc.objects.find((o) => o.id === cid);
-      if (child && child.kind !== 'group') lines.push(`    ${sanitizeId(child.id)}${shapeOf(child)}`);
-    }
-    lines.push('  end');
+    for (const c of g.contains ?? []) if (byId(doc, c)?.kind === 'group') nested.add(c);
+  }
+  return nested;
+};
+
+const emitGroups = (doc: Doc, lines: string[]): void => {
+  const nested = nestedGroupIds(doc);
+  for (const g of doc.objects) {
+    if (g.kind !== 'group' || nested.has(g.id)) continue;
+    emitGroup(doc, g, lines, 1, new Set());
   }
 };
 
@@ -193,17 +225,11 @@ const objectDrops = (doc: Doc): string[] => {
 
 const bodyDrops = (doc: Doc): string[] => [...proseDrops(doc), ...objectDrops(doc), ...linkDrops(doc)];
 
-const hasNestedGroup = (doc: Doc): boolean =>
-  doc.objects.some(
-    (o) => o.kind === 'group' && (o.contains ?? []).some((c) => doc.objects.find((x) => x.id === c)?.kind === 'group'),
-  );
-
 const groupDrops = (doc: Doc): string[] => {
   const d: string[] = [];
   if (doc.objects.some((o) => o.kind === 'system')) {
     d.push('system vs container kind distinction (both export as rect)');
   }
-  if (hasNestedGroup(doc)) d.push('nested groups (group inside group)');
   const groupIds = new Set(doc.objects.filter((o) => o.kind === 'group').map((o) => o.id));
   if (doc.links.some((l) => groupIds.has(l.from) || groupIds.has(l.to))) {
     d.push('links with group endpoints');
@@ -236,7 +262,6 @@ export const EXPORT_DROP_CATALOGUE = [
   'style beyond fill (stroke/text/shape)',
   'waypoints',
   'system vs container kind distinction (both export as rect)',
-  'nested groups (group inside group)',
   'links with group endpoints',
 ] as const;
 

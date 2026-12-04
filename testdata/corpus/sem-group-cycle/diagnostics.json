@@ -1,0 +1,47 @@
+{
+  "parse": [],
+  "validate": [
+    {
+      "code": "P201",
+      "message": "\"a\" is orphaned (no links, no flow references)",
+      "line": 6,
+      "col": 1,
+      "severity": "warning"
+    },
+    {
+      "code": "P226",
+      "message": "group membership is cyclic through \"a\"",
+      "line": 6,
+      "col": 1,
+      "severity": "error"
+    },
+    {
+      "code": "P201",
+      "message": "\"b\" is orphaned (no links, no flow references)",
+      "line": 9,
+      "col": 1,
+      "severity": "warning"
+    },
+    {
+      "code": "P226",
+      "message": "group membership is cyclic through \"b\"",
+      "line": 9,
+      "col": 1,
+      "severity": "error"
+    },
+    {
+      "code": "P201",
+      "message": "\"c\" is orphaned (no links, no flow references)",
+      "line": 12,
+      "col": 1,
+      "severity": "warning"
+    },
+    {
+      "code": "P223",
+      "message": "group \"c\" contains itself",
+      "line": 12,
+      "col": 1,
+      "severity": "error"
+    }
+  ]
+}

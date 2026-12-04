@@ -1,9 +1,9 @@
 flowchart LR
   subgraph prod[Prod]
-  end
-  subgraph node1[Node 1]
-    api[API]
-    db[(DB)]
+    subgraph node1[Node 1]
+      api[API]
+      db[(DB)]
+    end
   end
   db -->|psql| Queries
   prod <-->|Manages| api
