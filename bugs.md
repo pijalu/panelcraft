@@ -47,4 +47,174 @@ Fix plan and test approach:
 
 # To fix
 
+### Renaming an element in the code moves the drawing around it
+
+Observed:
+
+- Rename an element in the code view and the canvas redraws with the container
+  somewhere else: its position and its size change as a side effect of a text
+  edit. Reported with the workspace below, where `container o15 "Test"` holds
+  `o2` and `o1`, carries `size 488 288` and `z -1`, and every object has an
+  explicit `position` (several negative). Renaming the container itself resizes
+  it.
+
+Expected:
+
+- A rename changes the name and nothing else. Every `position` and every
+  container `size` that the file states survives the redraw unchanged, so a
+  layout the author placed by hand is not rearranged by an edit to a label.
+
+Fix plan and test approach:
+
+1. Reproduce with the reported document: capture the scene geometry before and
+   after a rename, through the editor's own commands.
+2. Regression test in `engine/model`: renaming an object leaves every other
+   object's position and every container's size untouched; add the container
+   document to the corpus if it exposes an autosize path.
+3. Smallest fix where the redraw recomputes geometry it was not asked to
+   recompute, not by pinning the canvas.
+4. Validate: the new test, the full vitest suite, and a capture of the same
+   drawing before and after the rename.
+
+### A container's icon and name are drawn apart from each other
+
+Observed:
+
+- A container draws its icon at the top centre and its name in the middle, so the
+  two read as unrelated marks, and the name sits on top of the content the
+  container holds.
+
+Expected:
+
+- The icon and the name are one heading, drawn together on the container's own
+  edge (its header), away from the members inside it. With no icon the name keeps
+  that place, so a container looks the same whether or not it carries a glyph.
+
+Fix plan and test approach:
+
+1. Capture a container with an icon and one without, light and dark.
+2. Regression test in the SVG engine: the icon box and the label box overlap or
+   sit adjacent, and neither intersects a member's box.
+3. Fix in the renderer's container heading layout, not per call site.
+4. Validate: the tests plus vision review of both captures against the style
+   guide.
+
+### A sub-diagram belongs to an element, not to a link
+
+Observed:
+
+- There is no way to attach a sub-diagram to an element: showing a deeper picture
+  means a link to another diagram file, which loses the owner relationship and
+  cannot be drilled into during a presentation.
+
+Expected:
+
+- A selected element offers "New sub-diagram" (context menu and properties). It
+  creates a blank drawing owned by that element, in the same file. The element
+  carries a `+` affordance that opens it, the breadcrumb follows the ownership
+  chain so a reader can walk back to the owner diagram, and presentation can
+  drill into a sub-diagram and back. Flows may be authored in a sub-diagram and
+  used by the owner's steps (creation order by default). This becomes the only
+  sub-diagram route; the link-to-another-diagram mechanism is removed rather
+  than kept as a second way to say the same thing.
+
+Fix plan and test approach:
+
+1. Write the format change first: FILE-FORMAT.md grammar for an owned
+   sub-diagram, parser, printer, IR, then corpus regeneration and Go parity in
+   the same change.
+2. Regression tests: parse/print round trip, an element with a sub-diagram
+   drills in and the breadcrumb walks back, presentation enters and leaves, a
+   step resolves a flow from a sub-diagram.
+3. Then the UI: the command, its entry points, the `+` affordance and the
+   breadcrumb.
+4. Validate: parity fixtures both sides, the full suites, hosted smoke, and
+   captures of the drill-down.
+
+### The Files view does not offer row actions on hover
+
+Observed:
+
+- In the Files view of the home (the one with previews), hovering a row does not
+  bring up rename, copy and delete.
+
+Expected:
+
+- Hovering a row reveals rename, copy and delete, and the same actions are
+  reachable from the keyboard (focus plus the row's own menu), so the actions are
+  never only a pointer gesture.
+
+Fix plan and test approach:
+
+1. Reproduce in the Files view at desktop and narrow widths; record which rows
+   show actions and which do not.
+2. Regression test: hover reveals the three actions, Tab reaches them, and no
+   action changes the row's height (no layout shift).
+3. Fix where the row renders its actions, for every row the view shows.
+4. Validate: the tests, a capture on hover, and the hosted smoke case for a long
+   name.
+
+### The play control on a file does nothing
+
+Observed:
+
+- Pressing play on a diagram file does not present anything.
+
+Expected:
+
+- Play asks which flow to present (the list of that drawing's flows), then
+  presents the chosen one. A drawing with a single flow may skip the list, but
+  must still present.
+
+Fix plan and test approach:
+
+1. Reproduce from the Files view and from a card; record both entry points.
+2. Regression test: play opens the flow chooser listing every flow in the
+   drawing, choosing one starts that flow, and the chooser is keyboard operable.
+3. Fix the command wiring behind the control.
+4. Validate: the tests plus a capture of the chooser and of the presented flow.
+
+### Presentation has no fullscreen mode
+
+Observed:
+
+- A presentation runs inside the normal window chrome; there is no way to give
+  the drawing the whole screen.
+
+Expected:
+
+- Presentation offers a fullscreen mode that uses the browser's own fullscreen
+  request, leaves it cleanly on exit (and on Escape), and keeps the transport
+  controls reachable while fullscreen. A refused request leaves the presentation
+  usable and says so.
+
+Fix plan and test approach:
+
+1. Reproduce: enter presentation, look for the control.
+2. Regression test at the component level for the request, the exit path and the
+   refused case; the E2E covers the control existing and the presentation
+   surviving a refusal, because headless fullscreen is not reliable.
+3. Fix in the presentation surface, with the capability treated as optional.
+4. Validate: unit tests, E2E, and a capture of the presentation with the control.
+
+### Moving an element draws sparks across its connectors
+
+Observed:
+
+- Dragging an element repaints the selection emphasis, so sparks travel along the
+  connectors while the element is being moved.
+
+Expected:
+
+- A drag or a move gesture draws no sparks: emphasis returns when the gesture
+  ends, with the connectors at their new geometry.
+
+Fix plan and test approach:
+
+1. Reproduce: select an object, drag it, observe the sparks during the gesture.
+2. Regression test: during the drag the emphasis layer carries no spark
+   animation, and after the drag it does.
+3. Fix in the emphasis lifecycle around the gesture, not by disabling emphasis.
+4. Validate: the test plus a filmstrip of the drag.
+
 Closed items live in [docs/archive/](docs/archive/).
