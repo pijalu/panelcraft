@@ -91,6 +91,16 @@ milestone-aligned minors. Dates are UTC.
 - **A menu that opens a submenu beside it no longer lands on top of itself** at narrow
   widths: when neither side has room, the submenu takes the side that covers least of its
   parent, so the Arrange commands stay in view without hiding the rows they belong to.
+- **A boundary drawn on its container's title line no longer cuts through the name.** The
+  caption is painted above the elements on purpose, so a child boundary drawn flush against
+  the parent's top edge used to run dashes straight through the glyphs. The caption now
+  carries a canvas-coloured halo, which breaks the line around the letters and leaves the
+  author's geometry alone.
+- **Decomposition of an element that was never decomposed reads as an empty state** instead
+  of a warning: no more `"o1" has no drilldown line` in the fault colour with an identifier
+  nobody sees. The section says *No subordinate diagram yet* and offers the picker; the rare
+  refusal to open an element that has no child diagram names the element and points at the
+  section that sets one.
 
 ## Unreleased — see how an object is wired by selecting it
 

@@ -27,6 +27,16 @@ export interface TrailProblem {
   message: string;
 }
 
+/**
+ * An element with no `drilldown` line cannot be opened as a subordinate
+ * diagram. Named, because a reader knows the element by its name and not by its
+ * identifier, and pointing at the Decomposition section, because that is where
+ * the relation is set.
+ */
+export function noSubdiagram(name: string): TrailProblem {
+  return { code: 'escape', message: `"${name}" has no subordinate diagram — set one in Decomposition` };
+}
+
 /** A trail is the ordered stack from the root diagram to the current one. */
 export type Trail = TrailEntry[];
 
@@ -115,9 +125,8 @@ export function resolveTarget(
   const doc = parsePDL(text).doc;
   if (doc === null) return { code: 'escape', message: `${file} does not parse` };
   const obj = doc.objects.find((o) => o.id === objectId);
-  if (obj?.drilldown === undefined) {
-    return { code: 'escape', message: `"${objectId}" has no drilldown line` };
-  }
+  if (obj === undefined) return { code: 'escape', message: `"${objectId}" is not in ${file}` };
+  if (obj.drilldown === undefined) return noSubdiagram(obj.name ?? obj.id);
   const target = resolveDrilldown(file, obj.drilldown.path);
   if (!target.ok) {
     return {

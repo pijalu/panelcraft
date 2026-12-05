@@ -31,6 +31,8 @@ the browser actually did, not what the source appears to promise.
 | `container-membership-narrow-canvas.png` | drawing a boundary at 480 px | Boundary drawn by pointer drag in the narrow viewport, enclosing A only, selected on release |
 | `container-membership-narrow.png` | membership and ordering controls usable in a 480 px drawer | `Contained by`, direct members with Remove, and all four Arrange buttons inside the drawer; ordering from the drawer moves the object in the paint order |
 | `container-membership-narrow-menu.png` | the four ordering commands reachable from the canvas menu at 480 px | Context menu → Arrange open, all four commands visible and inside the viewport, the submenu clear of its parent's rows |
+| `container-membership-title-crossing-light.png` | a boundary drawn flush on its container's title line keeps the name readable (light) | "Group 1" broken around the inner boundary's dashed top edge, which runs through the caption band; nothing is selected, so no handle sits on the name |
+| `container-membership-title-crossing-dark.png` | the same crossing in the dark theme | Same break around the glyphs; the caption stays legible against the dark surface |
 
 Behaviours asserted without a dedicated capture (they are state, not pixels): the armed
 boundary tool cancels with Escape without touching the document; the drawn rectangle
@@ -80,16 +82,38 @@ of the menu the submenu belongs to.
 (`placeSubmenu`, `web/src/ui/menuModel.ts`); at 480 px that is the right-hand side, clear
 of the rows. Unit-covered in `menuModel.test.ts`.
 
-## Observations left open (not Goal 11 requirements)
+### 4. A boundary drawn on its parent's title line cut through the name — fixed
 
-- **A boundary drawn flush on its parent's title line crosses it.** In
-  `container-membership-nested-light.png` the inner boundary's top edge runs through
-  "Group 1". The name is still readable and the geometry is the author's choice (the inner
-  rectangle was drawn 20 px inside the outer one), so this is not a rendering fault; what
-  would change it is a layout rule about clearance between a boundary and a child boundary,
-  which is a design decision rather than a fix.
-- **The Decomposition section tells a container `"o1" has no drilldown line`.** Shown in
-  `container-membership-narrow.png` in the warning colour, with the raw identifier instead
-  of the name. It is the same message every object shows until a child diagram is set, so it
-  is not specific to containers, but for a container the wording and the identifier are
-  worth revisiting in the decomposition work.
+**Expected:** the container's name stays readable whatever the author draws on top of it.
+**Observed:** with an inner boundary drawn 20 px inside its container, the inner top edge ran
+straight through "Group 1" (`container-membership-nested-light.png` before the fix): the
+caption lives in the label layer above the objects, so nothing broke the dashed line where it
+crossed the glyphs.
+**Fix:** the caption carries a canvas-coloured halo (`stroke: var(--pc-canvas)` +
+`paint-order: stroke` on `.pc-label-title` in `web/src/ui/app.css`), the same technique the
+drag readouts already use. The author's geometry is untouched — a boundary is still allowed to
+sit flush against its container's top edge. Asserted in `e2e/container-membership.spec.ts`:
+the spec proves the inner edge falls inside the caption's band (so the case is real, not
+avoided by the fixture) and that the halo is applied; the crossing is captured in
+`container-membership-title-crossing-{light,dark}.png`.
+
+### 5. Decomposition reported a missing relation as a fault, with a raw identifier — fixed
+
+**Expected:** an element the author has not decomposed yet shows an empty state.
+**Observed:** the section printed `"o1" has no drilldown line` in the warning colour for every
+such element (`container-membership-narrow.png` before the fix) — an alarm about work not yet
+done, quoting an id that appears nowhere else in the panel.
+**Fix:** a missing relation is a `null` target now, so the section draws *No subordinate
+diagram yet* and the picker beside it (`web/src/ui/useDrilldown.ts`, `targetOf`). The one path
+that really refuses to open something — asking an element with no child diagram to open one —
+names the element and points at the section that sets the relation
+(`noSubdiagram` in `web/src/ui/drillTrail.ts`). Unit-covered in `drilldown.test.tsx` and
+`drillTrail.test.ts`; the empty state is asserted in the light/dark and narrow e2e runs.
+
+## One thing left as it is
+
+- **While a child boundary is selected, its own edge highlight and resize handles paint over
+the parent's name** (`container-membership-nested-dark.png`): the overlay layer is above the
+label layer because the handles have to stay grabbable. The halo keeps the glyphs readable
+underneath, and the occurrence is transient — it ends with the selection — so no rule was
+added to keep overlays off captions.

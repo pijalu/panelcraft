@@ -72,6 +72,8 @@ function Harness(props: { manager: WorkspaceManager; objectId: string }) {
       >
         drill
       </button>
+      {/* What the Properties panel's Decomposition section is handed. */}
+      <pre data-testid="target-json">{JSON.stringify(layer.drill.targetOf(props.objectId))}</pre>
     </div>
   );
 }
@@ -115,6 +117,30 @@ describe('drill-down navigation', () => {
     fireEvent.click(screen.getByTestId('drill'));
     await act(async () => {});
     expect(screen.getByTestId('drill-notice').textContent).toContain('already open');
+  });
+
+  it('treats a missing relation as an empty state, not a fault', async () => {
+    const manager = makeManager();
+    manager.saveText('systems/shop.pcd', 'pcd 1.0\nsystem plain "Plain"\n');
+    render(<Harness manager={manager} objectId="plain" />);
+    // The Decomposition section draws "No subordinate diagram yet" from a null
+    // target; a warning here would greet every element the author has not
+    // decomposed yet, quoting an identifier nobody sees.
+    expect(screen.getByTestId('target-json').textContent).toBe('null');
+    fireEvent.click(screen.getByTestId('drill'));
+    await act(async () => {});
+    const notice = screen.getByTestId('drill-notice').textContent ?? '';
+    expect(notice).toContain('"Plain" has no subordinate diagram');
+    expect(notice).not.toContain('drilldown line');
+  });
+
+  it('still reports a relation that cannot be followed', () => {
+    const manager = makeManager();
+    // A written relation that points somewhere unusable is a fault and must keep
+    // reaching the panel; only a *missing* relation is an empty state.
+    manager.saveText('systems/shop.pcd', 'pcd 1.0\nsystem broken "Broken" {\n  drilldown "notes.md"\n}\n');
+    render(<Harness manager={manager} objectId="broken" />);
+    expect(screen.getByTestId('target-json').textContent).toContain('"code":"not-pcd"');
   });
 });
 

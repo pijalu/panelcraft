@@ -24,7 +24,9 @@ const isProblem = (target: DrillTarget): target is TrailProblem => 'code' in tar
 /** Current relation, the reason it is unusable, or the empty state. */
 function RelationStatus(props: { target: DrillTarget | null; onOpen: () => void }) {
   const { target } = props;
-  if (target === null) return <p class="muted">{s('No subordinate diagram yet')}</p>;
+  if (target === null) {
+    return <p class="muted" data-testid="prop-drill-empty">{s('No subordinate diagram yet')}</p>;
+  }
   if (isProblem(target)) {
     return <p class="muted prop-problem" role="status" data-testid="prop-drill-problem">{target.message}</p>;
   }

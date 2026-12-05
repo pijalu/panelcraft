@@ -238,6 +238,11 @@ for (const theme of ['light', 'dark'] as const) {
 
     // ---- 2. Properties exposes the membership ------------------------------
     await canvas.locator('g.pc-obj[data-id="a"]').click();
+    // Decomposition of an element that was never given a child diagram is an
+    // empty state, not a warning: no identifier in alarm colour for something
+    // the author has not done wrong.
+    await expect(page.getByTestId('prop-drill-empty')).toHaveText('No subordinate diagram yet');
+    await expect(page.getByTestId('prop-drill-problem')).toHaveCount(0);
     await expect(page.getByTestId('prop-contained-by')).toHaveValue(/o\d+/);
     const parent = await page.getByTestId('prop-contained-by').inputValue();
     await page.getByTestId('prop-contained-by').selectOption('');
@@ -381,6 +386,46 @@ for (const theme of ['light', 'dark'] as const) {
     await history(page, 'undo');
     await expect(canvas.locator('g.pc-obj.pc-kind-group')).toHaveCount(0);
   });
+
+  test(`a boundary drawn on its container's title line keeps the name readable (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await seed(page);
+    const canvas = page.getByTestId('canvas');
+
+    await drawRect(page, { x: 40, y: 40 }, { x: 520, y: 200 });
+    // The container's name hangs 16 px below its top edge, so an inner boundary
+    // whose top edge lands on that line runs a dash straight through the name.
+    // Legibility comes from the caption's own halo, never from moving the
+    // author's geometry.
+    await drawRect(page, { x: 60, y: 60 }, { x: 260, y: 150 });
+    await expect(canvas.locator('g.pc-obj.pc-kind-group')).toHaveCount(2);
+    // The geometry really does cross: the assertion is not satisfied by a test
+    // document that happens to keep the lines apart.
+    const title = canvas.locator('.pc-caption text.pc-label-title').first();
+    await expect(title).toHaveText('Group 1');
+    const band = (await title.boundingBox())!;
+    const innerTop = await canvas
+      .locator('g.pc-obj[data-id="o2"] rect')
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().top);
+    expect(innerTop).toBeGreaterThan(band.y + 1);
+    expect(innerTop).toBeLessThan(band.y + band.height - 1);
+    // …and the name carries a halo, so the dashes break around the glyphs
+    // instead of cutting them.
+    const halo = await title.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { paintOrder: cs.paintOrder, strokeWidth: cs.strokeWidth };
+    });
+    expect(halo.paintOrder).toBe('stroke');
+    expect(Number.parseFloat(halo.strokeWidth)).toBeGreaterThan(0);
+    await expect.poll(() => membersOf(page, 'o1')).toEqual(['b', 'o2']);
+    // Capture with nothing selected: a selection handle would sit on the name and
+    // hide the very thing this capture is evidence for.
+    await page.keyboard.press('Escape');
+    await expect(canvas.locator('g.pc-obj.pc-selected')).toHaveCount(0);
+    await expect(canvas.locator('.pc-resize-handle')).toHaveCount(0);
+    await canvasShot(page, `container-membership-title-crossing-${theme}`);
+  });
 }
 
 test('a narrow viewport keeps the container controls usable', async ({ page }) => {
@@ -411,6 +456,10 @@ test('a narrow viewport keeps the container controls usable', async ({ page }) =
   // The drawn boundary's own controls fit the narrow Properties drawer.
   await chooseAppMenu(page, 'view-panel-props');
   await expect(page.getByTestId('prop-contained-by')).toBeVisible();
+  // An element with no child diagram reads as an empty state at this width too,
+  // rather than as a warning quoting its identifier.
+  await expect(page.getByTestId('prop-drill-empty')).toBeVisible();
+  await expect(page.getByTestId('prop-drill-problem')).toHaveCount(0);
   expect(await members(page)).toEqual(['A']);
   const order = page.getByTestId('prop-order-front');
   await order.scrollIntoViewIfNeeded();

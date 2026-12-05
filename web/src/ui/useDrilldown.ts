@@ -11,7 +11,7 @@ import { parsePDL } from '../engine/format/parser';
 import { resolveDrilldown } from '../engine/model/hierarchy';
 import { auditHierarchy, type AuditFile } from './hierarchyAudit';
 import {
-  crumbs as crumbsOf, emptyTrail, parentOfTrail, popTo, pushEntry,
+  crumbs as crumbsOf, emptyTrail, noSubdiagram, parentOfTrail, popTo, pushEntry,
   type Crumb, type Trail, type TrailEntry, type TrailProblem,
 } from './drillTrail';
 import { relativePath } from '../workspace/rewriteRefs';
@@ -87,7 +87,7 @@ function targetOfObject(doc: Doc | null, declaring: string, objectId: string): T
   const obj = doc?.objects.find((o) => o.id === objectId);
   if (obj === undefined) return null;
   const target = obj.drilldown;
-  if (target === undefined) return problem('escape', `"${objectId}" has no drilldown line`);
+  if (target === undefined) return noSubdiagram(labelOf(obj));
   const resolved = resolveDrilldown(declaring, target.path);
   if (!resolved.ok) {
     return problem(resolved.problem,
@@ -284,6 +284,10 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
     if (objectId === null || root === null) return null;
     const obj = doc?.objects.find((o) => o.id === objectId);
     if (obj === undefined) return null;
+    // An element that never had a relation is an empty state, not a fault: the
+    // panel offers the picker under "No subordinate diagram yet" instead of a
+    // warning about a line the author has not written.
+    if (obj.drilldown === undefined) return null;
     const info = targetOfObject(doc, declaring, objectId);
     if (info === null) return null;
     if ('code' in info) return info;

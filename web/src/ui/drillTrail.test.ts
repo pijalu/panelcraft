@@ -87,9 +87,15 @@ describe('resolveTarget', () => {
     });
   });
 
-  it('reports an object without a relation', () => {
+  it('reports an object without a relation by its name', () => {
     const res = resolveTarget('context.pcd', 'orphan', read);
-    expect('code' in res && res.message).toContain('no drilldown line');
+    expect('code' in res && res.code).toBe('escape');
+    expect('code' in res && res.message).toContain('"Orphan" has no subordinate diagram');
+  });
+
+  it('reports an element that is not in the file', () => {
+    const res = resolveTarget('context.pcd', 'ghost', read);
+    expect('code' in res && res.message).toContain('"ghost" is not in context.pcd');
   });
 
   it('reports a non-.pcd target instead of navigating', () => {

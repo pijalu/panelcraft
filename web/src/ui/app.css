@@ -1718,6 +1718,14 @@ body {
   dominant-baseline: hanging;
   font-size: var(--pc-text-xs);
   fill: var(--pc-muted);
+  /* The label layer paints above objects on purpose, so a boundary drawn flush
+     against its container's title line would run a dash through the name. A
+     canvas-coloured halo keeps the name readable without moving the author's
+     geometry (the same trick the drag readouts use). */
+  stroke: var(--pc-canvas);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 
 /* Boundary captions ride the label layer so a member can never cover them; they
