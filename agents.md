@@ -139,6 +139,13 @@ panelcraft serve --addr :8080 --open
   weakening to get green; flaky test = fix root cause, no retries/skips.
 * **Commits**: imperative subject ≤72 chars, body explains *why* in plain words. A
   short pointer to the spec is fine as an addition, never as the explanation.
+* **Authorship**: the author of a commit is the person who takes responsibility for
+  it — no `Co-Authored-By` trailer naming a model or an assistant. That claim cannot
+  be checked (the assistant runs behind whichever provider is configured, and the
+  commit records nothing about which model ran), so a line like that is a guess
+  published as a fact. `.githooks/commit-msg` refuses one; enable it once per clone
+  with `git config core.hooksPath .githooks`. Name a person, or use `--no-verify`
+  when the co-author really is one.
 * **Branches**: `feat/<milestone>-<slug>`, PRs into `main`; CI must be green before
   merge (no direct pushes to main).
 

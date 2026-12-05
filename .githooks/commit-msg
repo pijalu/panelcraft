@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Refuse a commit that credits a model or an assistant as co-author.
+#
+# The author of a commit here is the person who takes responsibility for the
+# change. A "Co-Authored-By: <model>" trailer claims a machine wrote it, and that
+# claim cannot be checked: the assistant talks to whichever provider is
+# configured, and the commit records nothing about which model ran. One commit in
+# this repository carried such a line and had to be rewritten out of published
+# history, which is why the rule is enforced instead of remembered.
+#
+# Enabled per clone with `git config core.hooksPath .githooks`.
+# Bypass deliberately with `git commit --no-verify` when the co-author really is
+# a person — the pattern only matches model and assistant names.
+set -eu
+
+message_file="${1:-}"
+if [ -z "$message_file" ] || [ ! -f "$message_file" ]; then
+  echo "commit-msg: no message file to inspect" >&2
+  exit 0
+fi
+
+models='claude|anthropic|copilot|openai|chatgpt|gpt|gemini|bard|codex|llama|mistral|deepseek|kimi|qwen|gemma|grok|assistant|language model|llm'
+
+trailers="$(grep -iE '^[[:space:]]*co-authored-by:' "$message_file" || true)"
+if [ -z "$trailers" ]; then
+  exit 0
+fi
+
+if ! printf '%s\n' "$trailers" | grep -qiE "$models"; then
+  exit 0
+fi
+
+echo "commit-msg: the author of a commit is the person responsible for it — name a person, not a model" >&2
+printf '%s\n' "$trailers" | sed 's/^/  refused: /' >&2
+echo "  if the co-author really is a person, commit again with --no-verify" >&2
+exit 1
