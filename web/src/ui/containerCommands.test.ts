@@ -249,6 +249,19 @@ describe('drawn boundary tool', () => {
     expect(ctrl.containedBy(a)).toBeNull();
   });
 
+  it('the armed tool announces its kind, and a repaint does not wipe the notice', () => {
+    ctrl.armDrawTool('container');
+    expect(svg.getAttribute('data-tool-kind')).toBe('container');
+    const notice = svg.getAttribute('aria-description');
+    expect(notice).toContain('Container');
+    // Every selection and geometry change repaints: the notice has to survive it,
+    // or a screen reader would never hear which tool is armed.
+    place('system', 400, 300);
+    expect(svg.getAttribute('aria-description')).toBe(notice);
+    ctrl.disarmTool();
+    expect(svg.hasAttribute('aria-description')).toBe(false);
+  });
+
   it('a click keeps the default placement instead of drawing', () => {
     ctrl.armDrawTool('group');
     expect(ctrl.toolArmed()).toBe(true);

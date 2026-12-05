@@ -30,9 +30,11 @@ const countOf = (text: string, kind: string): number =>
 
 test('one palette click adds exactly one element', async ({ page }) => {
   await seed(page);
-  await page.getByTestId('palette-container').click();
+  // A non-boundary kind: choosing one of those arms the drawing tool instead,
+  // which is a different gesture and covered by the container spec.
+  await page.getByTestId('palette-system').click();
   // The code view is the source of truth: one press, one statement.
-  await expect.poll(async () => countOf(await documentText(page), 'container')).toBe(1);
+  await expect.poll(async () => countOf(await documentText(page), 'system')).toBe(1);
   await expect.poll(async () => countOf(await documentText(page), 'datastore')).toBe(0);
 });
 
@@ -53,14 +55,14 @@ test('default names number each kind from one', async ({ page }) => {
   await seed(page);
   // Two different kinds, added one press each: the label counter must be per
   // kind, so the second kind starts again at 1.
-  await page.getByTestId('palette-container').click();
-  await page.getByTestId('palette-component').click();
+  await page.getByTestId('palette-system').click();
+  await page.getByTestId('palette-datastore').click();
   await expect
     .poll(async () => await documentText(page), { timeout: 10_000 })
-    .toContain('"Component 1"');
+    .toContain('"Datastore 1"');
   const text = await documentText(page);
-  expect(text).toContain('"Container 1"');
-  expect(text).toContain('"Component 1"');
-  expect(text).not.toContain('"Component 2"');
-  expect(text).not.toContain('"Container 2"');
+  expect(text).toContain('"System 1"');
+  expect(text).toContain('"Datastore 1"');
+  expect(text).not.toContain('"System 2"');
+  expect(text).not.toContain('"Datastore 2"');
 });

@@ -79,4 +79,47 @@ describe('a press cycles through what is stacked under it', () => {
     expect(selected()).toEqual([a]);
     expect(selected()).not.toContain(b);
   });
+
+  it('a drag is not a repeat click: the next press starts at the topmost element', () => {
+    const sys = ctrl.addObject('system', { x: 400, y: 300 });
+    ctrl.addDrawnAt('container', { x: 300, y: 220, w: 360, h: 240 });
+    const at = {
+      x: ctrl.snapshot.objects.find((o) => o.id === sys)!.x + 20,
+      y: ctrl.snapshot.objects.find((o) => o.id === sys)!.y + 20,
+    };
+    // Press on the member and move: this is a drag, not a click on the stack.
+    svg.dispatchEvent(new MouseEvent('pointerdown', { clientX: at.x, clientY: at.y, button: 0, bubbles: true, cancelable: true }));
+    window.dispatchEvent(ptr('pointermove', at.x + 200, at.y + 160));
+    window.dispatchEvent(ptr('pointerup', at.x + 200, at.y + 160));
+    expect(selected()).toEqual([sys]);
+    // Undo puts it back where it was, so the next press lands on the same point as
+    // the drag's press — the one case where the cycle could still be alive.
+    ctrl.undoCommand();
+    click(at.x, at.y);
+    // Back to what is visible, not one step down the stack.
+    expect(selected()).toEqual([sys]);
+  });
+
+  it('a document change between two presses starts a new gesture', () => {
+    const sys = ctrl.addObject('system', { x: 400, y: 300 });
+    const box = ctrl.addDrawnAt('container', { x: 300, y: 220, w: 360, h: 240 });
+    const at = {
+      x: ctrl.snapshot.objects.find((o) => o.id === sys)!.x + 20,
+      y: ctrl.snapshot.objects.find((o) => o.id === sys)!.y + 20,
+    };
+    click(at.x, at.y);
+    expect(selected()).toEqual([sys]);
+    // Editing an object is a new gesture: the next press must not step down the
+    // stack. A rename leaves the paint order alone, so only the cycle can explain
+    // the difference.
+    ctrl.updateObject(sys, { name: 'A renamed system' });
+    click(at.x, at.y);
+    expect(selected()).toEqual([sys]);
+    // An undo ends the cycle too.
+    click(at.x, at.y);
+    expect(selected()).toEqual([box]);
+    ctrl.undoCommand();
+    click(at.x, at.y);
+    expect(selected()).toEqual([sys]);
+  });
 });

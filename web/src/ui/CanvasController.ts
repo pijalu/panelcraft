@@ -739,7 +739,7 @@ export class CanvasController {
     const added = created.find((object) => object.id === id) as DiagramObject;
     this.state = { ...this.state, objects: created };
     this.selectObjects([id]);
-    this.undo.push(this.addRemoveCommand(added, before));
+    this.pushCommand(this.addRemoveCommand(added, before));
     this.render();
     return id;
   }
@@ -853,7 +853,7 @@ export class CanvasController {
     if (res.objects.length === 0) return [];
     this.state = res.state;
     this.selectObjects(res.objects);
-    this.undo.push({
+    this.pushCommand({
       label: s('paste'),
       undo: () => this.applyState(before),
       redo: () => this.applyState(res.state),
@@ -1049,7 +1049,7 @@ export class CanvasController {
     const after = fn(before);
     if (listEq(before, after)) return;
     this.state = { ...this.state, objects: after };
-    this.undo.push(
+    this.pushCommand(
       new ValueChange<DiagramObject[]>(
         (objects) => {
           this.state = { ...this.state, objects };
@@ -1080,7 +1080,7 @@ export class CanvasController {
     const after = before.map((l) => (this.selLinks.has(l.id) ? { ...l, head: step(l.head) } : l));
     if (listEq(before, after)) return;
     this.state = { ...this.state, links: after };
-    this.undo.push(
+    this.pushCommand(
       new ValueChange<DiagramLink[]>(
         (links) => {
           this.state = { ...this.state, links };
@@ -1117,7 +1117,7 @@ export class CanvasController {
 
   /** Push an atomic, undoable document edit (IR v9 project icons). */
   pushDocCommand(label: string, write: (doc: Doc) => void, before: Doc, after: Doc): void {
-    this.undo.push(new DocChange(write, before, after, label));
+    this.pushCommand(new DocChange(write, before, after, label));
   }
 
   /**
@@ -1157,7 +1157,7 @@ export class CanvasController {
       };
       this.render();
     };
-    this.undo.push({
+    this.pushCommand({
       label: args.label,
       coalesceKey: undefined,
       coalesce: () => null,
@@ -1190,7 +1190,7 @@ export class CanvasController {
     });
     if (listEq(before, after)) return;
     this.state = { ...this.state, objects: after };
-    this.undo.push(
+    this.pushCommand(
       new ValueChange<DiagramObject[]>(
         (objects) => {
           this.state = { ...this.state, objects };
@@ -1266,7 +1266,7 @@ export class CanvasController {
     const after = before.map((o) => (o.id === id ? this.patched(o, patch) : o));
     if (listEq(before, after)) return;
     this.state = { ...this.state, objects: after };
-    this.undo.push(
+    this.pushCommand(
       new ValueChange<DiagramObject[]>(
         (objects) => {
           this.state = { ...this.state, objects };
@@ -1301,7 +1301,7 @@ export class CanvasController {
     const after = before.map((l) => (l.id === id ? { ...l, ...patch } : l));
     if (listEq(before, after)) return;
     this.state = { ...this.state, links: after };
-    this.undo.push(
+    this.pushCommand(
       new ValueChange<DiagramLink[]>(
         (links) => {
           this.state = { ...this.state, links };
@@ -1334,7 +1334,7 @@ export class CanvasController {
       this.render();
     };
     apply(after, { from, to });
-    this.undo.push({
+    this.pushCommand({
       label: s('edit link'),
       undo: () => apply(before, { from: to, to: from }),
       redo: () => apply(after, { from, to }),
@@ -1387,7 +1387,7 @@ export class CanvasController {
     this.state = after;
     this.selectObjects([]);
     this.selLinks.clear();
-    this.undo.push({
+    this.pushCommand({
       label: s('delete'),
       undo: () => this.applyState(before),
       redo: () => this.applyState(after),
@@ -1541,7 +1541,7 @@ export class CanvasController {
     const before = this.currentPositions();
     this.applyPositions(next);
     this.geometryChanged(before);
-    this.undo.push({
+    this.pushCommand({
       label,
       undo: () => {
         this.applyPositions(before);
@@ -1784,6 +1784,16 @@ export class CanvasController {
     if (notify) this.emit();
   }
 
+  /**
+   * The one place a document change is recorded: the command archive entry and,
+   * with it, the end of any click cycle — a command makes the next press a new
+   * selection gesture rather than a continued one.
+   */
+  private pushCommand(command: CoalescableCommand): void {
+    this.cycle = null;
+    this.undo.push(command);
+  }
+
   private emit(): void {
     const snapshot = this.snapshot;
     this.pendingLinkRename = undefined;
@@ -1791,7 +1801,9 @@ export class CanvasController {
   }
 
   private paintIdleOverlay(): void {
-    this.svg.removeAttribute('aria-description');
+    // The armed tool's notice belongs to the canvas until the tool is disarmed;
+    // every repaint would otherwise wipe the description a screen reader needs.
+    if (this.armed === null) this.svg.removeAttribute('aria-description');
     clearOverlay(this.renderer.overlay);
     const obj = this.selectedObject();
     if (obj) {
@@ -2026,6 +2038,7 @@ export class CanvasController {
 
   /** F-24: undo one canvas command (used by the history affordance too). */
   undoCommand(): boolean {
+    this.cycle = null;
     this.historyReplay = true;
     const label = this.undo.undo();
     this.historyReplay = false;
@@ -2039,6 +2052,7 @@ export class CanvasController {
 
   /** F-24: redo one canvas command. */
   redoCommand(): boolean {
+    this.cycle = null;
     this.historyReplay = true;
     const label = this.undo.redo();
     this.historyReplay = false;
@@ -2358,8 +2372,8 @@ export class CanvasController {
    * Which of the objects under this press to select. The first press at a spot
    * takes the topmost one — what the author can see — and each further press at
    * the same spot takes the next one down, wrapping around. A press somewhere
-   * else, a click on a link or empty canvas, or any other selection change starts
-   * again at the topmost object.
+   * else, a click on a link or empty canvas, a drag, or any other selection change
+   * starts again at the topmost object.
    */
   private cyclePick(p: Point, ids: readonly string[]): string {
     const top = ids[0] as string;
@@ -2472,6 +2486,10 @@ export class CanvasController {
     const dx = p.x - m.startCanvas.x;
     const dy = p.y - m.startCanvas.y;
     if (!m.moved && Math.abs(dx) + Math.abs(dy) < DRAG_THRESHOLD) return;
+    // A press that became a drag is not a repeat click: the next click at this spot
+    // must start again at the topmost object, or moving something and clicking it
+    // would silently select whatever it covers.
+    this.cycle = null;
     m.moved = true;
     let gx = 0;
     let gy = 0;
@@ -2591,7 +2609,7 @@ export class CanvasController {
     const added = created.find((object) => object.id === id) as DiagramObject;
     this.state = { ...this.state, objects: created };
     this.selectObjects([id]);
-    this.undo.push(this.addRemoveCommand(added, before));
+    this.pushCommand(this.addRemoveCommand(added, before));
     this.render();
     return id;
   }
@@ -2721,7 +2739,7 @@ export class CanvasController {
       this.recomputeRoutes();
       this.render();
     };
-    this.undo.push({
+    this.pushCommand({
       label: s('move link {endpoint} anchor', { endpoint: m.end }),
       undo: () => set(m.before),
       redo: () => set(after),
@@ -2871,7 +2889,7 @@ export class CanvasController {
       this.recomputeRoutes();
       this.render();
     };
-    this.undo.push({
+    this.pushCommand({
       label,
       ...(coalesceKey === undefined ? {} : { coalesceKey }),
       undo: () => set(before),
@@ -2936,7 +2954,7 @@ export class CanvasController {
       this.recomputeRoutes();
       this.render();
     };
-    this.undo.push({
+    this.pushCommand({
       label: s('reset all routes'),
       undo: () => set(true),
       redo: () => set(false),
@@ -3110,7 +3128,7 @@ export class CanvasController {
     };
     const same = listEq(beforeObjects, afterObjects);
     if (!same) {
-      this.undo.push({
+      this.pushCommand({
         label: s('move'),
         coalesceKey: m.before.length === 1 ? `pos:${m.before[0]?.id}` : 'pos:multi',
         undo: () => {
@@ -3158,7 +3176,7 @@ export class CanvasController {
     const after = [...before, link];
     this.state = { ...this.state, links: after };
     this.recomputeRoutes();
-    this.undo.push({
+    this.pushCommand({
       label: s('connect'),
       undo: () => this.applyState({ ...this.state, links: before }),
       redo: () => this.applyState({ ...this.state, links: after }),
@@ -3196,7 +3214,7 @@ export class CanvasController {
     // an element adopts it, shrinking releases what it no longer encloses.
     const after = this.reconcileMembership(this.state.objects, this.resizeTouched(m.id));
     if (listEq(before, after)) return;
-    this.undo.push(
+    this.pushCommand(
       new ValueChange<DiagramObject[]>(
         (objects) => {
           this.state = { ...this.state, objects };

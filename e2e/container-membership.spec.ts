@@ -143,6 +143,17 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(canvas).toHaveClass(/pc-tool-armed/);
     await page.keyboard.press('Escape');
     await expect(canvas).not.toHaveClass(/pc-tool-armed/);
+    // Every boundary kind arms the same tool, and the notice names the kind that
+    // is armed — a container is drawn, not dropped at a default size.
+    await page.getByTestId('palette-container').click();
+    await expect(canvas).toHaveClass(/pc-tool-armed/);
+    await expect(canvas).toHaveAttribute('data-tool-kind', 'container');
+    await expect(canvas).toHaveAttribute('aria-description', /Container tool armed/);
+    await page.keyboard.press('Escape');
+    await expect(canvas).not.toHaveClass(/pc-tool-armed/);
+    await page.getByTestId('palette-component').click();
+    await expect(canvas).toHaveAttribute('data-tool-kind', 'component');
+    await page.keyboard.press('Escape');
     await expect(canvas.locator('g.pc-obj')).toHaveCount(3);
     await expect(content(page)).not.toContainText('group ');
 
