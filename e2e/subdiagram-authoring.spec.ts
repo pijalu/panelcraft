@@ -53,15 +53,13 @@ test('the context menu creates a blank child, opens it, and undo takes it back',
   await openCanvasMenuOn(page, 'api');
   await page.getByTestId('ctx-new-subdiagram').click();
 
-  // The child is inside the same file: one tab, one document, a `drilldown` block
-  // named after the element that owns it.
-  await expect(editor).toContainText('drilldown embedded "api.pcd" {');
-  await expect(page.getByTestId('tab-shop.pcd')).toBeVisible();
-
-  // … and the command ends where it says: the author is drawing the new child.
+  // The command ends where it says: the author is standing in the new child — one
+  // tab, the child's own text, an empty canvas.
   const crumbs = page.getByTestId('drill-crumbs');
   await expect(crumbs).toContainText('Back to shop.pcd');
   await expect(page.getByTestId('parent-context')).toContainText('Checkout API');
+  await expect(page.getByTestId('tab-shop.pcd')).toBeVisible();
+  await expect(editor).toContainText('title "Checkout API"');
   await expect(page.getByTestId('canvas').locator('g.pc-obj')).toHaveCount(0);
   await capture(page, 'subdiagram-created-empty');
   await setAppTheme(page, 'dark');
@@ -70,7 +68,17 @@ test('the context menu creates a blank child, opens it, and undo takes it back',
   await setAppTheme(page, 'light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
-  // One step, not two: a single undo puts the owner diagram back with no child.
+  // The child travels inside the file that owns it: walk back and the parent's own
+  // text carries the block, named after the element.
+  await crumbs.getByText('Back to shop.pcd').click();
+  await expect(editor).toContainText('drilldown embedded "api.pcd" {');
+  await expect(page.getByTestId('canvas').locator('g.pc-obj')).toHaveCount(3);
+
+  // Back inside, one undo: the child goes as one step, and the shell walks out of
+  // the drawing that just disappeared instead of leaving it blank on screen.
+  await objectOn(page, 'api').click();
+  await page.getByTestId('prop-open-child').click();
+  await expect(crumbs).toContainText('Back to shop.pcd');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(editor).not.toContainText('drilldown');
   await expect(page.getByTestId('canvas').locator('g.pc-obj')).toHaveCount(3);
@@ -130,11 +138,13 @@ test('any element kind may own one, even when its id names the file', async ({ p
   await openCanvasMenuOn(page, 'shop');
   await page.getByTestId('ctx-new-subdiagram').click();
   // A `system` owns a drawing just as a container does: what a shape holds is an
-  // authoring choice, not a level. The element is called `shop` in `shop.pcd`, so
-  // the derived path steps aside instead of colliding with the file itself.
-  await expect(page.locator('.cm-content')).toContainText('drilldown embedded "shop-2.pcd" {');
+  // authoring choice, not a level.
   await expect(page.getByTestId('drill-crumbs')).toContainText('Back to shop.pcd');
+  await expect(page.getByTestId('parent-context')).toContainText('Webshop');
+  // The element is called `shop` in `shop.pcd`, so the derived path steps aside
+  // instead of colliding with the path of the file that holds it.
   await page.getByTestId('drill-crumbs').getByText('Back to shop.pcd').click();
+  await expect(page.locator('.cm-content')).toContainText('drilldown embedded "shop-2.pcd" {');
   await objectOn(page, 'shop').click();
   await expect(page.getByTestId('prop-open-child')).toHaveText(/Open Webshop diagram/);
 });
