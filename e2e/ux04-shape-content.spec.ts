@@ -245,7 +245,10 @@ test('UX08-WP07: icons sit top-center and label blocks centre in the remaining r
   });
 
   expect(measurements.map((m) => m.id).sort()).toEqual(
-    ['checkout', 'customer', 'jobs', 'memo', 'partner', 'records', 'shop', 'web'],
+    // 'web' is a container: it heads itself on its top edge instead of stacking an
+    // icon over a centred block, so it is measured by the container heading test
+    // (bug14-label-centering.spec.ts) rather than by the stacked-kind loop below.
+    ['checkout', 'customer', 'jobs', 'memo', 'partner', 'records', 'shop'],
   );
   for (const m of measurements) {
     // Nothing escapes the shape in either layout.

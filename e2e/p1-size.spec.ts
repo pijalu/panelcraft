@@ -73,11 +73,13 @@ test('F-13: a long name is fitted (no overflow) and `Fit` records the size', asy
   const api = canvas.locator('g.pc-obj[data-id="api"]');
   await expect(api).toHaveCount(1);
 
-  // the rendered label stays inside the shape box (real glyph metrics)
-  const fits = await api.evaluate((g) => {
-    const shape = g.querySelector('rect.pc-shape') as SVGRectElement;
+  // The rendered name stays inside the shape box (real glyph metrics). `api` is a
+  // container, so its name is the heading painted on the top edge: same box, same
+  // coordinates, and it now shares that edge with no icon of its own.
+  const fits = await canvas.evaluate((svg) => {
+    const shape = svg.querySelector('g.pc-obj[data-id="api"] rect.pc-shape') as SVGRectElement;
     const box = { w: Number(shape.getAttribute('width')), h: Number(shape.getAttribute('height')) };
-    const texts = [...g.querySelectorAll('text.pc-label')] as SVGTextElement[];
+    const texts = [...svg.querySelectorAll('[data-caption-for="api"] text')] as SVGTextElement[];
     return {
       box,
       boxes: texts.map((t) => {
@@ -99,6 +101,9 @@ test('F-13: a long name is fitted (no overflow) and `Fit` records the size', asy
   expect(fits.lines).toBeGreaterThan(0);
   expect(fits.overflowX).toBe(false);
   expect(fits.overflowY).toBe(false);
+  // A fitted box earns its name: every line is well inside the border, not merely
+  // grazing it (the bug was a name drawn past the box it belonged to).
+  for (const b of fits.boxes) expect(b.x + b.w).toBeLessThan(fits.box.w - 4);
 
   // light + dark evidence
   await capture(page, 'p1-size-light');

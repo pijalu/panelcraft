@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { describe, it, expect } from 'vitest';
 import {
-  shapeGlyphs, captionGlyphs, CONTENT_PAD, LABEL_CENTRE, LABEL_LINE_HEIGHT, contentBox, SHAPE_RADIUS, NOTE_FOLD,
+  shapeGlyphs, captionGlyphs, CONTENT_PAD, LABEL_CENTRE, LABEL_LINE_HEIGHT, contentBox, headerIconAdvance,
+  SHAPE_RADIUS, NOTE_FOLD,
   type SceneObject,
 } from './shapes';
 
@@ -24,8 +25,8 @@ const ALL_KINDS: SceneObject['kind'][] = [
 ];
 
 describe('shape glyph set (M2-WP5, FR-C3 kinds)', () => {
-  it('system/container/component/system_ext: rounded rect + centered label', () => {
-    for (const kind of ['system', 'container', 'component', 'system_ext'] as const) {
+  it('system/component/system_ext: rounded rect + centered label', () => {
+    for (const kind of ['system', 'component', 'system_ext'] as const) {
       const specs = shapeGlyphs(obj(kind));
       expect(specs.map((s) => s.tag)).toEqual(['rect', 'text']);
       expect(specs[0]?.attrs.rx).toBe(SHAPE_RADIUS);
@@ -163,8 +164,10 @@ describe('shape glyph set (M2-WP5, FR-C3 kinds)', () => {
 // UX08-WP07: one content box drives the icon band, the glyph band and the label
 // region — icon at the top center, label block centred in what is left.
 describe('content box (UX08-WP07)', () => {
+  // Containers are absent on purpose: their icon and name form one header on the
+  // top edge, asserted separately below.
   const ICON_KINDS: SceneObject['kind'][] = [
-    'person', 'system', 'system_ext', 'container', 'component', 'datastore', 'queue', 'note',
+    'person', 'system', 'system_ext', 'component', 'datastore', 'queue', 'note',
   ];
 
   it('positions one line so the centred em box lands on the region middle', () => {
@@ -272,6 +275,66 @@ describe('content box (UX08-WP07)', () => {
     // The icon is still centred; the boundary caption keeps its own corner.
     const icon = contentBox(obj('group', { icon: 'cloud' })).icon!;
     expect(icon.x + icon.size / 2).toBeCloseTo(60, 6);
+  });
+});
+
+// The report was exact about this: a container's icon sat at the top centre while
+// its name sat in the middle of the box, so the two read as unrelated marks and the
+// name lay on top of the members. Both now form one heading on the container's own
+// top edge, and the name gets exactly the room that leaves it.
+describe('container heading (a boundary names itself on its top edge)', () => {
+  it('a container heads itself: icon and name on one line, on its top edge', () => {
+    const object = obj('container', { icon: 'cloud', w: 300, h: 200 });
+    const caption = captionGlyphs(object);
+    const name = caption.find((s) => s.tag === 'text')!;
+    expect(name.text).toBe('Checkout');
+    expect(name.attrs.class).toBe('pc-label pc-label-title');
+    const icon = contentBox(object).icon!;
+    // side by side, not stacked: the icon's row is the name's row
+    expect(icon.x + icon.size).toBeLessThan(Number(name.attrs.x));
+    expect(icon.y + icon.size / 2).toBeCloseTo(Number(name.attrs.y), 3);
+    // …and both hug the top edge, so they never land on a member
+    expect(icon.y).toBeGreaterThanOrEqual(CONTENT_PAD.top - 1e-9);
+    expect(Number(name.attrs.y) - LABEL_CENTRE).toBeCloseTo(CONTENT_PAD.top, 3);
+    expect(icon.size).toBeLessThanOrEqual(LABEL_LINE_HEIGHT);
+  });
+
+  it('a container without an icon puts its name in the same header place', () => {
+    const withIcon = obj('container', { icon: 'cloud', w: 300, h: 200 });
+    const without = obj('container', { w: 300, h: 200 });
+    const plain = captionGlyphs(without);
+    expect(plain).toHaveLength(1);
+    expect(Number(plain[0]?.attrs.y)).toBeCloseTo(
+      Number(captionGlyphs(withIcon).find((s) => s.tag === 'text')?.attrs.y), 6,
+    );
+    // without a glyph the name starts where the header starts
+    expect(Number(plain[0]?.attrs.x)).toBe(CONTENT_PAD.x);
+    // the body carries no text at all: the heading is the caption's job
+    expect(shapeGlyphs(withIcon).filter((s) => s.tag === 'text')).toEqual([]);
+    expect(shapeGlyphs(withIcon).filter((s) => s.tag === 'image' || s.tag === 'path')).toEqual([]);
+  });
+
+  it('a container header keeps clear of a member sitting in the middle', () => {
+    const container = obj('container', { icon: 'cloud', w: 300, h: 200 });
+    const box = contentBox(container);
+    // a member drawn in the middle of the drawing occupies the centre — the
+    // header band is above it, which is the whole point of the change
+    expect(box.label.bottom).toBeLessThanOrEqual(200 / 2);
+    expect(box.label.top).toBe(CONTENT_PAD.top);
+  });
+
+  it('a container name starts beside its icon, so the icon takes width', () => {
+    const withIcon = obj('container', { icon: 'cloud', w: 300, h: 200 });
+    const without = obj('container', { w: 300, h: 200 });
+    const icon = contentBox(withIcon).icon!;
+    // One number for the advance: the label starts exactly where the icon ends,
+    // plus the gap — the wrap and auto-fit read the same function.
+    expect(contentBox(withIcon).label.left).toBe(CONTENT_PAD.x + headerIconAdvance(200));
+    expect(contentBox(withIcon).label.left).toBe(icon.x + icon.size + 6);
+    // …and the right edge is untouched by the icon: the name's room is narrower,
+    // not shifted, so nothing runs past the boundary it belongs to.
+    expect(contentBox(withIcon).label.right).toBe(contentBox(without).label.right);
+    expect(contentBox(without).label.left).toBe(CONTENT_PAD.x);
   });
 });
 

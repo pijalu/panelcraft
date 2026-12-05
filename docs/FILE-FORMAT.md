@@ -110,6 +110,16 @@ source { … }                ← embedded source text, IR v10 (§3.3)
   own box, name and icon *and* holds members, which is what lets one drawing
   deep-dive without opening a second file. Any other kind carrying `contains` is
   reported (`P227`) and the list is never read as membership.
+* **How a boundary is named.** A `group` writes its name in the top-left corner of
+  its dashed rectangle. A `container` heads itself: its icon and its name are one
+  line on the container's own top edge, the name starting after the icon, and a
+  container without an icon puts the name in that same place. A `component` keeps
+  a centred label, because it holds nothing a label could sit on. The header is
+  painted above the members a container holds, so a member hugging the corner
+  never covers the name of the boundary it sits in — and because the name and the
+  icon share the row, wrapping and fit-to-name both take the icon's advance out of
+  the width the name may use. This is presentation, not file content: no statement
+  changes.
 * `note` renders as sticky annotation; `attach` is optional (free-floating otherwise).
 
 * **Stacking order (CX-03, IR v6)**: `z <int>` is an optional safe integer that

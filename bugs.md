@@ -129,6 +129,51 @@ Fix plan and test approach:
 4. Validate: the tests plus vision review of both captures against the style
    guide.
 
+Status: fixed. A container now heads itself: the icon and the name are painted as
+one caption on its top edge (the label layer, above the members it holds), with the
+name starting after the icon on the same line. Only `container` changed — `group`
+keeps its corner caption and `component` keeps its centred label, which is what a
+box that holds nothing should look like.
+
+Doing that surfaced a second defect: the wrap, the auto-fit and the content box each
+computed the name's width, and only the content box knew the name starts beside the
+icon. So a name could be wrapped 22 px wider than the room it had and run past the
+container's own border (reproduced with `container c "Checkout Payments Gateway"
+{ icon cloud; size 200 60 }`), and `Fit` on a container with an icon produced exactly
+that box. All three now read one function, `headerIconAdvance(h)`.
+
+Tests: `shapes.test.ts` (label starts at the icon's advance, right edge unchanged),
+`measure.test.ts` (a fitted container is wider by exactly that advance and the name
+still fits), new `CanvasController.labels.test.ts` (a 200 px container wraps into the
+162 px beside its icon instead of the 176 px cap; the same name with no icon or in a
+stacked-icon kind keeps the full width), and `bug14-label-centering.spec.ts` gained
+the real-geometry case (icon right of the name, rows aligned, name clear of the member
+below). Two existing e2e subjects had to move: `ux04-shape-content` no longer measures
+`web` in the stacked-icon loop (that loop is about centred stacks, and a container is
+not one any more) and `p1-size` now measures the container's heading instead of text
+inside the shape. Captures: `container-heading-{light,dark}.png`, reviewed against the
+style guide (heading aligned on one row, clear of the interior member, contrast holds
+in both themes).
+
+### A container name can be wrapped wider than the room it has
+
+This was found and fixed inside the container-heading item above; it is listed
+separately because it is a distinct defect with its own reproduction.
+
+Observed:
+
+- `container web "Customer Web Applications" { icon cloud; size 168 60 }` wraps its
+  name against 144 px (the box minus the content padding) while the name only has
+  130 px of room beside the icon, so any line between 130 and 144 px wide is drawn
+  outside the padding and, above 138 px, outside the border.
+
+Expected:
+
+- One number for the icon's advance, read by the wrap, the auto-fit and the content
+  box, so a name is never wrapped wider than the room it will be painted into.
+
+Status: fixed with the heading itself — see the status block above.
+
 ### A sub-diagram belongs to an element, not to a link
 
 Observed:
@@ -248,3 +293,33 @@ Fix plan and test approach:
 4. Validate: the test plus a filmstrip of the drag.
 
 Closed items live in [docs/archive/](docs/archive/).
+
+### The Files view occasionally does not open from the keyboard
+
+Observed once, in a full `npm run e2e` run (400 tests, six workers), not
+reproducible afterwards:
+
+- `UX-03: keyboard reaches the Files view and comes back with the buffer intact`
+  failed at its first Files assertion: after `diagrams-view-files.focus()` and
+  `Enter`, `file-tree` never became visible inside the five-second expect window.
+- The same test passed alone, passed twelve times in a row under six parallel
+  workers (`--repeat-each=12 --workers=6`), and passed in the next full run.
+  The failure's trace was overwritten by those passing runs before it was read, so
+  there is no evidence yet about which element received the Enter.
+
+The mechanism is not known. The switch is a real `<button type="button">` with an
+`onClick`, so Enter activates it natively; the Files view renders
+`<nav data-testid="file-tree">` unconditionally, so a visible switch and a correct
+key event cannot leave the tree hidden for five seconds. The one asynchronous
+writer of focus near that moment is the home's arrival focus, which re-checks
+`document.activeElement` one frame later and re-focuses only when focus fell to
+`<body>`. Either that guard is bypassed under load, or focus moves for a reason not
+yet identified.
+
+Next step, so a recurrence is readable instead of a timeout on the tree: the test
+now asserts `diagrams-view-files` is focused before pressing Enter, which names the
+real culprit if focus was taken. If it fails there, leave the trace in
+`test-results/`, read the recorded focus path, and fix the focus writer; if it fails
+at the tree with the switch focused, instrument the click handler.
+
+Not closed: one observation, no reproduction, so no fix is claimed.

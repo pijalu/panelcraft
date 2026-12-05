@@ -62,7 +62,7 @@ import {
 import {
   autoSize, canvasMeasurer, PADDING, WRAP_AT, wrapLabel, type TextMeasurer,
 } from '../engine/render/measure';
-import { rightContentReserve } from '../engine/render/shapes';
+import { headerIconAdvance, rightContentReserve } from '../engine/render/shapes';
 import type { Guide } from '../engine/render/snap';
 import { hitObjects, pick } from '../engine/render/hit-test';
 import {
@@ -206,7 +206,11 @@ const objectIcon = (o: DiagramObject): string | undefined => o.style?.icon ?? o.
 
 function explicitLines(o: DiagramObject, text: string, measure: TextMeasurer, width = o.w): string[] {
   const reserve = rightContentReserve(o.kind);
-  const available = Math.max(24, Math.min(WRAP_AT, width - 2 * PADDING.x - reserve));
+  // A container's icon shares the name's first row, so its advance comes out of the
+  // width the name may wrap into — otherwise a long name runs past the border. A
+  // stacked icon (every other kind) costs height instead, which the size handles.
+  const heading = o.kind === 'container' && objectIcon(o) !== undefined ? headerIconAdvance(o.h) : 0;
+  const available = Math.max(24, Math.min(WRAP_AT, width - 2 * PADDING.x - reserve - heading));
   return wrapLabel(text, measure, available, Number.POSITIVE_INFINITY);
 }
 

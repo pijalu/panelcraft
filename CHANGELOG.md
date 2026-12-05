@@ -5,6 +5,21 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Fixed — a container heads itself, and its name has the room beside its icon
+
+- **A container's icon and name are one heading on its own top edge.** The icon used to be
+  centred at the top and the name centred in the middle of the box, so the two read as
+  unrelated marks — and the name sat on the content the container exists to hold. Both are
+  now painted together, on one line, as the container's caption: the icon first, the name
+  after it, clear of the members below. A container without an icon puts its name in the
+  same place, so the shape reads the same either way. Only `container` changed: a `group`
+  keeps its corner caption and a `component` keeps its centred label.
+- **The name no longer runs past the container it names.** Wrapping, auto-fit and the
+  content box each decided the name's width, and only the content box knew the name starts
+  beside the icon. A name could therefore be wrapped some 22 px wider than the room it had
+  — visible on a hand-sized container, and `Fit` on a container with an icon produced
+  exactly that box. All three now read one number, `headerIconAdvance(h)`.
+
 ### Fixed — a hand-placed drawing is drawn where it says, everywhere
 
 - **A file's own `position` lines win over auto layout.** A file that placed its objects

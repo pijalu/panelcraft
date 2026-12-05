@@ -143,7 +143,7 @@ system app "Shop" {
     await seedDoc(page, `pcd 1.0
 
 system plain "Plain System"
-container box "Container"
+component box "Component"
 datastore store "Records"
 person human "Customer"
 queue jobs "Jobs Queue"
@@ -157,7 +157,7 @@ system tall "Two line label here" {
     const failures: string[] = [];
     for (const s of [
       subject('plain', 'system', 'Plain System'),
-      subject('box', 'container', 'Container'),
+      subject('box', 'component', 'Component'),
       subject('store', 'datastore', 'Records'),
       subject('human', 'person', 'Customer'),
       subject('jobs', 'queue', 'Jobs Queue'),
@@ -179,6 +179,48 @@ group zone "Boundary"
     expect(lines).toHaveLength(1);
     expect(lines[0]!.left - shape.left).toBeLessThan(24);
     expect(lines[0]!.top - shape.top).toBeLessThan(28);
+  });
+
+  test('a container heads itself on the top edge, clear of the member it holds', async ({ page }) => {
+    await openEditor(page);
+    await seedDoc(page, `pcd 1.0
+
+person guest "Guest"
+container hall "Main Hall" {
+  contains guest
+  icon cloud
+  size 320 240
+  z -1
+}
+
+position hall (100, 100)
+position guest (160, 190)
+`);
+    await expect(page.getByTestId('canvas').locator('g.pc-obj[data-id="hall"]')).toHaveCount(1);
+    const { shape, lines } = await boxes(page, 'hall');
+    expect(lines).toHaveLength(1);
+    const name = lines[0]!;
+    // The heading hugs the container's own top edge instead of sitting in the
+    // middle of the box, where the member is.
+    expect(name.top - shape.top).toBeLessThan(28);
+    expect(name.left - shape.left).toBeLessThan(40);
+    const member = await boxes(page, 'guest');
+    expect(name.bottom).toBeLessThanOrEqual(member.shape.top);
+    // The icon is part of that heading: on the name's line, in front of it.
+    const icon = await page
+      .getByTestId('canvas')
+      .locator('.pc-caption[data-caption-for="hall"] .pc-glyph-icon')
+      .first()
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, bottom: r.bottom, right: r.right };
+      });
+    expect(icon.right).toBeLessThanOrEqual(name.left);
+    expect(Math.abs((icon.top + icon.bottom) / 2 - (name.top + name.bottom) / 2)).toBeLessThan(6);
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await capture(page, `container-heading-${scheme}`);
+    }
   });
 
   test('multiline labels keep equal air above and below the block', async ({ page }) => {
