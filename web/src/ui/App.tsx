@@ -27,6 +27,8 @@ import { useCanvasController, useWorkspace } from './useWorkspace';
 import { useUiLayout } from './useUiLayout';
 import { useAppTheme } from './useAppTheme';
 import { useCanvasGrid } from './useCanvasGrid';
+import { usePlacement } from './usePlacement';
+import type { PlacementHandle } from './usePlacement';
 import { useHistory } from './useHistory';
 import { useShellUi } from './useShellUi';
 import { layoutStyle, PANELS, type DockId, type PanelId } from './uiLayout';
@@ -637,7 +639,7 @@ function bodyPanels(
   p: BodyProps,
   ctrl: CanvasController | null,
 ): Record<PanelId, ComponentChildren> {
-  const { ws, canvas, code, ui, player, activePath, source, embedded } = p;
+  const { ws, canvas, code, ui, player, activePath, source, embedded, placement } = p;
   // A virtual Default edit selects its custom copy before the async file writer
   // reparses it. Read that pending source for both flow surfaces so the new
   // selection never makes the properties editor unmount between keystrokes.
@@ -673,10 +675,12 @@ function bodyPanels(
     palette: (
       <PaletteSlot
         ui={ui}
-        // The boundary tool is armed by choosing it, so the next canvas drag
-        // draws its rectangle; every other kind keeps one-press placement, and
-        // the quick-add key stays the keyboard path for a boundary too.
-        onPlace={(kind) => (isBoundaryKind(kind) ? ctrl?.armDrawTool(kind) : ctrl?.addObject(kind))}
+        // Two ways to give a new shape its geometry: `draw` arms the tool so the
+        // next drag sets the place and the size, `drop` places it at the kind's
+        // default size where you click. Boundary kinds always arm it — drawing a
+        // container around the elements it holds is the point of a container.
+        onPlace={(kind) =>
+          placement.mode === 'draw' || isBoundaryKind(kind) ? ctrl?.armDrawTool(kind) : ctrl?.addObject(kind)}
         onDragDrop={canvas.onPaletteDrop}
       />
     ),
@@ -790,6 +794,8 @@ function AppBody(p: {
   storage: StorageControls;
   drawingStyles: DrawingStylesHandle;
   onDrawingStyleChange: (id: string | undefined) => void;
+  /** How a chosen shape gets its geometry (draw the rectangle, or drop it). */
+  placement: PlacementHandle;
 }) {
   const { ws, canvas, code, ui, player, activePath, source } = p;
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -946,7 +952,11 @@ function useShellLayout(
   ready: boolean,
   version: number,
 ) {
-  return { grid: useCanvasGrid(manager, ready, version), ui: useUiLayout(manager, ready, version) };
+  return {
+    grid: useCanvasGrid(manager, ready, version),
+    placement: usePlacement(manager, ready, version),
+    ui: useUiLayout(manager, ready, version),
+  };
 }
 
 function useFlowPresentation(
@@ -1055,7 +1065,7 @@ export function App() {
   const ws = useWorkspace(); const activePath = ws.ready ? ws.manager.activePath : null;
   const { renaming, setRenaming, hover, setHover, illustration, setIllustration,
     flowSelection, setFlowSelection, historyOpen, setHistoryOpen } = useShellUi();
-  const { grid, ui } = useShellLayout(ws.manager, ws.ready, ws.version); const { manager } = ws;
+  const { grid, placement, ui } = useShellLayout(ws.manager, ws.ready, ws.version); const { manager } = ws;
   const { source, embedded, setRef: setDocRef } = useActiveDocument(manager, activePath, ws.version); const drawingStyles = useDrawingStyles();
   const { canvas, inspect, code, icons } = useDocumentPipeline({
     ws, ui, grid, activePath, source, drawingStyles: drawingStyles.registry,
@@ -1115,7 +1125,7 @@ return (
         {...statusProps(code.snapshot, ws.ready, manager)}
         onHistoryRequest={() => setHistoryOpen(true)}
         onPresentRequest={pres.launcher.show}
-        pwa={pwa} grid={grid}
+        pwa={pwa} grid={grid} placement={placement}
         selection={commandSelection}
         onResetRoutes={onResetRoutes}
         onResetDiagramLayout={onResetDiagramLayout}
@@ -1136,6 +1146,7 @@ return (
         illustration={illustration}
         onIllustration={setIllustration}
         dirty={code.snapshot.divergedFromSaved}
+        placement={placement}
         flowSelection={flowSelection}
         onFlowSelection={setFlowSelection}
         revealRef={revealRef}

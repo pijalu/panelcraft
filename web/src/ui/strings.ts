@@ -444,6 +444,8 @@ const EN = {
   "Send backward": "Send backward",
   "Send to back": "Send to back",
   "Membership": "Membership",
+  "Place shapes: drop at a click": "Place shapes: drop at a click",
+  "Place shapes: draw the rectangle": "Place shapes: draw the rectangle",
   "Contained by": "Contained by",
   "Direct members": "Direct members",
   "No direct members": "No direct members",

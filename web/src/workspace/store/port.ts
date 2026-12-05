@@ -22,6 +22,11 @@ export interface WorkspaceSettings {
    * `engine/render/grid.ts`. Editor-only: never written into a `.pcd` view.
    */
   canvasGrid?: unknown;
+  /**
+   * How a newly chosen shape gets its geometry (`drop` at a click, or `draw` the
+   * rectangle); validated by `ui/placementMode.ts`. Editor-only, like the grid.
+   */
+  canvasPlacement?: unknown;
 }
 
 /** Stored workspace record (object store value). v2 layout. */

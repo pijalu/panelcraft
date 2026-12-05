@@ -6,6 +6,7 @@ import { PANELS, type PanelId, type UiLayout } from './uiLayout';
 import { panelLabel } from './WorkspacePanels';
 import type { AppThemePreference } from './appTheme';
 import type { GridType } from '../engine/render/grid';
+import { placementLabel, PLACEMENT_MODES, type PlacementMode } from './placementMode';
 import { s } from './strings';
 import { routeResetTarget, type CommandSelection, type RouteResetTarget } from './commandPolicy';
 
@@ -57,6 +58,7 @@ export interface AppMenuContext {
   /** Current canvas selection for the shared reset-command policy. */
   selection: CommandSelection;
   grid?: AppMenuGrid;
+  placement?: AppMenuPlacement;
   actions: AppMenuActions;
   install?: AppMenuInstall;
   update?: AppMenuUpdate;
@@ -68,6 +70,12 @@ export interface AppMenuGrid {
   snap: boolean;
   setType: (type: GridType) => void;
   setSnap: (snap: boolean) => void;
+}
+
+/** How a chosen shape gets its geometry: dropped at a click, or drawn. */
+export interface AppMenuPlacement {
+  mode: PlacementMode;
+  setMode: (mode: PlacementMode) => void;
 }
 
 const THEMES: readonly { id: AppThemePreference; label: string }[] = [
@@ -187,6 +195,37 @@ function gridEntries(ctx: AppMenuContext): MenuEntry[] {
   ];
 }
 
+/**
+ * The canvas preferences that live next to the grid: the grid itself, then how a
+ * chosen shape gets its geometry. They are independent settings, so each group is
+ * present on its own (a workspace that has not stored one yet shows only the other).
+ */
+function canvasPreferenceEntries(ctx: AppMenuContext): MenuEntry[] {
+  const grid = gridEntries(ctx);
+  const placement = placementEntries(ctx);
+  if (placement.length === 0 || grid.length === 0) return [...grid, ...placement];
+  return [...grid, { kind: 'separator', id: 'view-placement-sep' }, ...placement];
+}
+
+/**
+ * Placement mode: `drop` places a shape at its default size where you click (the
+ * historic behaviour), `draw` arms the draw tool so the next drag sets the place
+ * *and* the size in one gesture. Two radios, so the current mode is visible.
+ */
+function placementEntries(ctx: AppMenuContext): MenuEntry[] {
+  const placement = ctx.placement;
+  if (placement === undefined) return [];
+  return PLACEMENT_MODES.map((mode) => ({
+    kind: 'item' as const,
+    id: `placement-${mode}`,
+    label: placementLabel(mode),
+    testId: `view-placement-${mode}`,
+    role: 'menuitemradio' as const,
+    checked: placement.mode === mode,
+    onSelect: () => placement.setMode(mode),
+  }));
+}
+
 function themeEntries(ctx: AppMenuContext): MenuEntry[] {
   return THEMES.map((theme) => ({
     kind: 'item' as const,
@@ -215,7 +254,7 @@ function layoutGroupEntries(ctx: AppMenuContext): MenuEntry[] {
   return [
     ...panelEntries(ctx),
     { kind: 'separator', id: 'view-grid-sep' },
-    ...gridEntries(ctx),
+    ...canvasPreferenceEntries(ctx),
     { kind: 'separator', id: 'view-sep-2' },
     {
       kind: 'item',

@@ -20,6 +20,17 @@ milestone-aligned minors. Dates are UTC.
   and, for any boundary, the direct members. The canvas arms a drawing tool for every boundary
   kind, not only for `group`.
 
+## Unreleased — place a shape by dropping it or by drawing it
+
+- **One setting for how a shape gets its geometry.** *Application menu → View → Place
+  shapes* switches between **drop at a click** — the shape lands at its usual size where you
+  press, which is what every kind did before — and **draw the rectangle**, which arms the
+  drawing tool: the next drag sets the place *and* the size, top-left corner to bottom-right
+  corner, with a crosshair cursor, and the tool disarms after that one shape. The armed-tool
+  notice names the kind, so "container tool armed" is visible rather than implied. The choice
+  is an editor preference: it survives a reload and is never written into a `.pcd` file, so
+  two people can open the same drawing and place shapes differently.
+
 ## Unreleased — draw a container, edit its members, order what is on top
 
 - The **group** stencil now arms a boundary tool: drag a rectangle over the drawing and

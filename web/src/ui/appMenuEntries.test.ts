@@ -305,3 +305,26 @@ describe('canvas grid entries (UX08-WP05)', () => {
     expect(findOptional(entries, 'view-grid-snap')).toBeUndefined();
   });
 });
+
+describe('placement entries (drop or draw)', () => {
+  it('offers the two modes as an exclusive radio group next to the grid', () => {
+    const setMode = vi.fn();
+    const entries = buildAppMenu(contextWith({ placement: { mode: 'draw', setMode } }));
+    for (const mode of ['drop', 'draw'] as const) {
+      const entry = find(entries, `view-placement-${mode}`);
+      if (entry.kind !== 'item') throw new Error('expected an item');
+      expect(entry.role).toBe('menuitemradio');
+      expect(entry.checked).toBe(mode === 'draw');
+    }
+    const drop = find(entries, 'view-placement-drop');
+    if (drop.kind !== 'item') throw new Error('expected an item');
+    drop.onSelect();
+    expect(setMode).toHaveBeenCalledWith('drop');
+  });
+
+  it('omits the entries entirely when the workspace has no preference yet', () => {
+    const entries = buildAppMenu(contextWith({ placement: undefined }));
+    expect(findOptional(entries, 'view-placement-drop')).toBeUndefined();
+    expect(findOptional(entries, 'view-placement-draw')).toBeUndefined();
+  });
+});

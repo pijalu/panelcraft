@@ -118,6 +118,14 @@ entering it; it does not silently copy work between browser, server and director
 - **Palette** (left): grouped by C4 level (Context/Container/Component, plus
   Structure for group/note). Click a kind — or press `1`–`9` — then click the
   canvas; dragging a palette row onto the canvas also places it.
+- **Drop a shape or draw it**: *Application menu → View → Place shapes* chooses what a
+  palette click does. **drop at a click** (the default) places the shape at its usual size
+  where you press; **draw the rectangle** arms the drawing tool instead, so the next drag
+  gives the shape its place *and* its size in one gesture, top-left corner to bottom-right
+  corner, with a crosshair cursor — and the tool disarms after that one shape. The choice is
+  an editor preference, remembered across reloads and never written into a `.pcd` file.
+  Choosing **group**, **container** or **component** always arms the drawing tool, because a
+  boundary you cannot draw around things is not much use.
 - **Quick placement**: pressing `1`–`9` with nothing armed puts the shape straight
   into the centre of the view, stepping right, then down, past anything already
   there — so a second shape never lands on top of the first. **Fit to diagram**

@@ -15,6 +15,7 @@ import { s } from './strings';
 import type { AppThemeHandle } from './useAppTheme';
 import type { PwaHandle } from './usePwa';
 import type { CanvasGridHandle } from './useCanvasGrid';
+import type { PlacementHandle } from './usePlacement';
 import type { CommandSelection, RouteResetTarget } from './commandPolicy';
 
 function errorToShow(manager: WorkspaceManager, dismissed: string | null, ready: boolean): string | null {
@@ -57,6 +58,8 @@ export function AppHeader(props: {
   pwa: PwaHandle;
   /** UX08-WP05: canvas grid preference. */
   grid: CanvasGridHandle;
+  /** How a newly chosen shape gets its geometry (draw or drop). */
+  placement: PlacementHandle;
   selection: CommandSelection;
   onResetRoutes: (target: RouteResetTarget) => void;
   onResetDiagramLayout: () => void;
@@ -125,6 +128,7 @@ export function AppHeader(props: {
             unapplied: props.pwa.unapplied,
             restart: () => void props.pwa.restart(),
           }}
+          placement={{ mode: props.placement.mode, setMode: props.placement.setMode }}
           grid={{
             // The menu only needs the value + setters, not the hook handle.
             type: props.grid.grid.type,

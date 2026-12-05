@@ -12,7 +12,7 @@ import type { AppThemePreference } from './appTheme';
 import { Menu } from './Menu';
 import { MenuIcon } from './icons';
 import {
-  buildAppMenu, type AppMenuGrid, type AppMenuInstall, type AppMenuUpdate,
+  buildAppMenu, type AppMenuGrid, type AppMenuInstall, type AppMenuPlacement, type AppMenuUpdate,
 } from './appMenuEntries';
 import { downloadBlob, downloadText, readFileAsBytes, readFileAsText } from './download';
 import { stem } from './paths';
@@ -43,6 +43,8 @@ export interface AppMenuProps {
   update?: AppMenuUpdate;
   /** UX08-WP05: canvas grid preference (absent before the workspace loads). */
   grid?: AppMenuGrid;
+  /** How a chosen shape gets its geometry: dropped at a click, or drawn. */
+  placement?: AppMenuPlacement;
   /** Canvas selection for the shared reset-command policy. */
   selection: CommandSelection;
   onResetRoutes: (target: RouteResetTarget) => void;
@@ -104,6 +106,7 @@ export function AppMenu(props: AppMenuProps): ComponentChildren {
     layout: props.ui.layout,
     selection: props.selection,
     grid: props.grid,
+    placement: props.placement,
     actions: {
       resetDiagramLayout: props.onResetDiagramLayout,
       resetRoutes: props.onResetRoutes,
