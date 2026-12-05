@@ -829,6 +829,13 @@ LayoutStmt := "layout" ("auto" Dir | "saved")
   there is no separate top-level `direction` statement. The canonical printer
   places the layout section after flows.
 * `layout saved` uses the `position` lines; nodes without a position are auto-placed.
+* A file that states `position` lines is a saved layout, whether or not it also
+  carries the redundant `layout saved` line: the positions are where the author
+  put the objects, so no renderer may lay the drawing out again. Only `layout
+  auto <dir>` asks for a computed layout over stated positions, and a file with
+  no positions at all falls back to the implicit auto `LR` layout. The editor
+  canvas, the diagram cards and the CLI renderer read this one rule, so a file
+  draws the same everywhere.
 * `pin`/`hide`/`hide tag` remain document display state; their UI lives in the
   properties panel and application menu, not a removed view bar.
 * Camera state (zoom/scroll) is **never persisted** in PDL (session concern).

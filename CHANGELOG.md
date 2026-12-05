@@ -5,6 +5,20 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Fixed — a hand-placed drawing is drawn where it says, everywhere
+
+- **A file's own `position` lines win over auto layout.** A file that placed its objects
+  by hand but carries no `layout saved` line (every file the app itself writes: the canvas
+  persists drags as `position` lines and never writes the directive) was read as an *auto*
+  layout by everything except the editor canvas. The diagram cards, the Files preview and
+  `panelcraft render` therefore ran dagre over a placed drawing and put the objects
+  somewhere the author never put them — the same file, two pictures. One rule now decides
+  for every renderer: a stated `position` is a saved layout, `layout auto <dir>` still asks
+  for a computed one, and only a document with no positions at all falls back to the
+  implicit auto `LR` layout. Covered by unit tests on the layout resolver and on a rendered
+  preview, plus a regression on the reported file proving a rename changes the name and
+  nothing else about the drawing.
+
 ### Fixed — the Diagrams home no longer edits the drawing behind it, and an external `xlink:href` is refused
 
 - **Keys pressed on the home stay on the home.** The editor is kept mounted but hidden and

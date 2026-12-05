@@ -76,6 +76,36 @@ Fix plan and test approach:
 4. Validate: the new test, the full vitest suite, and a capture of the same
    drawing before and after the rename.
 
+Status — the redraw was measured, and what it discarded was not the canvas geometry.
+
+- The reported document was driven through a real browser (dev server, real
+  CodeMirror typing, four probes: a fast rename, a rename typed one keystroke at a
+  time across the idle-parse threshold, a drag followed by a rename, and a reload).
+  In every probe the canvas objects kept their own box —
+  `o15 translate(-48 80) 488x288` before and after, members unchanged — and all ten
+  `position` lines survived in the file. The same holds at unit level
+  (`parsePDL` → `docToState` → `loadState`). So the editor's own reload path does not
+  re-fit or re-place anything, and the reported gesture is not reproducible on this
+  revision.
+- What does discard a hand-placed layout is every *other* renderer: the layout
+  resolver read "no `layout saved` line" as `auto`, so the diagram cards, the Files
+  preview and `panelcraft render` ran dagre over the placed drawing. The same file
+  drew the container at `(0, 0)` with its members scattered while the editor drew it
+  at `(-48, 80)`. Every file the app writes is in that shape — drags persist as
+  `position` lines and the app never writes the directive — so this was the standing
+  behaviour of the product, not an edge case.
+- Fixed by one rule shared by all renderers (`web/src/ui/layoutDoc.ts`): a stated
+  `position` is a saved layout, `layout auto <dir>` still asks for a computed one,
+  and only a document with no positions falls back to implicit auto `LR`. Normative
+  wording in `docs/FILE-FORMAT.md` §7.1.
+- Tests: resolver (`stated positions are a saved layout`, `an explicit auto
+  directive still wins`, `hide and pin lines alone do not make a saved layout`), a
+  rendered preview of a placed file without a directive, and a regression on the
+  reported file asserting a rename changes the name and nothing about the drawing.
+- Open: if the reporter still sees the *editor* canvas move on a code edit, the
+  missing piece is the file and a capture of that moment — none of the four probes
+  reproduces it, and every state I could construct kept the geometry.
+
 ### A container's icon and name are drawn apart from each other
 
 Observed:

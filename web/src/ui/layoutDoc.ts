@@ -21,13 +21,26 @@ export interface EffectiveLayout {
 export function effectiveLayout(doc: Doc): EffectiveLayout {
   const l = doc.layout;
   const ev: EffectiveLayout = {
-    layout: l?.directive ?? { mode: 'auto', dir: 'LR' },
+    layout: resolveMode(l),
     hiddenIds: new Set(l?.hidden ?? []),
     hiddenTags: new Set(l?.hiddenTags ?? []),
     positions: new Map((l?.positions ?? []).map((p) => [p.id, { x: p.x, y: p.y }])),
     pins: new Set(l?.pins ?? []),
   };
   return ev;
+}
+
+/**
+ * Auto or saved. An explicit directive decides; without one, a file that states
+ * `position` lines is a hand-placed drawing and must be drawn where it says —
+ * re-running auto layout over it would move the author's work, and the canvas
+ * reads those positions anyway. Only a file with no positions at all falls back
+ * to the implicit auto LR layout (FILE-FORMAT §7.1).
+ */
+function resolveMode(l: Doc['layout']): EffectiveLayout['layout'] {
+  if (l?.directive !== undefined) return l.directive;
+  if (l !== undefined && l.positions.length > 0) return { mode: 'saved' };
+  return { mode: 'auto', dir: 'LR' };
 }
 
 /** Ensure the one top-level layout block exists for a mutation. */
