@@ -29,7 +29,7 @@ const obj = (id: string) => {
 };
 
 /** A canvas whose object ids are known: place each at a snapped point. */
-const place = (kind: 'group' | 'system', x: number, y: number): string => ctrl.addObject(kind, { x, y });
+const place = (kind: 'group' | 'system' | 'person', x: number, y: number): string => ctrl.addObject(kind, { x, y });
 
 const members = (groupId: string): string[] => ctrl.membersOf(groupId);
 /** Paint order, bottom to top — the projection the four commands act on. */
@@ -166,8 +166,8 @@ describe('containment: manual membership (Properties → Contained by)', () => {
   });
 
   it('refuses a choice that would close a membership cycle', () => {
-    const outer = ctrl.addGroupAt({ x: 100, y: 100, w: 800, h: 600 });
-    const inner = ctrl.addGroupAt({ x: 200, y: 200, w: 400, h: 300 });
+    const outer = ctrl.addDrawnAt('group', { x: 100, y: 100, w: 800, h: 600 });
+    const inner = ctrl.addDrawnAt('group', { x: 200, y: 200, w: 400, h: 300 });
     // Drawn inside: the inner boundary is a child of the outer one.
     expect(ctrl.containedBy(inner)).toBe(outer);
     // outer inside inner would be circular: the candidate says so and the
@@ -231,7 +231,7 @@ describe('drawn boundary tool', () => {
     const b = place('system', 500, 300);
     const outside = place('system', 1200, 900);
     // The boundary is drawn with an explicit rectangle around two objects.
-    const group = ctrl.addGroupAt({ x: 180, y: 200, w: 500, h: 260 });
+    const group = ctrl.addDrawnAt('group', { x: 180, y: 200, w: 500, h: 260 });
     expect(members(group).sort()).toEqual([a, b].sort());
     expect(ctrl.containedBy(outside)).toBeNull();
     // Automatic stacking: the boundary sits below the contents it claimed.
@@ -241,7 +241,7 @@ describe('drawn boundary tool', () => {
 
   it('is one undo step: undo removes the boundary and its membership', () => {
     const a = place('system', 300, 300);
-    ctrl.addGroupAt({ x: 180, y: 200, w: 500, h: 260 });
+    ctrl.addDrawnAt('group', { x: 180, y: 200, w: 500, h: 260 });
     expect(ctrl.snapshot.objects).toHaveLength(2);
     ctrl.undoCommand();
     expect(ctrl.snapshot.objects).toHaveLength(1);
@@ -250,7 +250,7 @@ describe('drawn boundary tool', () => {
   });
 
   it('a click keeps the default placement instead of drawing', () => {
-    ctrl.armBoundaryTool();
+    ctrl.armDrawTool('group');
     expect(ctrl.toolArmed()).toBe(true);
     svg.dispatchEvent(ptr('pointerdown', 600, 400));
     window.dispatchEvent(ptr('pointerup', 601, 400));
@@ -263,7 +263,7 @@ describe('drawn boundary tool', () => {
   it('Escape cancels the armed tool without touching the document', () => {
     place('system', 300, 300);
     const before = ctrl.snapshot.objects;
-    ctrl.armBoundaryTool();
+    ctrl.armDrawTool('group');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(ctrl.toolArmed()).toBe(false);
     expect(ctrl.snapshot.objects).toBe(before);
@@ -271,7 +271,7 @@ describe('drawn boundary tool', () => {
 
   it('a drawn drag creates the boundary and disarms the tool', () => {
     const sys = place('system', 400, 300);
-    ctrl.armBoundaryTool();
+    ctrl.armDrawTool('group');
     svg.dispatchEvent(ptr('pointerdown', 200, 150));
     window.dispatchEvent(ptr('pointermove', 700, 450));
     window.dispatchEvent(ptr('pointerup', 700, 450));
@@ -310,5 +310,86 @@ describe('references stay valid', () => {
     const group = place('group', 400, 300);
     ctrl.updateObject(sys, { name: 'Renamed' });
     expect(ctrl.containedBy(sys)).toBe(group);
+  });
+});
+
+describe('a container is a boundary (deep-dive in one drawing)', () => {
+  it('adopts the elements it is drawn around, like a group', () => {
+    const person = place('person', 300, 260);
+    const sys = place('system', 520, 360);
+    // The author draws the container around what it is made of (§3.4). The
+    // container keeps its own box, label and icon; it is also a boundary now.
+    const box = ctrl.addDrawnAt('container', { x: 180, y: 160, w: 520, h: 340 });
+    expect(obj(box).kind).toBe('container');
+    expect(ctrl.membersOf(box).sort()).toEqual([person, sys].sort());
+    expect(ctrl.containedBy(person)).toBe(box);
+    expect(ctrl.containedBy(sys)).toBe(box);
+    // …and it sits behind the contents it claimed, so its fill cannot hide them.
+    expect(obj(box).z).toBeLessThan(obj(person).z ?? 0);
+  });
+
+  it('offers containers and components as `Contained by` choices', () => {
+    const sys = place('system', 1200, 900);
+    const container = ctrl.addDrawnAt('container', { x: 100, y: 100, w: 400, h: 300 });
+    const component = ctrl.addDrawnAt('component', { x: 600, y: 100, w: 400, h: 300 });
+    ctrl.setContainedBy(sys, component);
+    expect(ctrl.containedBy(sys)).toBe(component);
+    ctrl.setContainedBy(sys, container);
+    expect(ctrl.containedBy(sys)).toBe(container);
+    const choices = ctrl.containmentCandidates(sys).map((c) => c.id);
+    expect(choices).toContain(container);
+    expect(choices).toContain(component);
+  });
+
+  it('moves its members with it: the boundary is one unit', () => {
+    const sys = place('system', 400, 300);
+    const container = ctrl.addDrawnAt('container', { x: 180, y: 200, w: 520, h: 340 });
+    const beforeSys = { x: obj(sys).x, y: obj(sys).y };
+    const beforeBox = { x: obj(container).x, y: obj(container).y };
+    // Press inside the container's header area (not on the member) and drag.
+    const start = { x: beforeBox.x + 12, y: beforeBox.y + 12 };
+    svg.dispatchEvent(ptr('pointerdown', start.x, start.y));
+    window.dispatchEvent(ptr('pointermove', start.x + 200, start.y + 160));
+    window.dispatchEvent(ptr('pointerup', start.x + 200, start.y + 160));
+    // Snapping applies to the dragged block, so the member travels by exactly the
+    // same delta as the boundary that owns it.
+    const dx = obj(container).x - beforeBox.x;
+    const dy = obj(container).y - beforeBox.y;
+    expect(dx).toBeGreaterThan(0);
+    expect(obj(sys).x - beforeSys.x).toBe(dx);
+    expect(obj(sys).y - beforeSys.y).toBe(dy);
+    // Membership survives the move: the dragged payload keeps the relation.
+    expect(ctrl.containedBy(sys)).toBe(container);
+    // One undo step puts the whole unit back.
+    ctrl.undoCommand();
+    expect(obj(container).x).toBe(beforeBox.x);
+    expect(obj(sys).x).toBe(beforeSys.x);
+  });
+
+  it('adopts on resize what it now encloses, and releases what it no longer holds', () => {
+    const sys = place('system', 400, 300);
+    const outside = place('system', 1200, 900);
+    const container = ctrl.addDrawnAt('container', { x: 300, y: 220, w: 240, h: 180 });
+    expect(ctrl.membersOf(container)).toEqual([sys]);
+    // Grow the container around the second element from its south-east handle.
+    const box = obj(container);
+    const grownTo = { x: obj(outside).x + obj(outside).w + 40, y: obj(outside).y + obj(outside).h + 40 };
+    const handle = svg.querySelector('.pc-resize-handle[data-handle="se"]');
+    if (!handle) throw new Error('no se resize handle for the container');
+    handle.dispatchEvent(ptr('pointerdown', box.x + box.w, box.y + box.h));
+    window.dispatchEvent(ptr('pointermove', grownTo.x, grownTo.y));
+    window.dispatchEvent(ptr('pointerup', grownTo.x, grownTo.y));
+    expect(ctrl.membersOf(container).sort()).toEqual([sys, outside].sort());
+
+    // Shrink it back: the member that fell outside is released, not kept.
+    const grown = obj(container);
+    const se = svg.querySelector('.pc-resize-handle[data-handle="se"]');
+    if (!se) throw new Error('no se resize handle after growing');
+    const shrunkTo = { x: obj(sys).x + obj(sys).w + 20, y: obj(sys).y + obj(sys).h + 20 };
+    se.dispatchEvent(ptr('pointerdown', grown.x + grown.w, grown.y + grown.h));
+    window.dispatchEvent(ptr('pointermove', shrunkTo.x, shrunkTo.y));
+    window.dispatchEvent(ptr('pointerup', shrunkTo.x, shrunkTo.y));
+    expect(ctrl.containedBy(outside)).toBeNull();
+    expect(ctrl.containedBy(sys)).toBe(container);
   });
 });

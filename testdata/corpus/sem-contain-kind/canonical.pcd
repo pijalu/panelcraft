@@ -1,0 +1,12 @@
+pcd 1.0
+title "Membership on a kind that cannot hold members"
+
+# `contains` is legal only on a boundary (group, container or component, §3.4).
+# The list is kept and printed so the author can see what they wrote, and P227
+# says that nothing will ever read it.
+person buyer "Buyer" {
+  contains cart
+}
+system cart "Cart"
+
+buyer -> cart : "checks out"

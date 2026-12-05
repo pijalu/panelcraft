@@ -10,7 +10,7 @@
 // onto their inputs and their results back onto the canvas.
 
 import { pruneMembership } from '../engine/model/containment';
-import { IR_VERSION, FORMAT_VERSION, type Doc, type Obj } from '../engine/model/types';
+import { IR_VERSION, FORMAT_VERSION, isBoundaryKind, type Doc, type Obj } from '../engine/model/types';
 import type { Rect } from '../engine/render/viewport';
 import type { DiagramObject, DiagramState } from './CanvasController';
 
@@ -94,18 +94,18 @@ export function pruneCanvasMembership(objects: DiagramObject[]): DiagramObject[]
   return pruned.changedIds.length === 0 ? objects : applyField(objects, pruned.objects, 'contains');
 }
 
-/** The id of the group that directly owns `id`, or `null` when it is loose. */
+/** The id of the boundary that directly owns `id`, or `null` when it is loose. */
 export function parentOfObject(state: DiagramState, id: string): string | null {
   for (const object of state.objects) {
-    if (object.kind !== 'group') continue;
+    if (!isBoundaryKind(object.kind)) continue;
     if ((object.contains ?? []).includes(id)) return object.id;
   }
   return null;
 }
 
-/** Direct members of a group, in the order the group lists them. */
-export function membersOfObject(state: DiagramState, groupId: string): string[] {
-  const group = state.objects.find((object) => object.id === groupId);
+/** Direct members of a boundary, in the order it lists them. */
+export function membersOfObject(state: DiagramState, boundaryId: string): string[] {
+  const boundary = state.objects.find((object) => object.id === boundaryId);
   const known = new Set(state.objects.map((object) => object.id));
-  return (group?.contains ?? []).filter((member) => member !== groupId && known.has(member));
+  return (boundary?.contains ?? []).filter((member) => member !== boundaryId && known.has(member));
 }

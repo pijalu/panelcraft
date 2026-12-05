@@ -237,26 +237,35 @@ entering it; it does not silently copy work between browser, server and director
   routed Undo/Redo.
 
 ### Containers and ordering
-- **Draw a container**: pick **group** in the palette and the boundary tool is armed (the
-  cursor becomes a crosshair). Drag a rectangle over the diagram and releasing creates the
-  boundary with that rectangle, including every element it fully encloses. A plain click
-  instead places a default-sized boundary, and the quick-add key keeps placing one without
-  the pointer at all. Escape cancels the armed tool or an in-flight boundary without
-  changing the document.
+- **A container holds what is inside it.** Three kinds can own members — **group**,
+  **container** and **component** — so one drawing can show what an element is made of
+  (a container holding the systems it runs) without opening a second file. A `group` is only
+  a boundary; a `container` or `component` keeps its own box, name and icon and still holds
+  members. Any other kind that lists members is reported as a problem in the code view.
+- **Draw a container**: pick **group**, **container** or **component** in the palette and
+  the drawing tool is armed for that kind (the cursor becomes a crosshair). Drag a rectangle
+  over the diagram and releasing creates the element, with that rectangle and that size,
+  including every element it fully encloses. A plain click instead places a default-sized
+  one, and the quick-add key keeps placing one without the pointer at all. Escape cancels
+  the armed tool or an in-flight rectangle without changing the document.
+- **A boundary moves as one unit.** Dragging a container carries its members with it;
+  snapping applies to the whole gesture, so the block never shears.
 - **Membership is enclosure**: an element belongs to the smallest boundary that fully
   encloses it, so an element inside two nested boundaries belongs to the inner one, and an
   equal-area tie is settled by document order. Partial overlap never adds membership.
 - **Moving and resizing** an element re-derives only that element's membership when the
   gesture ends: dragged fully outside its boundary it leaves, dragged back in it returns.
-  The would-be parent is highlighted while you drag as feedback only — the file changes once,
-  on release, together with the position and the automatic ordering, as a single undo step.
-- **Contained by** (Properties → Container) lists the current boundary, **None**, and every
-  boundary that may own the element; a choice that would group an element inside itself or
-  nest deeper than eight levels is listed but unavailable, with the reason. Changing it
-  rewrites the boundary's member list and is one undo step. A selected boundary also lists
-  its **direct members**, each removable from the list.
+  Resizing a boundary works the same way in both directions — growing it **adopts** the
+  elements it now encloses, shrinking it **releases** the members that fell outside. The
+  would-be parent is highlighted while you drag as feedback only — the file changes once, on
+  release, together with the position and the automatic ordering, as a single undo step.
+- **Membership** (Properties → Membership) lists **Contained by** — the current boundary,
+  **None**, and every boundary that may own the element; a choice that would group an element
+  inside itself or nest deeper than eight levels is listed but unavailable, with the reason.
+  Changing it rewrites the boundary's member list and is one undo step. A selected boundary
+  also lists its **direct members**, each removable from the list.
 - **Ordering commands**: **Bring to front**, **Bring forward**, **Send backward** and **Send
-  to back** work on the whole selection as one block in Properties → Container → Arrange and
+  to back** work on the whole selection as one block in Properties → Membership → Arrange and
   in the context menu's Arrange group. They act on the visual order, *Bring forward* and
   *Send backward* cross exactly one neighbour, and a multi-selection keeps its internal
   order. A new boundary is placed behind the contents it encloses.

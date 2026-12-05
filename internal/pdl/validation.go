@@ -61,7 +61,7 @@ func collectIds(doc *ir.Doc) ids {
 	for i := range doc.Objects {
 		o := &doc.Objects[i]
 		s.objects[o.ID] = true
-		if o.Kind == "group" {
+		if IsBoundaryKind(o.Kind) {
 			s.groups[o.ID] = true
 		}
 	}

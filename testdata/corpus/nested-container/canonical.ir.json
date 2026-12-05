@@ -1,0 +1,93 @@
+{
+  "irVersion": 16,
+  "formatVersion": "1.0",
+  "title": "Container members",
+  "level": "container",
+  "objects": [
+    {
+      "kind": "container",
+      "id": "shop",
+      "name": "Shop platform",
+      "technology": "Kubernetes",
+      "contains": [
+        "web",
+        "worker"
+      ],
+      "comments": [
+        "A drawing supports a deep-dive: the container that is being explained holds the",
+        "elements it is made of (§3.4). Membership stays boundary-owned, so the container",
+        "lists its members and no member names its container."
+      ],
+      "pos": {
+        "line": 8,
+        "col": 1
+      }
+    },
+    {
+      "kind": "system",
+      "id": "web",
+      "name": "Web app",
+      "pos": {
+        "line": 12,
+        "col": 1
+      }
+    },
+    {
+      "kind": "system",
+      "id": "worker",
+      "name": "Order worker",
+      "pos": {
+        "line": 13,
+        "col": 1
+      }
+    },
+    {
+      "kind": "person",
+      "id": "customer",
+      "name": "Customer",
+      "pos": {
+        "line": 14,
+        "col": 1
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": "customer",
+      "to": "web",
+      "label": "browses",
+      "pos": {
+        "line": 16,
+        "col": 1
+      }
+    },
+    {
+      "from": "web",
+      "to": "worker",
+      "label": "queues",
+      "pos": {
+        "line": 17,
+        "col": 1
+      }
+    },
+    {
+      "from": "shop",
+      "to": "customer",
+      "label": "serves",
+      "pos": {
+        "line": 18,
+        "col": 1
+      }
+    }
+  ],
+  "layout": {
+    "directive": {
+      "mode": "auto",
+      "dir": "LR"
+    },
+    "pos": {
+      "line": 20,
+      "col": 1
+    }
+  }
+}

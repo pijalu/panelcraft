@@ -1,0 +1,12 @@
+{
+  "parse": [],
+  "validate": [
+    {
+      "code": "P227",
+      "message": "person \"buyer\" cannot contain members (only a group, container or component can)",
+      "line": 7,
+      "col": 1,
+      "severity": "error"
+    }
+  ]
+}

@@ -17,7 +17,7 @@
     },
     {
       "code": "P224",
-      "message": "\"svc\" is a direct member of more than one group (one, two)",
+      "message": "\"svc\" is a direct member of more than one boundary (one, two)",
       "line": 8,
       "col": 1,
       "severity": "error"

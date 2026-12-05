@@ -83,8 +83,9 @@ description "…"
 technology "…"
 tag t1 t2 …                 ← repeatable; merges
 property key "value"        ← repeatable; custom key-value (key = identifier)
-contains id1 id2 …          ← group only: membership (membership is *only* set here,
-                              i.e. an object never names its group)
+contains id1 id2 …          ← boundary only (group, container, component): membership
+                              (membership is *only* set here, i.e. an object never
+                              names its boundary)
 attach id                   ← note only: anchored object id
 icon name                   ← built-in icon id (M5)
 size <w> <h>                ← explicit canvas geometry in document units (IR v2, F-13)
@@ -103,6 +104,12 @@ source { … }                ← embedded source text, IR v10 (§3.3)
 * `group` renders as a boundary rectangle around `contains` members (C4
   boundary). A group may contain another group, so boundaries nest; the membership
   and nesting rules are in §3.4.
+* **Boundary kinds.** `contains` is legal on `group`, `container` and `component`
+  — the three kinds that answer "what is this made of?" on the drawing that holds
+  them. A `group` is only ever a boundary; a `container` or a `component` keeps its
+  own box, name and icon *and* holds members, which is what lets one drawing
+  deep-dive without opening a second file. Any other kind carrying `contains` is
+  reported (`P227`) and the list is never read as membership.
 * `note` renders as sticky annotation; `attach` is optional (free-floating otherwise).
 
 * **Stacking order (CX-03, IR v6)**: `z <int>` is an optional safe integer that
@@ -452,53 +459,64 @@ another.
 
 > Status: implemented (IR v16). Nesting is valid in both engines; the diagnostics
 > below are reported by validation, and the corpus cases `nested-groups`,
-> `sem-group-cycle` and `sem-group-multiparent` pin them. The membership and
-> ordering rules below are implemented as pure operations in
-> `web/src/engine/model/containment.ts` and `web/src/engine/model/stackingOps.ts`,
-> and the canvas calls exactly those operations: the armed group tool draws a
-> boundary, a create/move/resize commits geometry, membership and automatic
-> stacking as one undo step, and Properties → Container edits membership and runs
-> the four ordering commands.
+> `nested-container`, `sem-contain-kind`, `sem-group-cycle` and
+> `sem-group-multiparent` pin them. The membership and ordering rules below are
+> implemented as pure operations in `web/src/engine/model/containment.ts` and
+> `web/src/engine/model/stackingOps.ts`, and the canvas calls exactly those
+> operations: an armed draw tool draws a boundary, a create/move/resize commits
+> geometry, membership and automatic stacking as one undo step, and
+> Properties → Membership edits membership and runs the four ordering commands.
 
-A `group` is a boundary with members, and boundaries may nest. Membership has
-exactly **one author**: the group lists its members with `contains`, and no member
-names its group. There is one parent projection — *object → direct parent group* —
-and validation, automatic layout, the properties panel and every canvas operation
-read the same projection. The renderer and the CLI never re-derive parents by
-their own rule.
+A **boundary** is an object that holds members with `contains`. Three kinds are
+boundaries — `group`, `container` and `component` — and boundaries may nest. A
+`group` is only ever a boundary; a `container` or a `component` is also an
+ordinary element, drawn with its box, name and icon while it holds members, so one
+drawing can show what an element is made of without opening a second file.
+
+Membership has exactly **one author**: the boundary lists its members with
+`contains`, and no member names its boundary. There is one parent projection —
+*object → direct parent boundary* — and validation, automatic layout, the
+properties panel and every canvas operation read the same projection. The renderer
+and the CLI never re-derive parents by their own rule.
 
 **Valid documents**
 
 | Rule | Diagnostic |
 |---|---|
 | `contains` names an object that does not exist | `P105` error |
-| a group contains itself, or lists one id twice | `P223` error |
-| an object is a direct member of more than one group | `P224` error |
+| a boundary contains itself, or lists one id twice | `P223` error |
+| an object is a direct member of more than one boundary | `P224` error |
 | boundary nesting deeper than 8 levels | `P225` error |
-| membership is cyclic (a group's descendant contains it) | `P226` error |
+| membership is cyclic (a boundary's descendant contains it) | `P226` error |
+| `contains` on a kind that cannot hold members | `P227` error |
 
 Nested membership is otherwise valid and is the normal way to express a
 container inside an environment. Each invalid case is reported and the document
-stays readable: the offending group keeps its geometry and members, so the author
-can fix the code instead of losing the drawing. Validation never *chooses*
-between two claiming groups — an ambiguous document is an error, not a silent
+stays readable: the offending boundary keeps its geometry and members, so the
+author can fix the code instead of losing the drawing. Validation never *chooses*
+between two claiming boundaries — an ambiguous document is an error, not a silent
 last-writer-wins.
 
 **Automatic membership from geometry (canvas rule).** Drawing, moving or
 resizing an object or boundary reconsiders only the objects that gesture touched:
 
 1. A candidate parent must **fully enclose** the object, including edges that
-   merely touch, and must be a `group`.
+   merely touch, and must be a boundary (`group`, `container` or `component`).
 2. The candidate with the **smallest area** becomes the direct parent, so an
    object inside two nested boundaries belongs to the inner one.
-3. Equal-area candidates resolve by document order — the earlier group wins.
+3. Equal-area candidates resolve by document order — the earlier boundary wins.
    The result never depends on the order objects were dragged.
 4. Partial overlap, an empty intersection, zero-size geometry or a candidate that
    would create a cycle has no effect at all.
 5. Repeating the same gesture, or dragging the object away and back, produces the
    same membership; unrelated objects keep their membership.
 6. A manual membership change made in the properties panel persists until a later
-   geometry gesture involving that object or its container recalculates it.
+   geometry gesture involving that object or its boundary recalculates it.
+7. A **boundary's own** geometry gesture reconsiders what it holds: drawing it
+   around objects adopts them, growing it adopts the elements it now encloses, and
+   shrinking it releases the members that fell outside. Moving a boundary moves its
+   members with it — the boundary is one unit, and snapping applies to the whole
+   gesture rather than to each object separately.
 
 The gesture shows the prospective parent as transient feedback only; a single
 committed undo step carries the geometry, the affected membership and the
@@ -917,7 +935,7 @@ fallback flowchart.
 | P102 | error | import cycle |
 | P103 | error | import path escapes workspace |
 | P104 | error | flow message references a non-existent explicit link id |
-| P105 | error | group `contains` unknown id |
+| P105 | error | `contains` names an unknown id |
 | P106 | error | note `attach` unknown id |
 | P200 | warning | missing import file (renderable without it) |
 | P201 | warning | orphan object (no links, no flow references) |
@@ -940,10 +958,11 @@ fallback flowchart.
 | P220 | error | embedded decomposition cycle or link back into an embedded ancestor |
 | P221 | error | raster payload bytes do not match the declared PNG/JPEG media type |
 | P222 | error | a decomposition child could not be read (complete export refuses to continue) |
-| P223 | error | group contains itself or repeats one member id (§3.4) |
-| P224 | error | an object is a direct member of more than one group (§3.4) |
-| P225 | error | group nesting deeper than 8 boundary levels (§3.4) |
-| P226 | error | group membership cycle (§3.4) |
+| P223 | error | a boundary contains itself or repeats one member id (§3.4) |
+| P224 | error | an object is a direct member of more than one boundary (§3.4) |
+| P225 | error | boundary nesting deeper than 8 levels (§3.4) |
+| P226 | error | boundary membership cycle (§3.4) |
+| P227 | error | `contains` on a kind that cannot hold members (§3.4) |
 
 Exit codes per SPEC FR-X. All findings carry `line:col` of the offending token.
 

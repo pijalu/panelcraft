@@ -1,0 +1,44 @@
+{
+  "irVersion": 16,
+  "formatVersion": "1.0",
+  "title": "Membership on a kind that cannot hold members",
+  "objects": [
+    {
+      "kind": "person",
+      "id": "buyer",
+      "name": "Buyer",
+      "contains": [
+        "cart"
+      ],
+      "comments": [
+        "`contains` is legal only on a boundary (group, container or component, §3.4).",
+        "The list is kept and printed so the author can see what they wrote, and P227",
+        "says that nothing will ever read it."
+      ],
+      "pos": {
+        "line": 7,
+        "col": 1
+      }
+    },
+    {
+      "kind": "system",
+      "id": "cart",
+      "name": "Cart",
+      "pos": {
+        "line": 10,
+        "col": 1
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": "buyer",
+      "to": "cart",
+      "label": "checks out",
+      "pos": {
+        "line": 12,
+        "col": 1
+      }
+    }
+  ]
+}

@@ -106,10 +106,11 @@ const checkObjects = (doc: Doc, ids: Ids, out: Diagnostic[]): void => {
     }
   }
   // Membership shape is decided once in the parent projection (§3.4): nested
-  // groups are valid, ambiguous or cyclic ones are reported rather than being
-  // silently resolved by map-overwrite order.
+  // boundaries are valid, ambiguous or cyclic ones — and a `contains` list on a
+  // kind that cannot hold members — are reported rather than being silently
+  // resolved by map-overwrite order.
   for (const issue of membershipIssues(doc)) {
-    out.push(diag(issue.code, issue.message, issue.group.pos.line, issue.group.pos.col));
+    out.push(diag(issue.code, issue.message, issue.boundary.pos.line, issue.boundary.pos.col));
   }
 };
 

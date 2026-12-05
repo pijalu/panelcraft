@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { Rect } from '../render/viewport';
 import { parsePDL } from '../format/parser';
 import { printDoc } from '../format/printer';
-import { MAX_GROUP_DEPTH, parentMap } from './parents';
+import { MAX_BOUNDARY_DEPTH, parentMap } from './parents';
 import {
   candidateParents,
   chooseParent,
@@ -157,7 +157,7 @@ describe('cycle-safe candidates and bounded depth (§3.4 rules 4–6)', () => {
   });
 
   it('refuses a candidate whose nesting would exceed the boundary depth limit', () => {
-    const groups = Array.from({ length: MAX_GROUP_DEPTH + 2 }, (_, index) => `g${index}`);
+    const groups = Array.from({ length: MAX_BOUNDARY_DEPTH + 2 }, (_, index) => `g${index}`);
     const text = groups
       .map((id, index) =>
         index === groups.length - 1
@@ -171,7 +171,7 @@ describe('cycle-safe candidates and bounded depth (§3.4 rules 4–6)', () => {
       boxes[id] = rect(index, index, 500 - index, 500 - index);
     });
     const deepest = groups[groups.length - 1] as string;
-    const shallowest = groups[MAX_GROUP_DEPTH - 1] as string;
+    const shallowest = groups[MAX_BOUNDARY_DEPTH - 1] as string;
     const member = parse('component leaf "Leaf"\n').objects[0] as Obj;
     const withLeaf: Doc = { ...doc, objects: [...doc.objects, member] };
     const leaf = rect(60, 60, 10, 10);
@@ -183,7 +183,7 @@ describe('cycle-safe candidates and bounded depth (§3.4 rules 4–6)', () => {
   });
 
   it('accounts for the member\u2019s own subtree, not just its own level', () => {
-    const chain = Array.from({ length: MAX_GROUP_DEPTH }, (_, index) => `g${index}`);
+    const chain = Array.from({ length: MAX_BOUNDARY_DEPTH }, (_, index) => `g${index}`);
     const text = chain
       .map((id, index) =>
         index === chain.length - 1 ? `group ${id} "G"\n` : `group ${id} "G" { contains ${chain[index + 1]} }\n`,

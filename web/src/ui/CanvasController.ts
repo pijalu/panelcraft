@@ -64,7 +64,7 @@ import {
 } from '../engine/render/measure';
 import { rightContentReserve } from '../engine/render/shapes';
 import type { Guide } from '../engine/render/snap';
-import { pick } from '../engine/render/hit-test';
+import { hitObjects, pick } from '../engine/render/hit-test';
 import {
   clearOverlay,
   drawRubberBand,
@@ -82,6 +82,7 @@ import {
   type ResizeHandle,
 } from '../engine/render/overlay';
 import { ValueChange, UndoStack, type CoalescableCommand } from '../workspace/undo';
+import { isBoundaryKind } from '../engine/model/types';
 import type { Doc, Kind } from '../engine/model/types';
 import {
   candidateParents,
@@ -106,6 +107,7 @@ import {
   parentOfObject,
   pruneCanvasMembership,
 } from './canvasModel';
+import { childrenMap } from '../engine/model/parents';
 import type { LinkRename } from '../engine/model/linkOps';
 import { s, type StringKey } from './strings';
 import { writeObjectIcon } from './iconCommands';
@@ -211,10 +213,10 @@ function explicitLines(o: DiagramObject, text: string, measure: TextMeasurer, wi
 type Mode =
   | { t: 'idle' }
   | { t: 'pan'; button: number; startScreen: Point; startT: Transform }
-  | { t: 'drag'; startCanvas: Point; before: PositionRec[]; moved: boolean }
+  | { t: 'drag'; anchor: string; startCanvas: Point; before: PositionRec[]; moved: boolean }
   | { t: 'band'; startCanvas: Point; additive: boolean }
-  /** An armed boundary tool dragging its rectangle (FILE-FORMAT §3.4). */
-  | { t: 'draw'; startCanvas: Point; moved: boolean }
+  /** An armed draw tool dragging its rectangle (FILE-FORMAT §3.4). */
+  | { t: 'draw'; kind: Kind; startCanvas: Point; moved: boolean }
   | { t: 'link'; fromId: string; fromSide: Side }
   | { t: 'resize'; id: string; handle: ResizeHandle; startCanvas: Point; before: Rect; original: DiagramObject }
   | { t: 'endpoint'; linkId: string; end: 'from' | 'to'; before: Pick<DiagramLink, 'fromAnchor' | 'toAnchor'> }
@@ -466,6 +468,9 @@ function copyWaypoints(waypoints: readonly [number, number][]): [number, number]
 /** UX08-WP09: how close (in screen px) a channel must be to snap to a line. */
 const SNAP_THRESHOLD_PX = 6;
 /** Arrow-key nudge: one grid cell, or one canvas unit with Shift. */
+/** Two presses this close, in canvas units, count as "the same spot" for cycling. */
+const CYCLE_SLOP = 6;
+
 /** Smallest drawn boundary, in canvas units (below this a press is a click). */
 const DRAW_MIN = 8;
 const KEY_STEP = 8;
@@ -599,8 +604,15 @@ export class CanvasController {
    */
   private iconResources: ResourceTable | null = null;
   private spaceDown = false;
-  /** The boundary tool waits for its next gesture (FILE-FORMAT §3.4). */
-  private armed = false;
+  /** The shape the armed draw tool will place, or `null` when nothing is armed. */
+  private armed: Kind | null = null;
+
+  /**
+   * Repeated presses at one spot walk down through everything stacked there:
+   * the first press selects what you see, the next one the element beneath it,
+   * and so on, wrapping around. Reset by any press elsewhere.
+   */
+  private cycle: { point: Point; ids: readonly string[]; index: number } | null = null;
   private suppressContextMenu = false;
   private routes = new Map<string, Polyline>();
   /** Curved routes: direction of travel at each end (drives the end handles). */
@@ -723,7 +735,7 @@ export class CanvasController {
     // A created object joins the smallest boundary that fully encloses it, and a
     // created boundary goes behind the contents it claims (FILE-FORMAT §3.4,
     // §3 "Automatic stacking") — one undo step with the geometry.
-    const created = this.reconcileMembership([...before, obj], [id], kind === 'group' ? id : undefined);
+    const created = this.reconcileMembership([...before, obj], [id], isBoundaryKind(kind) ? id : undefined);
     const added = created.find((object) => object.id === id) as DiagramObject;
     this.state = { ...this.state, objects: created };
     this.selectObjects([id]);
@@ -735,14 +747,19 @@ export class CanvasController {
   // ---- boundary tool (FILE-FORMAT §3.4) -------------------------------------
 
   /**
-   * Arm the boundary tool: the next canvas drag draws the boundary rectangle and
-   * a plain click keeps the default placement (the keyboard path). Escape
+   * Arm the draw tool for one kind: the next canvas drag draws that shape's
+   * rectangle, so the author chooses both its place and its size in one gesture,
+   * and a plain click keeps the default placement (the keyboard path). Escape
    * disarms without touching the document.
    */
-  armBoundaryTool(): void {
-    this.armed = true;
+  armDrawTool(kind: Kind): void {
+    this.armed = kind;
     this.svg.classList.add('pc-tool-armed');
-    this.svg.setAttribute('aria-description', s('Boundary tool armed: drag to draw, Escape cancels'));
+    this.svg.dataset.toolKind = kind;
+    this.svg.setAttribute(
+      'aria-description',
+      s('{kind} tool armed: drag to draw, Escape cancels', { kind: labelFor(kind) }),
+    );
     // The next gesture happens on the canvas, so the canvas takes focus: that is
     // also what makes Escape (a canvas key) reach the armed tool instead of the
     // editor the palette press left behind.
@@ -752,15 +769,21 @@ export class CanvasController {
 
   /** Leave the armed tool; the document is never part of this state. */
   disarmTool(): void {
-    if (!this.armed) return;
-    this.armed = false;
+    if (this.armed === null) return;
+    this.armed = null;
     this.svg.classList.remove('pc-tool-armed');
+    delete this.svg.dataset.toolKind;
     this.svg.removeAttribute('aria-description');
     this.render();
   }
 
-  /** `true` while the boundary tool waits for its gesture. */
+  /** `true` while the draw tool waits for its gesture. */
   toolArmed(): boolean {
+    return this.armed !== null;
+  }
+
+  /** The kind the armed tool would place, or `null` when nothing is armed. */
+  armedKind(): Kind | null {
     return this.armed;
   }
 
@@ -897,12 +920,12 @@ export class CanvasController {
   containmentCandidates(id: string): { id: string; name: string; eligible: boolean; reason?: ParentBlock }[] {
     const doc = objectsAsDoc(this.state.objects);
     return this.state.objects
-      .filter((object) => object.kind === 'group' && object.id !== id)
-      .map((group) => {
-        const reason = parentBlock(doc, id, group.id);
+      .filter((object) => isBoundaryKind(object.kind) && object.id !== id)
+      .map((boundary) => {
+        const reason = parentBlock(doc, id, boundary.id);
         return {
-          id: group.id,
-          name: group.name && group.name.length > 0 ? group.name : group.id,
+          id: boundary.id,
+          name: boundary.name && boundary.name.length > 0 ? boundary.name : boundary.id,
           eligible: reason === undefined,
           ...(reason === undefined ? {} : { reason }),
         };
@@ -919,13 +942,13 @@ export class CanvasController {
     if (!this.state.objects.some((object) => object.id === id)) return;
     if (groupId !== null) {
       const view = objectsAsDoc(this.state.objects);
-      if (!view.objects.some((object) => object.id === groupId && object.kind === 'group')) return;
+      if (!view.objects.some((object) => object.id === groupId && isBoundaryKind(object.kind))) return;
       if (parentBlock(view, id, groupId) !== undefined) return;
     }
     if (this.containedBy(id) === groupId) return;
     this.mutateObjects(
       (objects) => objects.map((object) => {
-        if (object.kind !== 'group') return object;
+        if (!isBoundaryKind(object.kind)) return object;
         const current = object.contains ?? [];
         const without = current.filter((member) => member !== id);
         const next = object.id === groupId ? [...without, id] : without;
@@ -2218,15 +2241,22 @@ export class CanvasController {
     }
     // The armed boundary tool owns the press: dragging draws the rectangle, a
     // click keeps the default placement.
-    if (this.armed) {
-      this.mode = { t: 'draw', startCanvas: p, moved: false };
+    if (this.armed !== null) {
+      this.mode = { t: 'draw', kind: this.armed, startCanvas: p, moved: false };
       return;
     }
-    const hit = pick(this.state.objects, this.sceneLinks(), p);
-    if (hit?.type === 'object') {
-      this.beginObjectDrag(hit.id, e, p);
+    // Everything under the press, topmost first (front-most paint order wins). A second press
+    // at the same spot takes the next one, so an element tucked under another —
+    // or the container the element sits in — is reachable without moving it.
+    const stacked = hitObjects(this.state.objects, p);
+    const first = stacked[0];
+    if (first !== undefined) {
+      const id = e.shiftKey ? first.id : this.cyclePick(p, stacked.map((o) => o.id));
+      this.beginObjectDrag(id, e, p);
       return;
     }
+    this.cycle = null;
+    const hit = pick([], this.sceneLinks(), p);
     if (hit?.type === 'link') {
       this.selectLink(hit.id, e.shiftKey);
       return;
@@ -2324,6 +2354,35 @@ export class CanvasController {
     this.render();
   }
 
+  /**
+   * Which of the objects under this press to select. The first press at a spot
+   * takes the topmost one — what the author can see — and each further press at
+   * the same spot takes the next one down, wrapping around. A press somewhere
+   * else, a click on a link or empty canvas, or any other selection change starts
+   * again at the topmost object.
+   */
+  private cyclePick(p: Point, ids: readonly string[]): string {
+    const top = ids[0] as string;
+    const previous = this.cycle;
+    const sameSpot = previous !== null
+      && Math.abs(previous.point.x - p.x) <= CYCLE_SLOP
+      && Math.abs(previous.point.y - p.y) <= CYCLE_SLOP;
+    const sameStack = sameSpot
+      && previous.ids.length === ids.length
+      && previous.ids.every((id, index) => id === ids[index]);
+    const onCycle = sameStack
+      && this.selObjects.size === 1
+      && previous.ids[previous.index] !== undefined
+      && this.selObjects.has(previous.ids[previous.index] as string);
+    if (!sameStack || !onCycle) {
+      this.cycle = { point: p, ids, index: 0 };
+      return top;
+    }
+    const index = (previous.index + 1) % previous.ids.length;
+    this.cycle = { point: p, ids: previous.ids, index };
+    return previous.ids[index] as string;
+  }
+
   private beginObjectDrag(id: string, e: PointerEvent, p: Point): void {
     if (e.shiftKey) {
       if (this.selObjects.has(id)) this.selObjects.delete(id);
@@ -2333,10 +2392,33 @@ export class CanvasController {
     }
     if (!this.selObjects.has(id)) this.selectObjects([id]);
     this.render();
-    const before = this.state.objects
-      .filter((o) => this.selObjects.has(o.id))
+    // A boundary is a unit: its members travel with it. The selection stays what
+    // the author clicked, so the drag carries them without highlighting them.
+    const before = this.dragPayload(this.selObjects);
+    this.mode = { t: 'drag', anchor: id, startCanvas: p, before, moved: false };
+  }
+
+  /**
+   * The objects a drag commit will move: the selection plus every descendant of
+   * each selected boundary, transitively (FILE-FORMAT §3.4 — a container that
+   * shows its sub-systems moves as one unit). Captured at gesture start, so the
+   * document's membership is what decides, not anything the drag invents.
+   */
+  private dragPayload(ids: Iterable<string>): PositionRec[] {
+    const children = childrenMap(objectsAsDoc(this.state.objects));
+    const moving = new Set(ids);
+    const queue = [...moving];
+    while (queue.length > 0) {
+      const id = queue.pop() as string;
+      for (const child of children.get(id) ?? []) {
+        if (moving.has(child)) continue;
+        moving.add(child);
+        queue.push(child);
+      }
+    }
+    return this.state.objects
+      .filter((o) => moving.has(o.id))
       .map((o) => ({ id: o.id, x: o.x, y: o.y }));
-    this.mode = { t: 'drag', startCanvas: p, before, moved: false };
   }
 
   private onPointerMove(e: PointerEvent): void {
@@ -2407,12 +2489,17 @@ export class CanvasController {
       }
     }
     const guided = guides.length > 0;
+    // Snapping belongs to the gesture, not to each object: a boundary and the
+    // members it carries must land on the same grid offset, or the block shears.
+    const anchor = m.before.find((b) => b.id === m.anchor);
+    const sx = guided || anchor === undefined ? dx : this.snapped(anchor.x + dx) - anchor.x;
+    const sy = guided || anchor === undefined ? dy : this.snapped(anchor.y + dy) - anchor.y;
     const next = this.state.objects.map((o) => {
       const rec = m.before.find((b) => b.id === o.id);
       if (!rec) return o;
       return guided
         ? { ...o, x: rec.x + dx + gx, y: rec.y + dy + gy }
-        : { ...o, x: this.snapped(rec.x + dx), y: this.snapped(rec.y + dy) };
+        : { ...o, x: rec.x + sx, y: rec.y + sy };
     });
     this.state = { ...this.state, objects: next };
     this.recomputeRoutes();
@@ -2454,7 +2541,7 @@ export class CanvasController {
     }
   }
 
-  /** The drawn boundary becomes a group with its geometry, members and order. */
+  /** The drawn shape becomes an object with its geometry, members and order. */
   private commitDraw(e: PointerEvent): void {
     const m = this.mode;
     if (m.t !== 'draw') return;
@@ -2466,20 +2553,20 @@ export class CanvasController {
     this.disarmTool();
     // A press that never became a drag keeps the default placement.
     if (!m.moved || rect.w < DRAW_MIN || rect.h < DRAW_MIN) {
-      this.addObject('group', { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
+      this.addObject(m.kind, { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
       return;
     }
-    this.addGroupAt(rect);
+    this.addDrawnAt(m.kind, rect);
   }
 
   /**
-   * Create a boundary with the drawn rectangle. The geometry, the members it
-   * fully encloses and the automatic stacking below them are one undo step.
+   * Create an object with the drawn rectangle. The geometry, the members it fully
+   * encloses and the automatic stacking below them are one undo step.
    */
-  addGroupAt(rect: Rect): string {
+  addDrawnAt(kind: Kind, rect: Rect): string {
     const id = uniqueId(this.takenObjectIds(), 'o', ++this.seq);
     this.seq = Math.max(this.seq, seqOf(id, 'o'));
-    const name = firstFreeName(this.state.objects, 'group', labelFor('group'));
+    const name = firstFreeName(this.state.objects, kind, labelFor(kind));
     const snapped: Rect = {
       x: this.snapped(rect.x),
       y: this.snapped(rect.y),
@@ -2488,19 +2575,19 @@ export class CanvasController {
     };
     const obj: DiagramObject = {
       id,
-      kind: 'group',
+      kind,
       x: snapped.x,
       y: snapped.y,
       w: snapped.w,
       h: snapped.h,
-      // An explicit size records the drawn rectangle, so the boundary does not
-      // shrink back to its label on the next load.
+      // An explicit size records the drawn rectangle, so the shape does not
+      // shrink back to its label (or to the kind's default) on the next load.
       size: { w: snapped.w, h: snapped.h },
       name,
     };
     obj.lines = explicitLines(obj, name, this.measure, snapped.w);
     const before = this.state.objects;
-    const created = this.reconcileMembership([...before, obj], [id], id);
+    const created = this.reconcileMembership([...before, obj], [id], isBoundaryKind(kind) ? id : undefined);
     const added = created.find((object) => object.id === id) as DiagramObject;
     this.state = { ...this.state, objects: created };
     this.selectObjects([id]);
@@ -3079,15 +3166,35 @@ export class CanvasController {
     });
   }
 
+  /**
+   * The ids a resize must reconsider: the resized object itself, plus — when it is
+   * a boundary — its current direct members and every object its new rectangle
+   * fully encloses. Members that fell outside are released, objects it now covers
+   * are adopted, and the reconciliation is the single rule that decides both.
+   */
+  private resizeTouched(id: string): string[] {
+    const touched = new Set<string>([id]);
+    const object = this.state.objects.find((o) => o.id === id);
+    if (object === undefined || !isBoundaryKind(object.kind)) return [id];
+    const rect = rectOf(object);
+    for (const member of object.contains ?? []) touched.add(member);
+    for (const other of this.state.objects) {
+      if (other.id !== id && encloses(rect, rectOf(other))) touched.add(other.id);
+    }
+    return [...touched];
+  }
+
   private commitResize(): void {
     const m = this.mode;
     if (m.t !== 'resize') return;
     // one undo entry per drag: the before-rect is restored without a size flag
     // unless the object already had an explicit size
     const before = this.state.objects.map((o) => o.id === m.id ? m.original : o);
-    // A resize reconsiders the resized object: it may now fit inside a boundary,
-    // or no longer fit in the one that claimed it.
-    const after = this.reconcileMembership(this.state.objects, [m.id]);
+    // A resize reconsiders the resized object — it may now fit inside a boundary,
+    // or no longer fit in the one that claimed it — and, when the resized object
+    // is itself a boundary, the objects it now holds: growing a container around
+    // an element adopts it, shrinking releases what it no longer encloses.
+    const after = this.reconcileMembership(this.state.objects, this.resizeTouched(m.id));
     if (listEq(before, after)) return;
     this.undo.push(
       new ValueChange<DiagramObject[]>(

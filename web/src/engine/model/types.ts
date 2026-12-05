@@ -30,6 +30,22 @@ export type Level = 'context' | 'container' | 'component' | 'deployment';
 export type Dir = 'LR' | 'TB' | 'RL' | 'BT';
 export type Theme = 'light' | 'dark';
 
+/**
+ * Kinds that may own members with `contains` (FILE-FORMAT §3.4).
+ *
+ * A boundary answers "what is this made of?" on the drawing that holds it, so a
+ * deep-dive need not open another file: a person and a system can sit inside the
+ * container they are part of. `group` is only ever a boundary; `container` and
+ * `component` are also ordinary elements, which is why the renderer keeps drawing
+ * their box, label and icon while they hold members.
+ */
+export const BOUNDARY_KINDS: readonly Kind[] = ['group', 'container', 'component'];
+
+/** `true` when objects of `kind` may list members with `contains`. */
+export function isBoundaryKind(kind: Kind): boolean {
+  return BOUNDARY_KINDS.includes(kind);
+}
+
 export interface ImportStmt {
   alias: string;
   path: string;

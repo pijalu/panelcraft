@@ -4,6 +4,22 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — a container holds what is inside it
+
+- **Container, component and group can own members.** Before, only a `group` could carry a
+  `contains` list, so adding a container around a person and a system grouped nothing and the
+  drawing could never deep-dive. A container or component now keeps its box, name and icon and
+  also holds the elements it encloses, so one drawing can show what an element is made of
+  without a second file. Both engines read the same list; a `contains` on a kind that cannot
+  hold members is reported (`P227`) instead of being silently ignored.
+- **A boundary is one unit.** Dragging a container carries its members along, and snapping is
+  applied once to the whole gesture, so the block never shears; resizing a boundary adopts the
+  elements it now encloses and releases the members that fell outside. Undo puts the whole
+  thing back in one step.
+- **Properties → Membership** replaces the old *Container* section: it lists **Contained by**
+  and, for any boundary, the direct members. The canvas arms a drawing tool for every boundary
+  kind, not only for `group`.
+
 ## Unreleased — draw a container, edit its members, order what is on top
 
 - The **group** stencil now arms a boundary tool: drag a rectangle over the drawing and

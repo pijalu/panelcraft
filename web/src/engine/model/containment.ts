@@ -5,11 +5,11 @@
 // once, without a DOM.
 //
 // The rules it encodes:
-// 1. a candidate parent is a `group` that **fully encloses** the object, edges
-//    that merely touch included;
+// 1. a candidate parent is a boundary (`group`, `container` or `component`) that
+//    **fully encloses** the object, edges that merely touch included;
 // 2. the smallest-area candidate wins, so an object inside two nested boundaries
 //    belongs to the inner one;
-// 3. equal areas resolve by document order (the earlier group wins), so the
+// 3. equal areas resolve by document order (the earlier boundary wins), so the
 //    result never depends on the order objects were dragged;
 // 4. partial overlap, an empty intersection, unusable geometry or a candidate
 //    that would close a membership cycle has no effect at all;
@@ -20,10 +20,11 @@
 // out. No Preact, no DOM, no storage.
 
 import type { Rect } from '../render/viewport';
-import { MAX_GROUP_DEPTH, ancestorsOf, childrenMap, parentMap } from './parents';
+import { MAX_BOUNDARY_DEPTH, ancestorsOf, childrenMap, parentMap } from './parents';
+import { isBoundaryKind } from './types';
 import type { Doc, Obj } from './types';
 
-/** The projection itself lives in `parents.ts`; containers ask it, never re-derive it. */
+/** The projection itself lives in `parents.ts`; boundaries ask it, never re-derive it. */
 export { parentMap } from './parents';
 export type { ParentMap } from './parents';
 
@@ -31,7 +32,7 @@ export type { ParentMap } from './parents';
 export interface ContainmentResult {
   /** Object list in document order; unchanged objects keep their identity. */
   objects: Obj[];
-  /** Ids whose membership changed: the moved member and the groups it entered/left. */
+  /** Ids whose membership changed: the moved member and the boundaries it entered/left. */
   changedIds: string[];
 }
 
@@ -101,7 +102,7 @@ interface CandidateContext {
 }
 
 /**
- * Groups that may become `id`'s direct parent, best first: fully enclosing,
+ * Boundaries that may become `id`'s direct parent, best first: fully enclosing,
  * usable geometry, no cycle, and nesting that still fits the depth limit. Sorted
  * by (area, document order).
  */
@@ -136,12 +137,12 @@ function isEligibleParent(
   inner: Rect,
   height: number,
 ): boolean {
-  if (candidate.kind !== 'group' || candidate.id === id) return false;
+  if (!isBoundaryKind(candidate.kind) || candidate.id === id) return false;
   const rect = ctx.geometry.get(candidate.id);
   if (!isUsableRect(rect) || !encloses(rect, inner)) return false;
   const ancestors = ancestorsOf(ctx.doc, candidate.id);
   if (ancestors.includes(id)) return false; // the object is above the candidate: a cycle
-  return ancestors.length + 1 + height <= MAX_GROUP_DEPTH;
+  return ancestors.length + 1 + height <= MAX_BOUNDARY_DEPTH;
 }
 
 /**
@@ -154,11 +155,11 @@ function isEligibleParent(
  */
 export type ParentBlock = 'self' | 'cycle' | 'depth';
 
-export function parentBlock(doc: Doc, id: string, groupId: string): ParentBlock | undefined {
-  if (id === groupId) return 'self';
-  const ancestors = ancestorsOf(doc, groupId);
+export function parentBlock(doc: Doc, id: string, boundaryId: string): ParentBlock | undefined {
+  if (id === boundaryId) return 'self';
+  const ancestors = ancestorsOf(doc, boundaryId);
   if (ancestors.includes(id)) return 'cycle';
-  return ancestors.length + 1 + subtreeHeight(doc, id) <= MAX_GROUP_DEPTH ? undefined : 'depth';
+  return ancestors.length + 1 + subtreeHeight(doc, id) <= MAX_BOUNDARY_DEPTH ? undefined : 'depth';
 }
 
 /** The chosen direct parent of `id`, or `undefined` when nothing valid encloses it. */
@@ -202,7 +203,7 @@ export function reconcileContainment(
   const changed = new Set<string>();
   const considered = new Set(ids);
   const objects = doc.objects.map((object) => {
-    const contains = reconcileGroup(object, ids, targets, considered);
+    const contains = reconcileBoundary(object, ids, targets, considered);
     if (contains === undefined) return object;
     changed.add(object.id);
     return contains;
@@ -215,17 +216,17 @@ export function reconcileContainment(
 }
 
 /**
- * One group's `contains` list after reconciliation, or `undefined` when the list
+ * One boundary's `contains` list after reconciliation, or `undefined` when the list
  * is unchanged. Members the gesture did not touch are kept verbatim, including
  * their order and any pre-existing duplication the author still has to fix.
  */
-function reconcileGroup(
+function reconcileBoundary(
   object: Obj,
   ids: readonly string[],
   targets: ReadonlyMap<string, string>,
   considered: ReadonlySet<string>,
 ): Obj | undefined {
-  if (object.kind !== 'group') return undefined;
+  if (!isBoundaryKind(object.kind)) return undefined;
   const current = object.contains ?? [];
   const kept = current.filter((member) => !considered.has(member) || targets.get(member) === object.id);
   const claimed = ids.filter((id) => targets.get(id) === object.id);

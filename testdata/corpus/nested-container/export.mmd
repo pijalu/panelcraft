@@ -1,0 +1,8 @@
+flowchart LR
+  shop[Shop platform]
+  web[Web app]
+  worker[Order worker]
+  customer((Customer))
+  customer -->|browses| web
+  web -->|queues| worker
+  shop -->|serves| customer

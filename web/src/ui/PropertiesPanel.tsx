@@ -18,6 +18,7 @@ import { IconField } from './IconPicker';
 import { writeObjectIcon } from './iconCommands';
 import { HierarchyFields } from './HierarchyFields';
 import type { DrillTarget, PathCandidate } from './useDrilldown';
+import { isBoundaryKind } from '../engine/model/types';
 import type { Doc, IconDecl } from '../engine/model/types';
 import { drawingStyleSpecs, type DrawingStyleRegistry } from '../engine/render/drawingStyle';
 import { anchorToChoice, choiceToAnchor, ANCHOR_SIDES, type AnchorSide } from '../engine/render/anchorControls';
@@ -61,13 +62,13 @@ export interface GeneralProps {
  * ordering commands. Plain data, so the panel stays presentational.
  */
 export interface ContainerProps {
-  /** Direct parent group id, or null when the object is not a member. */
+  /** Direct parent boundary id, or null when the object is not a member. */
   parent: string | null;
-  /** Every group as a `Contained by` choice; ineligible ones carry the reason. */
+  /** Every boundary as a `Contained by` choice; ineligible ones carry the reason. */
   candidates: { id: string; name: string; eligible: boolean; reason?: 'self' | 'cycle' | 'depth' }[];
   /** Direct members of the selected boundary, in authored order. */
   members: { id: string; name: string }[];
-  onSetParent: (objectId: string, groupId: string | null) => void;
+  onSetParent: (objectId: string, boundaryId: string | null) => void;
   onRemoveMember: (memberId: string) => void;
   onOrder: (command: 'front' | 'forward' | 'backward' | 'back') => void;
   canOrder: (command: 'front' | 'forward' | 'backward' | 'back') => boolean;
@@ -282,7 +283,7 @@ function ContainerFields(props: { obj: DiagramObject; container: ContainerProps 
   const { obj, container } = props;
   const current = container.parent ?? '';
   return (
-    <Section id="container" title={s('Container')} open>
+    <Section id="container" title={s('Membership')} open>
       <Field label={s('Contained by')}>
         <select
           data-testid="prop-contained-by"
@@ -305,7 +306,7 @@ function ContainerFields(props: { obj: DiagramObject; container: ContainerProps 
           ))}
         </select>
       </Field>
-      {obj.kind === 'group' && (
+      {isBoundaryKind(obj.kind) && (
         <div class="prop-row-list" data-testid="prop-members">
           <span class="field-label">{s('Direct members')}</span>
           {container.members.length === 0 && (

@@ -11,6 +11,7 @@
 // No DOM, Preact or storage: the canvas, the properties panel, the context menu
 // and later the CLI all call the same functions.
 
+import { isBoundaryKind } from './types';
 import type { Doc, Obj } from './types';
 
 /** Largest magnitude `z` a document may store without losing precision. */
@@ -180,18 +181,18 @@ export function sendBackward(doc: Doc, ids: Iterable<string>): StackingResult {
 
 /**
  * Automatic stacking for a boundary that was just drawn around fully enclosed
- * contents (FILE-FORMAT §3, "Automatic stacking"): the group takes a `z`
+ * contents (FILE-FORMAT §3, "Automatic stacking"): the boundary takes a `z`
  * directly below every member, so its fill can never paint over them and a new
  * outer boundary sits below its child boundary. A later explicit choice is never
  * rewritten — this only runs at creation.
  */
-export function stackBoundaryBelowContents(doc: Doc, groupId: string): StackingResult {
-  const group = doc.objects.find((object) => object.id === groupId && object.kind === 'group');
+export function stackBoundaryBelowContents(doc: Doc, boundaryId: string): StackingResult {
+  const boundary = doc.objects.find((object) => object.id === boundaryId && isBoundaryKind(object.kind));
   const ids = new Set(doc.objects.map((object) => object.id));
-  const members = (group?.contains ?? []).filter((id) => id !== groupId && ids.has(id));
-  if (group === undefined || members.length === 0) return unchanged(doc.objects);
+  const members = (boundary?.contains ?? []).filter((id) => id !== boundaryId && ids.has(id));
+  if (boundary === undefined || members.length === 0) return unchanged(doc.objects);
   const byId = new Map(doc.objects.map((object) => [object.id, object]));
   const z = Math.min(...members.map((id) => effectiveZ(byId.get(id) as Obj))) - 1;
   if (z < -MAX_Z) return normalizeOrdered(doc.objects, visualOrder(doc));
-  return writeZ(doc.objects, new Map([[groupId, z]]));
+  return writeZ(doc.objects, new Map([[boundaryId, z]]));
 }

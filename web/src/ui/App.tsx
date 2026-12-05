@@ -37,6 +37,7 @@ import { useDiagramCommands } from './useDiagramCommands';
 import type { CommandSelection } from './commandPolicy';
 import { MiniMap } from './MiniMap';
 import { s } from './strings';
+import { isBoundaryKind } from '../engine/model/types';
 import type { Doc, IconDecl, Obj } from '../engine/model/types';
 import { DrillBar } from './DrillBar';
 import { SourceViewer } from './SourceViewer';
@@ -675,7 +676,7 @@ function bodyPanels(
         // The boundary tool is armed by choosing it, so the next canvas drag
         // draws its rectangle; every other kind keeps one-press placement, and
         // the quick-add key stays the keyboard path for a boundary too.
-        onPlace={(kind) => (kind === 'group' ? ctrl?.armBoundaryTool() : ctrl?.addObject(kind))}
+        onPlace={(kind) => (isBoundaryKind(kind) ? ctrl?.armDrawTool(kind) : ctrl?.addObject(kind))}
         onDragDrop={canvas.onPaletteDrop}
       />
     ),

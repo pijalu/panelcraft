@@ -9,7 +9,7 @@ import { fromMermaid } from '../format/mermaid';
 import { docToMermaid } from '../format/mermaidExport';
 import { validateDoc } from './validate';
 import {
-  MAX_GROUP_DEPTH, ancestorsOf, childrenMap, depthOf, membershipIssues, parentMap,
+  MAX_BOUNDARY_DEPTH, ancestorsOf, childrenMap, depthOf, membershipIssues, parentMap,
 } from './parents';
 import { dagreLayoutGeometry } from '../layout/dagre';
 import type { Doc } from './types';
@@ -70,7 +70,7 @@ describe('membership diagnostics', () => {
 
   it('reports nesting deeper than the limit (P225) without recursing forever', () => {
     const groups: string[] = [];
-    const levels = MAX_GROUP_DEPTH + 2;
+    const levels = MAX_BOUNDARY_DEPTH + 2;
     for (let i = 0; i < levels; i += 1) {
       const child = i + 1 < levels ? ` { contains g${i + 1} }` : ' { contains leaf }';
       groups.push(`group g${i} "G${i}"${child}`);
@@ -194,5 +194,48 @@ describe('membership survives structural edits', () => {
   it('reports a dangling member after a delete instead of dropping it silently', () => {
     const doc = parse('group outer "Outer" { contains gone }\n');
     expect(validateDoc(doc).map((d) => d.code)).toContain('P105');
+  });
+});
+
+describe('boundary kinds (§3.4): container and component hold members too', () => {
+  it('projects a container and a component as parents, like a group', () => {
+    const doc = parse(
+      'container shop "Shop" { contains web }\ncomponent web "Web" { contains widget }\ncomponent widget "Widget"\n',
+    );
+    expect(parentMap(doc).get('web')).toBe('shop');
+    expect(parentMap(doc).get('widget')).toBe('web');
+    expect(childrenMap(doc).get('shop')).toEqual(['web']);
+    expect(depthOf(doc, 'widget')).toBe(2);
+    expect(membershipIssues(doc)).toEqual([]);
+    // Orphan warnings are unrelated to membership; no error may be reported.
+    expect(validateDoc(doc).filter((d) => d.severity === 'error')).toEqual([]);
+  });
+
+  it('round-trips a container that lists its members', () => {
+    const source = 'pcd 1.0\n\ncontainer shop "Shop" {\n  contains web\n}\nsystem web "Web"\n\nshop -> web : "runs"\n';
+    const res = parsePDL(source);
+    expect(res.doc).not.toBeNull();
+    expect(printDoc(res.doc as Doc)).toBe(source);
+  });
+
+  it('reports a contains list on a kind that cannot hold members (P227)', () => {
+    const text = 'person p "P" { contains s }\nsystem s "S"\n';
+    const issues = membershipIssues(parse(text));
+    expect(issues.map((i) => i.kind)).toContain('kind');
+    expect(issues.find((i) => i.kind === 'kind')?.code).toBe('P227');
+    expect(codes(text)).toContain('P227');
+    // The stray list is not membership: nothing becomes a child of the person.
+    expect(parentMap(parse(text)).get('s')).toBeUndefined();
+  });
+
+  it('keeps the boundary depth limit across mixed kinds', () => {
+    const kinds = ['group', 'container', 'component'];
+    const chain = Array.from({ length: MAX_BOUNDARY_DEPTH + 2 }, (_, index) => `b${index}`);
+    const decls = chain.map((id, index) => {
+      const kind = kinds[index % kinds.length] as string;
+      const next = chain[index + 1];
+      return next === undefined ? `${kind} ${id} "${id}"` : `${kind} ${id} "${id}" { contains ${next} }`;
+    }).join('\n');
+    expect(codes(`${decls}\n`)).toContain('P225');
   });
 });

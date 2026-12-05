@@ -1,0 +1,20 @@
+pcd 1.0
+title "Container members"
+level container
+
+# A drawing supports a deep-dive: the container that is being explained holds the
+# elements it is made of (§3.4). Membership stays boundary-owned, so the container
+# lists its members and no member names its container.
+container shop "Shop platform" {
+  technology "Kubernetes"
+  contains web worker
+}
+system web "Web app"
+system worker "Order worker"
+person customer "Customer"
+
+customer -> web : "browses"
+web -> worker : "queues"
+shop -> customer : "serves"
+
+layout auto LR

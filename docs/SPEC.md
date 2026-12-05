@@ -436,6 +436,7 @@ flat. Grammar and diagnostics: [FILE-FORMAT.md](FILE-FORMAT.md) §3.2, §3.3, §
 Workspace { schemaVersion, files[], settings }
 File      { path, meta, imports[], objects[], links[], groups[], flows[], layout? }
 Object    { id, kind(person|system|system_ext|container|component|datastore|queue|group|note),
+            contains[]?  ← members; only a boundary kind (group|container|component)
             name, description, technology, tags[], properties{}, style{}, importedFrom?,
             drilldown?: { kind: 'linked', path }
                      | { kind: 'embedded', path, doc: Doc },
@@ -640,15 +641,11 @@ The requirements, the completed plan and the evidence for every goal are archive
 [its implementation plan](archive/ux-adoption-plan.md) and the
 [UX-ADOPTION milestone log](milestones/UX-ADOPTION.md).
 
-Genuinely open items, including two panel findings and one container limit that the
-workstream recorded rather than fixed:
+Genuinely open items the workstream recorded rather than fixed:
 
 * the Properties body scrolls under a non-opaque header, so a scrolled panel can show a
   clipped row beneath the title;
-* every notice, including a benign one, uses the single notice style, which reads as an error;
-* resizing a boundary does not re-evaluate members it already holds — growing it around an
-  object will not adopt that object until the object itself moves or resizes (deliberate: the
-  alternative rewrites membership the author never touched).
+* every notice, including a benign one, uses the single notice style, which reads as an error.
 
 Also open:
 
