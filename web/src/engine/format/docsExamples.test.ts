@@ -46,4 +46,28 @@ describe('documented PDL examples', () => {
       expect(result.diagnostics.filter((d) => d.severity === 'error'), file).toEqual([]);
     }
   });
+
+  // The hosted journeys seed documents from template literals in their own
+  // sources, and nothing pre-merge reads them: the hosted smoke only runs against
+  // a deployed build. A format change can therefore invalidate a fixture that no
+  // gate notices until the deploy is already out — it showed up as a document
+  // stuck in `error` while seeding. Every one of them must parse.
+  it('PDL seeded by the hosted journeys parses without error diagnostics', () => {
+    const dir = 'e2e-hosted';
+    const files = readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(0);
+    let seeded = 0;
+    for (const file of files) {
+      const source = readFileSync(`${dir}/${file}`, 'utf8');
+      for (const match of source.matchAll(/`(pcd 1\.0[\s\S]*?)`/g)) {
+        const text = match[1]!;
+        // A literal with interpolation is an expectation, not a document.
+        if (text.includes('${')) continue;
+        const result = parsePDL(text);
+        expect(result.diagnostics.filter((d) => d.severity === 'error'), `${dir}/${file}`).toEqual([]);
+        seeded += 1;
+      }
+    }
+    expect(seeded).toBeGreaterThan(0);
+  });
 });
