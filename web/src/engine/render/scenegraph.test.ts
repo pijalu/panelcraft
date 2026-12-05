@@ -451,3 +451,37 @@ describe('pointsToPath + structuralKey', () => {
     expect(structuralKey(base)).not.toBe(structuralKey(obj('a', { dashed: true })));
   });
 });
+
+describe('boundary captions', () => {
+  const boundary = (over: Partial<SceneObject> = {}): SceneObject =>
+    obj('g1', { kind: 'group', name: 'Payment', w: 480, h: 160, ...over });
+
+  it('paints the name in the label layer, above the objects it holds', () => {
+    r.render(scene([boundary(), obj('a', { x: 80, y: 80 })]));
+    expect(r.elementFor('g1')?.querySelector('.pc-label-title')).toBeNull();
+    const caption = svg.querySelector('.pc-caption') as SVGGElement;
+    expect(caption.getAttribute('data-caption-for')).toBe('g1');
+    expect(caption.getAttribute('aria-hidden')).toBe('true');
+    expect(caption.textContent).toBe('Payment');
+    // Label layer is painted after the object layer, so a member cannot cover it.
+    expect(caption.closest('.pc-layer-labels')).not.toBeNull();
+    expect(caption.getAttribute('transform')).toBe('translate(0 0)');
+    expect(caption.querySelector('.pc-label')?.getAttribute('class')).toBe('pc-label pc-label-title');
+  });
+
+  it('follows the boundary when it moves and drops it when it stops being one', () => {
+    r.render(scene([boundary()]));
+    r.render(scene([boundary({ x: 40, y: 60 })]));
+    expect(svg.querySelector('.pc-caption')?.getAttribute('transform')).toBe('translate(40 60)');
+    r.render(scene([boundary({ kind: 'system' })]));
+    expect(svg.querySelector('.pc-caption')).toBeNull();
+  });
+
+  it('fades with its boundary so the caption never outlives the focus', () => {
+    r.render(scene([boundary()]));
+    r.setFade(['g1'], []);
+    expect(svg.querySelector('.pc-caption')?.classList.contains('pc-faded')).toBe(true);
+    r.setFade([], []);
+    expect(svg.querySelector('.pc-caption')?.classList.contains('pc-faded')).toBe(false);
+  });
+});

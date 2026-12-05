@@ -348,7 +348,11 @@ describe('properties + grid + resize', () => {
 
   it('updateObject label text reaches the DOM', () => {
     ctrl.updateObject('o1', { name: 'Payments' });
-    expect(svg.querySelector('g[data-id="o1"] text')?.textContent).toBe('Payments');
+    // A boundary's name is a caption in the label layer, so a member can never
+    // be painted over it.
+    const caption = svg.querySelector('.pc-caption[data-caption-for="o1"]');
+    expect(caption?.textContent).toBe('Payments');
+    expect(caption?.closest('.pc-layer-labels')).not.toBeNull();
   });
 
   it('a live custom icon reserves label space without a reload', () => {
@@ -356,7 +360,7 @@ describe('properties + grid + resize', () => {
     ctrl.updateObject('o1', { style: { icon: 'cloud' } });
     expect(obj('o1').w).toBeGreaterThanOrEqual(before); // grow-only defaults may already fit
     expect(svg.querySelector('g[data-id="o1"] .pc-glyph-icon')).not.toBeNull();
-    const label = svg.querySelector('g[data-id="o1"] text.pc-label');
+    const label = svg.querySelector('.pc-caption[data-caption-for="o1"] text.pc-label');
     expect(Number(label?.getAttribute('x'))).toBeLessThan(obj('o1').w / 2);
   });
 

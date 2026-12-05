@@ -1720,6 +1720,12 @@ body {
   fill: var(--pc-muted);
 }
 
+/* Boundary captions ride the label layer so a member can never cover them; they
+   must not take the press, which belongs to the canvas underneath. */
+.pc-caption {
+  pointer-events: none;
+}
+
 /* selection: accent ring (FR-C4) */
 .pc-selected .pc-shape {
   stroke: var(--pc-accent);

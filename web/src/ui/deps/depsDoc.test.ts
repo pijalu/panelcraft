@@ -77,6 +77,25 @@ describe('depsFade', () => {
     const f = depsFade(d, effectiveLayout(d), 'ghost');
     expect(f.objects.size).toBe(0);
   });
+
+  it('membership counts as adjacency: a boundary keeps its contents crisp', () => {
+    const d = docOf(`${SRC}group g "G" {\n  contains api db\n}\ngroup outer "Outer" {\n  contains g\n}\n`);
+    const f = depsFade(d, effectiveLayout(d), 'g');
+    expect(f.objects.has('api')).toBe(false); // direct member
+    expect(f.objects.has('db')).toBe(false); // direct member
+    expect(f.objects.has('outer')).toBe(false); // the boundary it sits in
+    expect(f.objects.has('web')).toBe(true); // unrelated neighbour of api
+  });
+
+  it('membership adjacency reaches the whole subtree and the parent', () => {
+    const d = docOf(`${SRC}group outer "Outer" {\n  contains g\n}\ngroup g "G" {\n  contains api\n}\n`);
+    const f = depsFade(d, effectiveLayout(d), 'outer');
+    expect(f.objects.has('g')).toBe(false); // child boundary
+    expect(f.objects.has('api')).toBe(false); // grandchild through `g`
+    const inner = depsFade(d, effectiveLayout(d), 'api');
+    expect(inner.objects.has('g')).toBe(false); // its own boundary
+    expect(inner.objects.has('outer')).toBe(true); // grandparent stays distant
+  });
 });
 
 describe('canvasLinkId', () => {

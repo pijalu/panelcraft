@@ -79,23 +79,33 @@ export interface SubmenuPlacement {
 /**
  * Place a submenu beside its row. Preference is the right-hand side; when that
  * would leave the viewport the submenu flips to the left of the row (the bug was
- * a fixed `left: 100%` that pushed deep menus off-screen). Vertically it is
- * clamped, never pushed off the bottom.
+ * a fixed `left: 100%` that pushed deep menus off-screen). A row spans its
+ * parent menu, so on a narrow viewport where neither side has room the side that
+ * covers least of that parent wins — a submenu laid over the menu it belongs to
+ * hides the very rows the reader is choosing between. Vertically it is clamped,
+ * never pushed off the bottom.
  */
 export function placeSubmenu(
   anchor: MenuAnchorRect,
   size: MenuSize,
   viewport: ViewportSize,
 ): SubmenuPlacement {
-  const rightRoom = viewport.width - anchor.right - MENU_MARGIN;
-  const side: SubmenuPlacement['side'] = rightRoom >= size.width ? 'right' : 'left';
-  const preferredLeft = side === 'right' ? anchor.right + 2 : anchor.left - size.width - 2;
   const maxLeft = Math.max(MENU_MARGIN, viewport.width - size.width - MENU_MARGIN);
   const maxTop = Math.max(MENU_MARGIN, viewport.height - size.height - MENU_MARGIN);
+  const clampLeft = (left: number): number => Math.min(Math.max(left, MENU_MARGIN), maxLeft);
+  const candidates = [
+    { side: 'right' as const, left: clampLeft(anchor.right + 2) },
+    { side: 'left' as const, left: clampLeft(anchor.left - size.width - 2) },
+  ];
+  // How much of the parent menu this placement would cover (0 when clear).
+  const covered = (left: number): number =>
+    Math.max(0, Math.min(left + size.width, anchor.right) - Math.max(left, anchor.left));
+  const [first, second] = candidates as [SubmenuPlacement, SubmenuPlacement];
+  const best = second !== undefined && covered(second.left) < covered(first.left) ? second : first;
   return {
-    left: Math.min(Math.max(preferredLeft, MENU_MARGIN), maxLeft),
+    left: best.left,
     top: Math.min(Math.max(anchor.top - 4, MENU_MARGIN), maxTop),
-    side,
+    side: best.side,
   };
 }
 

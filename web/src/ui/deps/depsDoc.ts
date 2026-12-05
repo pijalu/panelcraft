@@ -38,6 +38,29 @@ export function adjacency(doc: Doc, id: string): Adjacency {
 }
 
 /**
+ * Containment family of an object: everything it holds (the whole subtree, so a
+ * nested boundary keeps its own members readable) plus the boundary it sits in.
+ * Membership is a relation like a connector, so the deps focus treats it as one
+ * (FILE-FORMAT §3.4) — otherwise selecting a boundary would wash its own
+ * contents out, exactly when the author is arranging them.
+ */
+export function containmentFamily(doc: Doc, id: string): Set<string> {
+  const held = new Map<string, string[]>();
+  for (const o of doc.objects) if (o.contains !== undefined) held.set(o.id, o.contains);
+  const family = new Set<string>();
+  const pending = [...(held.get(id) ?? [])];
+  while (pending.length > 0) {
+    const next = pending.pop() as string;
+    if (next === id || family.has(next)) continue;
+    family.add(next);
+    pending.push(...(held.get(next) ?? []));
+  }
+  const parent = doc.objects.find((o) => (o.contains ?? []).includes(id));
+  if (parent !== undefined) family.add(parent.id);
+  return family;
+}
+
+/**
  * Deps-focus fade (FR-V "dependencies view"): with an active selection the
  * non-adjacent world fades (active object + neighbors + their links stay
  * crisp); without one the view's own fade state applies unchanged.
@@ -51,7 +74,12 @@ export function depsFade(
     return fadeSets(doc, ev);
   }
   const { incoming, outgoing } = adjacency(doc, activeId);
-  const peers = new Set([activeId, ...incoming.map((e) => e.peerId), ...outgoing.map((e) => e.peerId)]);
+  const neighbours = [
+    ...incoming.map((e) => e.peerId),
+    ...outgoing.map((e) => e.peerId),
+    ...containmentFamily(doc, activeId),
+  ];
+  const peers = new Set([activeId, ...neighbours]);
   const keepLinks = new Set([...incoming, ...outgoing].map((e) => e.linkId));
   const objects = new Set<string>();
   for (const o of doc.objects) if (!peers.has(o.id)) objects.add(o.id);

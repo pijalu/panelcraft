@@ -19,6 +19,8 @@ export interface CaptureOptions {
   /** Skip the golden copy even with UPDATE_GOLDENS=1 (ad-hoc diagnostics). */
   golden?: boolean;
   fullPage?: boolean;
+  /** Shoot only this region — canvas close-ups for visual review. */
+  clip?: { x: number; y: number; width: number; height: number };
 }
 
 /** Screenshot `page` as `name`, writing an artifact and (opt-in) a golden. */
@@ -26,7 +28,11 @@ export async function capture(page: Page, name: string, opts: CaptureOptions = {
   const file = `${name}.png`;
   const artifact = join(ARTIFACT_DIR, file);
   mkdirSync(dirname(artifact), { recursive: true });
-  await page.screenshot({ path: artifact, fullPage: opts.fullPage ?? true });
+  await page.screenshot({
+    path: artifact,
+    fullPage: opts.clip === undefined ? (opts.fullPage ?? true) : false,
+    ...(opts.clip === undefined ? {} : { clip: opts.clip }),
+  });
   if (process.env.UPDATE_GOLDENS === '1' && opts.golden !== false) {
     const golden = join(GOLDEN_DIR, file);
     mkdirSync(dirname(golden), { recursive: true });

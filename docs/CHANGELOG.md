@@ -78,6 +78,19 @@ milestone-aligned minors. Dates are UTC.
   block in visual order, they are reachable from Properties → Container → Arrange and from
   the canvas context menu's Arrange group (which did not grow four top-level entries), and a
   command that would change nothing is disabled instead of recording an empty history step.
+- **A selected boundary no longer fades its own members.** Selecting anything dims the rest of
+  the drawing to show what it is wired to, which used to include the elements a boundary
+  holds — the contents went to a quarter opacity exactly when the author was arranging them.
+  Membership counts as wiring now: a boundary keeps its whole contents crisp, and a member
+  keeps the boundary it sits in crisp.
+- **A boundary's name stays readable.** The name was painted inside the boundary, underneath
+  its members, so an element drawn hard against the top-left corner covered it. The name is
+  now a caption in the label layer, above the elements and connectors: it moves and fades
+  with its boundary, and it is hidden from assistive tech so the boundary is still
+  announced once.
+- **A menu that opens a submenu beside it no longer lands on top of itself** at narrow
+  widths: when neither side has room, the submenu takes the side that covers least of its
+  parent, so the Arrange commands stay in view without hiding the rows they belong to.
 
 ## Unreleased — see how an object is wired by selecting it
 

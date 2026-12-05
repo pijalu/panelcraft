@@ -85,6 +85,20 @@ describe('submenu placement', () => {
     });
     expect(placed.left).toBe(MENU_MARGIN);
   });
+
+  it('on a narrow viewport it covers the least of its own parent menu', () => {
+    // 480 px wide: the row spans its 220 px parent, and neither side of it has
+    // room for the 165 px submenu. Flipping left would land it on the parent's
+    // lower rows, so the clamped right-hand placement wins instead.
+    const placed = placeSubmenu({ left: 101, top: 382, right: 311, bottom: 414 }, { width: 165, height: 450 }, {
+      width: 480,
+      height: 900,
+    });
+    expect(placed.side).toBe('right');
+    expect(placed.left).toBe(480 - 165 - MENU_MARGIN);
+    // Only the parent's right-hand padding is covered, not its rows.
+    expect(311 - placed.left).toBeLessThanOrEqual(MENU_MARGIN);
+  });
 });
 
 describe('trigger placement', () => {

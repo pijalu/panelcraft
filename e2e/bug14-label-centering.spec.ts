@@ -71,7 +71,11 @@ async function boxes(page: Page, id: string): Promise<{ shape: Rect; lines: Rect
     });
     const shape = group.querySelector('.pc-shape');
     if (!shape) throw new Error('object has no shape body');
-    const lines = [...group.querySelectorAll('text.pc-label')].map((t) => toRect(t.getBoundingClientRect()));
+    // A boundary's name is painted in the label layer as a caption (so a member
+    // can never cover it), so its text is not a child of the object group.
+    const caption = group.ownerDocument.querySelector(`.pc-caption[data-caption-for="${group.getAttribute('data-id') ?? ''}"]`);
+    const scope = caption ?? group;
+    const lines = [...scope.querySelectorAll('text.pc-label')].map((t) => toRect(t.getBoundingClientRect()));
     return { shape: toRect(shape.getBoundingClientRect()), lines };
   });
 }

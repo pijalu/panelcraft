@@ -125,10 +125,70 @@ async function paintOrder(page: Page): Promise<string[]> {
     .evaluateAll((els) => els.map((el) => el.getAttribute('data-id') ?? ''));
 }
 
-/** The boundary's member names, read out of the Properties panel. */
+/** Members of the boundary the reader sees in the panel. */
 async function members(page: Page): Promise<string[]> {
   const rows = page.getByTestId('prop-members').locator('.prop-row-name');
   return (await rows.allInnerTexts()).map((name) => name.trim());
+}
+
+/**
+ * Direct members of one boundary, read out of the saved document. `boundaryMembers`
+ * only answers for a document with a single boundary, so nesting needs the id.
+ */
+async function membersOf(page: Page, boundaryId: string): Promise<string[]> {
+  const text = await content(page).innerText();
+  const found = new RegExp(`${boundaryId} [^\\n]*\\{[^}]*contains ([^\\n}]+)`).exec(text);
+  if (found === null) return [];
+  return (found[1] ?? '').trim().split(/\s+/).sort();
+}
+
+/** Close-up of the canvas, for judging what the boundary actually paints. */
+async function canvasShot(page: Page, name: string): Promise<void> {
+  await capture(page, name, { clip: (await page.getByTestId('canvas').boundingBox())! });
+}
+
+/** Drag the resize handle nearest a world coordinate to another world coordinate. */
+async function dragHandle(
+  page: Page,
+  at: { x: number; y: number },
+  to: { x: number; y: number },
+): Promise<void> {
+  const target = await canvasPoint(page, at.x, at.y);
+  const centres = await page
+    .getByTestId('canvas')
+    .locator('.pc-resize-handle')
+    .evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }),
+    );
+  const [nearest] = centres.sort(
+    (a, b) => (a.x - target.x) ** 2 + (a.y - target.y) ** 2 - ((b.x - target.x) ** 2 + (b.y - target.y) ** 2),
+  );
+  if (nearest === undefined) throw new Error('no resize handle is painted for the selection');
+  const end = await canvasPoint(page, to.x, to.y);
+  await page.mouse.move(nearest.x, nearest.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 12 });
+  await page.mouse.up();
+}
+
+/** The four ordering commands and the paint order each one produces here. */
+const ORDER_CASES = [
+  { label: 'Bring to front', testid: 'prop-order-front', id: 'a', expect: ['o1', 'b', 'far', 'a'] },
+  { label: 'Bring forward', testid: 'prop-order-forward', id: 'a', expect: ['o1', 'b', 'a', 'far'] },
+  { label: 'Send backward', testid: 'prop-order-backward', id: 'a', expect: ['a', 'o1', 'b', 'far'] },
+  { label: 'Send to back', testid: 'prop-order-back', id: 'b', expect: ['b', 'o1', 'a', 'far'] },
+] as const;
+
+/** Run one ordering command from the canvas context menu (Arrange submenu). */
+async function orderFromMenu(page: Page, id: string, label: string): Promise<void> {
+  const obj = page.getByTestId('canvas').locator(`g.pc-obj[data-id="${id}"]`);
+  await obj.click();
+  await obj.click({ button: 'right' });
+  await page.getByTestId('ctx-arrange').click();
+  await page.getByTestId('context-menu').getByRole('menuitem', { name: label, exact: true }).click();
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -188,12 +248,18 @@ for (const theme of ['light', 'dark'] as const) {
     // The boundary lists its direct members and can drop one.
     await clickWorld(page, 60, 180);
     await expect(canvas.locator(`g.pc-obj[data-id="${parent}"]`)).toHaveClass(/pc-selected/);
+    // A selected boundary keeps its own contents crisp: the membership is a
+    // relation like a connector, so the focus fade must not wash out the very
+    // children the author is arranging.
+    await expect(canvas.locator('g.pc-obj[data-id="a"]')).not.toHaveClass(/pc-faded/);
+    await expect(canvas.locator('g.pc-obj[data-id="b"]')).not.toHaveClass(/pc-faded/);
+    await expect(canvas.locator('g.pc-obj[data-id="far"]')).toHaveClass(/pc-faded/);
     expect((await members(page)).sort()).toEqual(['A', 'B']);
     await page.getByTestId('prop-member-remove-a').click();
     await expect.poll(() => boundaryMembers(page)).toEqual(['b']);
     await history(page, 'undo');
     await expect.poll(() => boundaryMembers(page)).toEqual(['a', 'b']);
-    await capture(page, `container-membership-properties-${theme}`);
+    await canvasShot(page, `container-membership-properties-${theme}`);
 
     // ---- 3. moving out and back re-derives membership ----------------------
     await dragTo(page, 'a', { x: 400, y: 420 });
@@ -201,7 +267,18 @@ for (const theme of ['light', 'dark'] as const) {
     await history(page, 'undo');
     await expect.poll(() => boundaryMembers(page)).toEqual(['a', 'b']);
 
-    // ---- 4. ordering commands from the canvas context menu -----------------
+    // ---- 4. member resize re-derives membership ----------------------------
+    // Shrinking the boundary past A's footprint drops it on commit; one undo
+    // restores geometry and membership together.
+    await clickWorld(page, 60, 180);
+    await expect(canvas.locator(`g.pc-obj[data-id="${parent}"]`)).toHaveClass(/pc-selected/);
+    await dragHandle(page, { x: 520, y: 120 }, { x: 160, y: 120 });
+    await expect.poll(() => boundaryMembers(page)).toEqual([]);
+    await history(page, 'undo');
+    await expect.poll(() => boundaryMembers(page)).toEqual(['a', 'b']);
+    await expect(content(page)).toContainText('size 480 160');
+
+    // ---- 5. ordering commands from the canvas context menu -----------------
     await canvas.locator('g.pc-obj[data-id="a"]').click();
     await canvas.locator('g.pc-obj[data-id="a"]').click({ button: 'right' });
     const menu = page.getByTestId('context-menu');
@@ -213,27 +290,32 @@ for (const theme of ['light', 'dark'] as const) {
     for (const label of ['Bring to front', 'Bring forward', 'Send backward', 'Send to back']) {
       await expect(menu.getByRole('menuitem', { name: label, exact: true })).toBeVisible();
     }
-    await menu.getByRole('menuitem', { name: 'Bring to front', exact: true }).click();
-    // The document records the new order, and the canvas paints it last.
-    await expect(content(page)).toContainText('z 1');
-    await expect.poll(() => paintOrder(page)).toEqual(['o1', 'b', 'far', 'a']);
-    await history(page, 'undo');
-    await expect(content(page)).not.toContainText('z 1');
-    await expect.poll(() => paintOrder(page)).toEqual(['o1', 'a', 'b', 'far']);
+    await page.keyboard.press('Escape');
+    for (const c of ORDER_CASES) {
+      await orderFromMenu(page, c.id, c.label);
+      await expect.poll(() => paintOrder(page)).toEqual([...c.expect]);
+      await history(page, 'undo');
+      await expect.poll(() => paintOrder(page)).toEqual(['o1', 'a', 'b', 'far']);
+    }
 
-    // ---- 5. the same commands from the Properties panel --------------------
-    await canvas.locator('g.pc-obj[data-id="b"]').click();
-    await expect(page.getByTestId('prop-order-front')).toBeEnabled();
-    await page.getByTestId('prop-order-front').click();
-    await expect(content(page)).toContainText('z 1');
-    await expect.poll(() => paintOrder(page)).toEqual(['o1', 'a', 'far', 'b']);
+    // ---- 6. the same four commands from the Properties panel ---------------
+    for (const c of ORDER_CASES) {
+      await canvas.locator(`g.pc-obj[data-id="${c.id}"]`).click();
+      await expect(page.getByTestId(c.testid)).toBeEnabled();
+      await page.getByTestId(c.testid).click();
+      await expect.poll(() => paintOrder(page)).toEqual([...c.expect]);
+      await history(page, 'undo');
+      await expect.poll(() => paintOrder(page)).toEqual(['o1', 'a', 'b', 'far']);
+    }
     // `Bring forward` on the topmost object has no neighbour to cross.
+    await canvas.locator('g.pc-obj[data-id="b"]').click();
+    await page.getByTestId('prop-order-front').click();
     await expect(page.getByTestId('prop-order-forward')).toBeDisabled();
+    await expect(content(page)).toContainText('z 1');
     await history(page, 'undo');
     await expect(content(page)).not.toContainText('z 1');
-    await expect.poll(() => paintOrder(page)).toEqual(['o1', 'a', 'b', 'far']);
 
-    // ---- 6. keyboard-only path keeps working -------------------------------
+    // ---- 7. keyboard-only path keeps working -------------------------------
     // Clicking empty canvas clears the selection; the quick-add key then places a
     // boundary at the default spot — no drawing, and no arming behind the user.
     await clickWorld(page, 100, 300);
@@ -244,13 +326,60 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(canvas.locator('g.pc-obj.pc-kind-group')).toHaveCount(2);
     await expect(canvas).not.toHaveClass(/pc-tool-armed/);
 
-    await capture(page, `container-membership-${theme}`);
+    await canvasShot(page, `container-membership-${theme}`);
 
     const violations = (await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
       .analyze()).violations.flatMap((violation) =>
       violation.nodes.map((node) => `${violation.id}: ${node.target.join(' ')}`));
     expect(violations, violations.join('\n')).toEqual([]);
+  });
+
+  test(`a boundary nested inside another keeps one parent each (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await seed(page);
+    const canvas = page.getByTestId('canvas');
+
+    // Outer boundary over A and B, then an inner one over A alone.
+    await drawRect(page, { x: 40, y: 40 }, { x: 520, y: 200 });
+    await expect.poll(() => boundaryMembers(page)).toEqual(['a', 'b']);
+    await drawRect(page, { x: 60, y: 60 }, { x: 260, y: 150 });
+    await expect(canvas.locator('g.pc-obj.pc-kind-group')).toHaveCount(2);
+    // The inner boundary claims A; the outer keeps B and now holds the inner
+    // boundary itself — one parent per child, nearest boundary wins.
+    await expect.poll(() => membersOf(page, 'o1')).toEqual(['b', 'o2']);
+    await expect.poll(() => membersOf(page, 'o2')).toEqual(['a']);
+    // The nested boundary leaves the stack in order: outer first (subdued),
+    // inner over it, members over both.
+    await expect.poll(() => paintOrder(page)).toEqual(['o1', 'o2', 'a', 'b', 'far']);
+    await canvasShot(page, `container-membership-nested-${theme}`);
+
+    // A's `Contained by` resolves to the innermost boundary, and the inner
+    // boundary itself is contained by the outer one.
+    await canvas.locator('g.pc-obj[data-id="a"]').click();
+    const innerId = await page.getByTestId('prop-contained-by').inputValue();
+    expect(innerId).toBe('o2');
+    // Selecting the nested boundary means clicking its own empty inside. Clear the
+    // selection first: a member's resize handles sit near this point and would
+    // take the press instead.
+    await page.keyboard.press('Escape');
+    await clickWorld(page, 70, 70);
+    await expect(canvas.locator('g.pc-obj[data-id="o2"]')).toHaveClass(/pc-selected/);
+    await expect(page.getByTestId('prop-contained-by')).toHaveValue('o1');
+    // Pulling the inner boundary out of the outer one leaves both intact: the
+    // outer keeps the member that is still inside it, the inner keeps its own.
+    await page.getByTestId('prop-contained-by').selectOption('');
+    await expect.poll(() => membersOf(page, 'o1')).toEqual(['b']);
+    await expect.poll(() => membersOf(page, 'o2')).toEqual(['a']);
+    await history(page, 'undo');
+    await expect.poll(() => membersOf(page, 'o1')).toEqual(['b', 'o2']);
+
+    // Each drawn boundary is one undo step, innermost first.
+    await history(page, 'undo');
+    await expect(canvas.locator('g.pc-obj.pc-kind-group')).toHaveCount(1);
+    await expect.poll(() => boundaryMembers(page)).toEqual(['a', 'b']);
+    await history(page, 'undo');
+    await expect(canvas.locator('g.pc-obj.pc-kind-group')).toHaveCount(0);
   });
 }
 
@@ -290,4 +419,28 @@ test('a narrow viewport keeps the container controls usable', async ({ page }) =
   expect(box.x + box.width).toBeLessThanOrEqual(480);
   expect(box.y + box.height).toBeLessThanOrEqual(900);
   await capture(page, 'container-membership-narrow');
+
+  // Ordering works from the drawer as well: one command, one document change.
+  await order.click();
+  // The boundary was already painted first, so bringing it to front moves it
+  // above its own member.
+  await expect.poll(() => paintOrder(page)).toEqual(['a', 'b', 'o1']);
+  await choosePanelMenu(page, 'props', 'close-props');
+
+  // And from the canvas context menu at this width, without falling off-screen.
+  // A boundary carries no painted fill, so it is picked by clicking its own empty
+  // inside — a locator click would be intercepted by the member on top of it.
+  const inside = await canvasPoint(page, 60, 128);
+  await page.mouse.click(inside.x, inside.y);
+  await expect(canvas.locator('g.pc-obj.pc-kind-group')).toHaveClass(/pc-selected/);
+  await page.mouse.click(inside.x, inside.y, { button: 'right' });
+  await page.getByTestId('ctx-arrange').click();
+  const sendBack = page.getByTestId('context-menu').getByRole('menuitem', { name: 'Send to back', exact: true });
+  const menuBox = (await sendBack.boundingBox())!;
+  expect(menuBox.x).toBeGreaterThanOrEqual(0);
+  expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(480);
+  // The open menu is the evidence that the commands are reachable at this width.
+  await capture(page, 'container-membership-narrow-menu');
+  await sendBack.click();
+  await expect.poll(() => paintOrder(page)).toEqual(['o1', 'a', 'b']);
 });

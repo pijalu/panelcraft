@@ -12,7 +12,7 @@
 // - removals/order changes → remove nodes / re-append in z order
 
 import {
-  iconProblemText, iconStructuralKey, shapeGlyphs, type ElSpec, type SceneObject,
+  captionGlyphs, iconProblemText, iconStructuralKey, shapeGlyphs, type ElSpec, type SceneObject,
 } from './shapes';
 import { decodeFailure } from './resourceResolver';
 import type { Polyline, RouteMode } from './router';
@@ -120,6 +120,16 @@ interface LabelEntry {
 }
 
 /**
+ * A boundary's caption, painted in the label layer above objects and links.
+ * `key` covers everything the caption text and placement depend on, so an
+ * unchanged boundary costs one string compare per frame.
+ */
+interface CaptionEntry {
+  g: SVGGElement;
+  key: string;
+}
+
+/**
  * Accessible name of an object. A broken icon is part of the description, not a
  * silent omission: the reader learns that the picture is missing and why, while
  * the label and geometry stay exactly as authored.
@@ -183,6 +193,8 @@ export class SceneRenderer {
   private selectedLinkIds = new Set<string>();
   private labelPlacements: ReturnType<typeof layoutLinkLabels> = new Map();
   private labelEntries = new Map<string, LabelEntry>();
+  /** Boundary captions by object id (painted above the members). */
+  private captionEntries = new Map<string, CaptionEntry>();
   private measure: TextMeasurer = stubMeasurer;
   /** Per-instance `defs` id prefix (`''` for the editor's canvas). */
   private readonly idPrefix: string;
@@ -604,7 +616,9 @@ export class SceneRenderer {
     this.scene = scene;
     this.labelPlacements = layoutLinkLabels(scene, { measure: this.measure });
     const stats: PatchStats = { created: 0, updated: 0, removed: 0, reordered: false };
-    this.patchObjects(stackObjects(scene.objects).map((o) => this.effectiveObject(o)), stats);
+    const objects = stackObjects(scene.objects).map((o) => this.effectiveObject(o));
+    this.patchObjects(objects, stats);
+    this.patchCaptions(objects);
     this.patchLinks(scene.links, stats);
     const labelled = new Set<string>();
     for (const link of scene.links) {
@@ -713,6 +727,42 @@ export class SceneRenderer {
     if (stats.updated > 0 || stats.created > 0) this.applySelection();
   }
 
+  /**
+   * Boundary captions. They live in the label layer because a boundary sits
+   * behind its members: drawn inside the boundary group, a member placed hard
+   * against the top-left corner would cover the boundary's own name. The caption
+   * is `aria-hidden` — the object group already carries the accessible name, and
+   * repeating it would announce every boundary twice.
+   */
+  private patchCaptions(objects: SceneObject[]): void {
+    const keep = new Set<string>();
+    for (const obj of objects) {
+      const specs = captionGlyphs(obj);
+      if (specs.length === 0) continue;
+      keep.add(obj.id);
+      const key = `${obj.x},${obj.y}|${obj.name ?? obj.id}|${(obj.labelLines ?? []).join('\u0000')}`;
+      const prev = this.captionEntries.get(obj.id);
+      if (prev !== undefined && prev.key === key) continue;
+      prev?.g.remove();
+      const g = this.el('g') as SVGGElement;
+      g.setAttribute('class', 'pc-caption');
+      g.setAttribute('data-caption-for', obj.id);
+      g.setAttribute('aria-hidden', 'true');
+      for (const [index, spec] of specs.entries()) {
+        for (const styled of this.styledSpecs(spec, `caption:${obj.id}:${index}`, 'label')) this.applySpec(g, styled);
+      }
+      this.applyStyleOverrides(g, obj);
+      g.setAttribute('transform', `translate(${obj.x} ${obj.y})`);
+      this.labelsLayer.appendChild(g);
+      this.captionEntries.set(obj.id, { g, key });
+    }
+    for (const [id, entry] of this.captionEntries) {
+      if (keep.has(id)) continue;
+      entry.g.remove();
+      this.captionEntries.delete(id);
+    }
+  }
+
   private patchLinks(links: SceneLink[], stats: PatchStats): void {
     const nextIds = new Set(links.map((l) => l.id));
     for (const [id, entry] of this.linkEntries) {
@@ -781,6 +831,9 @@ export class SceneRenderer {
     // never contradicts the route's state.
     for (const [id, entry] of this.labelEntries) {
       entry.g.classList.toggle('pc-faded', this.fadedLinks.has(id));
+    }
+    for (const [id, entry] of this.captionEntries) {
+      entry.g.classList.toggle('pc-faded', this.fadedObjects.has(id));
     }
   }
 

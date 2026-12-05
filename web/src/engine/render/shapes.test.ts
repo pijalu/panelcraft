@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { describe, it, expect } from 'vitest';
 import {
-  shapeGlyphs, CONTENT_PAD, LABEL_CENTRE, LABEL_LINE_HEIGHT, contentBox, SHAPE_RADIUS, NOTE_FOLD,
+  shapeGlyphs, captionGlyphs, CONTENT_PAD, LABEL_CENTRE, LABEL_LINE_HEIGHT, contentBox, SHAPE_RADIUS, NOTE_FOLD,
   type SceneObject,
 } from './shapes';
 
@@ -84,14 +84,19 @@ describe('shape glyph set (M2-WP5, FR-C3 kinds)', () => {
     );
   });
 
-  it('group boundary: dashed-class rect + top-left pinned title', () => {
+  it('group boundary: dashed-class rect, with the name as a separate caption', () => {
     const specs = shapeGlyphs(obj('group', { w: 300, h: 200 }));
     expect(specs[0]?.attrs.class).toBe('pc-shape pc-shape-boundary');
     expect(specs[0]?.attrs.width).toBe(300);
-    const title = specs[1];
-    expect(title?.attrs.x).toBe(8);
-    expect(title?.attrs.y).toBe(16);
-    expect(title?.attrs.class).toBe('pc-label pc-label-title');
+    // The body carries no text: a caption in the boundary group would be buried
+    // under the members the boundary holds.
+    expect(specs.filter((s) => s.tag === 'text')).toEqual([]);
+    const caption = captionGlyphs(obj('group', { w: 300, h: 200 }));
+    expect(caption[0]?.attrs.x).toBe(8);
+    expect(caption[0]?.attrs.y).toBe(16);
+    expect(caption[0]?.attrs.class).toBe('pc-label pc-label-title');
+    // Other kinds keep their centred label and produce no caption.
+    expect(captionGlyphs(obj('system'))).toEqual([]);
   });
 
   it('name falls back to id', () => {
@@ -260,11 +265,11 @@ describe('content box (UX08-WP07)', () => {
     }
   });
 
-  it('groups keep their top-left title instead of a centred block', () => {
-    const group = shapeGlyphs(obj('group', { icon: 'cloud' })).find((s) => s.tag === 'text')!;
-    expect(Number(group.attrs.x)).toBe(8);
-    expect(Number(group.attrs.y)).toBe(16);
-    // The icon is still centred; the boundary title keeps its own corner.
+  it('groups keep their top-left caption instead of a centred block', () => {
+    const caption = captionGlyphs(obj('group', { icon: 'cloud' }));
+    expect(Number(caption[0]?.attrs.x)).toBe(8);
+    expect(Number(caption[0]?.attrs.y)).toBe(16);
+    // The icon is still centred; the boundary caption keeps its own corner.
     const icon = contentBox(obj('group', { icon: 'cloud' })).icon!;
     expect(icon.x + icon.size / 2).toBeCloseTo(60, 6);
   });

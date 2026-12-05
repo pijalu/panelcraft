@@ -478,7 +478,8 @@ function baseGlyphs(obj: SceneObject): ElSpec[] {
     case 'note':
       return noteGlyph(obj);
     case 'group':
-      // boundary: dashed rect, label pinned top-left inside the border
+      // boundary: dashed rect. The name is a caption, painted by the renderer in
+      // the label layer so a member hugging the corner can never cover it.
       return [
         {
           tag: 'rect',
@@ -491,14 +492,24 @@ function baseGlyphs(obj: SceneObject): ElSpec[] {
             class: 'pc-shape pc-shape-boundary',
           },
         },
-        ...linesOf(obj).map((line, i) => ({
-          tag: 'text' as const,
-          attrs: { x: 8, y: 16 + i * 14, class: 'pc-label pc-label-title' },
-          text: line,
-        })),
       ];
     default:
       // system / system_ext / container / component: rounded rect
       return [bodyRect(obj), ...TEXT_MID(obj)];
   }
+}
+
+/**
+ * A boundary's name, pinned top-left inside its border. Returned separately from
+ * the boundary body because it is chrome, not content: the renderer paints it in
+ * the label layer, above the members the boundary exists to hold — otherwise a
+ * member drawn hard against the corner would hide the name it sits in.
+ */
+export function captionGlyphs(obj: SceneObject): ElSpec[] {
+  if (obj.kind !== 'group') return [];
+  return linesOf(obj).map((line, i) => ({
+    tag: 'text' as const,
+    attrs: { x: 8, y: 16 + i * 14, class: 'pc-label pc-label-title' },
+    text: line,
+  }));
 }

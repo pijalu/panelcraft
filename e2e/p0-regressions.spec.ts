@@ -143,7 +143,8 @@ test('P0/D5: a group survives a reload with its size (F-06)', async ({ page }) =
   await reloadEditor(page);
   await expect(canvas.locator('g.pc-obj')).toHaveCount(1);
   await expect(canvas.locator('g.pc-obj.pc-kind-group')).toHaveCount(1);
-  await expect(canvas.locator('g.pc-obj text')).toContainText('Group 1');
+  // The name is painted as a caption in the label layer (above the members).
+  await expect(canvas.locator('.pc-caption')).toContainText('Group 1');
 });
 
 test('object and link line textures survive a reload', async ({ page }) => {
