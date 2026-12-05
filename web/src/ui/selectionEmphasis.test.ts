@@ -270,6 +270,7 @@ describe('useSelectionEmphasis wiring', () => {
       rectOf,
       suspended: false,
       hidden: false,
+      moving: false,
       ports: {
         player: { animate: () => ({ cancel: () => {} }) },
         geometry: { length: () => 200, pointAt: (_p, d) => ({ x: d, y: 0 }) },
@@ -311,6 +312,13 @@ describe('useSelectionEmphasis wiring', () => {
 
     act(() => h.run({ objects: ['a'], links: [] }, { suspended: true }));
     expect(layers(h.svg)).toBe(0);
+
+    // A drag moves the object these connectors are attached to, so the sparks
+    // stand down until the gesture ends.
+    act(() => h.run({ objects: ['a'], links: [] }, { moving: true }));
+    expect(layers(h.svg)).toBe(0);
+    act(() => h.run({ objects: ['a'], links: [] }, { moving: false }));
+    expect(layers(h.svg)).toBe(1);
 
     // Returning from playback resumes the same selection.
     act(() => h.run({ objects: ['a'], links: [] }, { suspended: false }));

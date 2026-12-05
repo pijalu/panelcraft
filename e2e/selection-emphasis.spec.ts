@@ -310,3 +310,34 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(layers(page)).toHaveCount(0);
   });
 }
+
+test('a drag carries no sparks until the gesture ends', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openEditor(page);
+  await seed(page);
+  await pick(page, 'shop');
+  await expect(emphasis(page)).toHaveCount(4);
+  await expect.poll(async () => (await running(page)).filter((r) => r.running > 0).length).toBeGreaterThan(0);
+
+  // Take the object by its middle and move it: while the pointer is down the
+  // connectors are mid-flight, so the emphasis stands down instead of painting
+  // sparks along geometry that is being rewritten under them.
+  const box = await canvas(page).locator('g.pc-obj[data-id="shop"]').boundingBox();
+  if (box === null) throw new Error('shop has no box');
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 80, from.y + 40, { steps: 6 });
+  await expect(emphasis(page)).toHaveCount(0);
+  expect(await canvas(page).locator('.pc-emph-link [data-role="spark"]').count()).toBe(0);
+
+  await page.mouse.up();
+  // The gesture is over: the same selection resumes on the new geometry.
+  await expect(emphasis(page)).toHaveCount(4);
+  await expect
+    .poll(async () => (await running(page)).filter((r) => r.running > 0).length, {
+      message: 'emphasis returns after the drag',
+      timeout: 10_000,
+    })
+    .toBeGreaterThan(0);
+});

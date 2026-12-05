@@ -153,6 +153,8 @@ export interface SelectionEmphasisWiring {
   suspended: boolean;
   /** The Diagrams home hides the editor, so a session would animate unseen. */
   hidden: boolean;
+  /** A drag is moving objects: their geometry is mid-flight, so no sparks. */
+  moving: boolean;
   /** Injected ports: production takes the WAAPI player, DOM geometry and the
    * system clock; tests replace them to stay deterministic. */
   ports?: { player?: AnimPlayer; geometry?: PathGeometry; clock?: Clock };
@@ -172,7 +174,7 @@ export function useSelectionEmphasis(w: SelectionEmphasisWiring): void {
 
   const objectId = emphasisObjectId(w.selection);
   const links =
-    w.doc === null || objectId === null || w.hidden || w.suspended
+    w.doc === null || objectId === null || w.hidden || w.suspended || w.moving
       ? []
       : incidentLinks(w.doc, objectId);
 

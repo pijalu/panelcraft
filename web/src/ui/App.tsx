@@ -1009,6 +1009,7 @@ function useConnectionEmphasis(p: {
     },
     suspended: p.busy,
     hidden: p.library.view === 'diagrams',
+    moving: p.canvas.snap?.gesture === 'drag',
   });
 }
 

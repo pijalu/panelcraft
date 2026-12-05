@@ -1166,3 +1166,29 @@ describe('user press signal', () => {
     expect(() => svg.dispatchEvent(ptr('pointerdown', 400, 400))).not.toThrow();
   });
 });
+
+describe('the gesture the shell has to hear about (sparks off while dragging)', () => {
+  /** One object on the canvas; returns its centre for a pointer press. */
+  const place = (): { x: number; y: number } => {
+    ctrl.addObject('system', { x: 400, y: 300 });
+    return center('o1');
+  };
+
+  it('reports a drag while it happens and clears it when the pointer is up', () => {
+    const from = place();
+    snapshots.length = 0;
+    svg.dispatchEvent(ptr('pointerdown', from.x, from.y));
+    window.dispatchEvent(ptr('pointermove', from.x + 80, from.y + 40));
+    expect(snapshots.at(-1)?.gesture, 'a moved object is a gesture in progress').toBe('drag');
+    window.dispatchEvent(ptr('pointerup', from.x + 80, from.y + 40));
+    expect(snapshots.at(-1)?.gesture, 'the gesture is over at pointer-up').toBeUndefined();
+  });
+
+  it('says nothing for a press that never became a drag', () => {
+    const from = place();
+    snapshots.length = 0;
+    svg.dispatchEvent(ptr('pointerdown', from.x, from.y));
+    window.dispatchEvent(ptr('pointerup', from.x, from.y));
+    expect(snapshots.some((s) => s.gesture === 'drag')).toBe(false);
+  });
+});

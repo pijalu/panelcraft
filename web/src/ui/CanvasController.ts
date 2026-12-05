@@ -257,6 +257,12 @@ export interface Snapshot {
   routeWarnings?: Record<string, string[]>;
   /** Structured id change for this emission only, including its undo inverse. */
   linkRename?: LinkRename;
+  /**
+   * The gesture the pointer is performing right now, if any. A drag moves objects
+   * between two frames of anything drawn along their connectors, so a decoration
+   * that reads geometry (the selection emphasis) stops until the gesture ends.
+   */
+  gesture?: 'drag';
 }
 
 export interface PropertiesRequest {
@@ -592,6 +598,8 @@ export class CanvasController {
   private state: DiagramState = { objects: [], links: [] };
   private t: Transform = { x: 0, y: 0, k: 1 };
   private mode: Mode = { t: 'idle' };
+  /** A pointer gesture is moving objects, so decoration stays out of its way. */
+  private gesture: 'drag' | null = null;
   private selObjects = new Set<string>();
   private selLinks = new Set<string>();
   /** Presentation hides editor-only selection chrome without losing selection. */
@@ -689,6 +697,7 @@ export class CanvasController {
       viewport: this.t,
       routes: Object.fromEntries(this.routes),
       ...(this.warnings.size > 0 ? { routeWarnings: Object.fromEntries(this.warnings) } : {}),
+      ...(this.gesture === null ? {} : { gesture: this.gesture }),
       ...(this.pendingLinkRename === undefined ? {} : { linkRename: this.pendingLinkRename }),
     };
   }
@@ -2246,6 +2255,7 @@ export class CanvasController {
     }
     this.disarmTool();
     this.mode = { t: 'idle' };
+    this.endGesture();
     this.selectObjects([]);
     this.render();
   }
@@ -2503,6 +2513,7 @@ export class CanvasController {
     // would silently select whatever it covers.
     this.cycle = null;
     m.moved = true;
+    this.beginDragGesture();
     let gx = 0;
     let gy = 0;
     const guides: Guide[] = [];
@@ -2538,6 +2549,17 @@ export class CanvasController {
     this.paintProspectiveParents(this.selObjects);
     clearOverlay(this.renderer.overlay);
     drawGuides(this.renderer.overlay, guides);
+  }
+
+  /**
+   * Announce the drag once, when a press first becomes a move: decoration that
+   * reads geometry must stand down for the gesture. One emission per gesture, not
+   * per frame — the moves themselves render directly, without telling the shell.
+   */
+  private beginDragGesture(): void {
+    if (this.gesture !== null) return;
+    this.gesture = 'drag';
+    this.emit();
   }
 
   private bandMove(e: PointerEvent): void {
@@ -2767,12 +2789,20 @@ export class CanvasController {
     const inert = this.mode.t === 'segment' && !this.mode.moved;
     this.commitMode(e);
     this.mode = { t: 'idle' };
+    this.endGesture();
     for (const o of this.state.objects) {
       this.renderer.elementFor(o.id)?.classList.remove('pc-link-target');
     }
     this.clearProspectiveParents();
     if (!inert) this.render();
     this.dispatchDeferredContextMenu(deferredMenu);
+  }
+
+  /** The gesture is over: the shell may decorate geometry again. */
+  private endGesture(): void {
+    if (this.gesture === null) return;
+    this.gesture = null;
+    this.emit();
   }
 
   /** Commit whatever gesture the pointer-up ends; each branch owns its undo entry. */
