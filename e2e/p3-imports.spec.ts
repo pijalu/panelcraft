@@ -5,7 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
 import { openEditor } from './lib/startup';
-import { openWorkspacePanels } from './lib/panels';
+import { openFilesView, openWorkspacePanels, returnToEditor } from './lib/panels';
 import { seedCode } from './lib/seed';
 
 const MAIN = `pcd 1.0
@@ -23,14 +23,17 @@ person psp "PSP"
 `;
 
 async function seedFile(page: Page, path: string, text: string): Promise<void> {
-  await openWorkspacePanels(page);
   await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean', {
     timeout: 5000,
   });
+  // The tree lives on the home; the document is authored in the editor.
+  await openFilesView(page);
   await page.getByTestId('tree-new-file').click();
   const input = page.getByTestId('tree-create-input');
   await input.fill(path);
   await input.press('Enter');
+  await returnToEditor(page);
+  await openWorkspacePanels(page);
   await seedCode(page, text);
 }
 

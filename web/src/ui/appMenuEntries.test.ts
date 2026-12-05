@@ -177,13 +177,13 @@ describe('application menu model', () => {
   });
 
   it('offers closed panels and disables panels already open', () => {
-    const layout = openPanel(closePanel(defaultLayout(1600), 'sidebar'), 'palette');
+    const layout = openPanel(closePanel(defaultLayout(1600), 'flows'), 'palette');
     const ctx = context({ layout });
     const entries = buildAppMenu(ctx);
-    expect(find(entries, 'view-panel-sidebar')).toHaveProperty('disabled', false);
+    expect(find(entries, 'view-panel-flows')).toHaveProperty('disabled', false);
     expect(find(entries, 'view-panel-palette')).toHaveProperty('disabled', true);
-    select(entries, 'view-panel-sidebar');
-    expect(ctx.actions.openPanel).toHaveBeenCalledWith('sidebar' satisfies PanelId);
+    select(entries, 'view-panel-flows');
+    expect(ctx.actions.openPanel).toHaveBeenCalledWith('flows' satisfies PanelId);
   });
 
   it('disables opening Flow Steps when the panel is already open', () => {

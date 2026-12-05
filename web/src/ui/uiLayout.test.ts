@@ -4,14 +4,15 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_WIDTHS, NARROW_VIEWPORT, RAIL_WIDTH, chromeWidth, clampWidth, defaultLayout,
-  drawerPanel, layoutStyle, normaliseLayout, openPanel, setWidth, togglePanel, toggleSection, type UiLayout,
+  DEFAULT_HEIGHTS, DEFAULT_WIDTHS, NARROW_VIEWPORT, PANELS, RAIL_WIDTH, WIDTH_LIMITS,
+  chromeWidth, clampWidth, defaultLayout, drawerPanel, layoutStyle, normaliseLayout, openPanel, setWidth,
+  togglePanel, toggleSection, type UiLayout,
 } from './uiLayout';
 
 describe('defaultLayout (F-10)', () => {
   it('opens editable Code beside the canvas and keeps secondary panels as rails', () => {
     const l = defaultLayout(1600);
-    expect(Object.values(l.panels)).toEqual(['collapsed', 'collapsed', 'collapsed', 'open', 'collapsed']);
+    expect(Object.values(l.panels)).toEqual(['collapsed', 'collapsed', 'open', 'collapsed']);
     expect(l.widths).toEqual(DEFAULT_WIDTHS);
   });
 
@@ -23,9 +24,9 @@ describe('defaultLayout (F-10)', () => {
 
 describe('togglePanel', () => {
   it('flips only the target panel', () => {
-    const start = openPanel(openPanel(defaultLayout(1600), 'sidebar'), 'palette');
-    const l = togglePanel(start, 'sidebar');
-    expect(l.panels.sidebar).toBe('collapsed');
+    const start = openPanel(openPanel(defaultLayout(1600), 'flows'), 'palette');
+    const l = togglePanel(start, 'flows');
+    expect(l.panels.flows).toBe('collapsed');
     expect(l.panels.palette).toBe('open');
     expect(l.panels.code).toBe('open');
     expect(l.panels.props).toBe('collapsed');
@@ -39,8 +40,8 @@ describe('togglePanel', () => {
 
 describe('setWidth / clampWidth', () => {
   it('clamps to the panel limits', () => {
-    expect(clampWidth('sidebar', 10)).toBe(160);
-    expect(clampWidth('sidebar', 9999)).toBe(420);
+    expect(clampWidth('flows', 10)).toBe(200);
+    expect(clampWidth('flows', 9999)).toBe(420);
     expect(clampWidth('code', 500)).toBe(500);
   });
 
@@ -51,7 +52,7 @@ describe('setWidth / clampWidth', () => {
   it('writes the clamped width and leaves others alone', () => {
     const l = setWidth(defaultLayout(1600), 'props', 1000);
     expect(l.widths.props).toBe(420);
-    expect(l.widths.sidebar).toBe(DEFAULT_WIDTHS.sidebar);
+    expect(l.widths.flows).toBe(DEFAULT_WIDTHS.flows);
   });
 });
 
@@ -66,12 +67,8 @@ describe('toggleSection (F-11 state)', () => {
 
 describe('chromeWidth', () => {
   it('sums open widths plus rails for collapsed panels', () => {
-    const open = (['sidebar', 'flows', 'palette', 'code', 'props'] as const).reduce(
-      (layout, panel) => openPanel(layout, panel),
-      defaultLayout(1600),
-    );
-    const total = DEFAULT_WIDTHS.sidebar + DEFAULT_WIDTHS.flows + DEFAULT_WIDTHS.palette
-      + DEFAULT_WIDTHS.code + DEFAULT_WIDTHS.props;
+    const open = PANELS.reduce((layout, panel) => openPanel(layout, panel), defaultLayout(1600));
+    const total = DEFAULT_WIDTHS.flows + DEFAULT_WIDTHS.palette + DEFAULT_WIDTHS.code + DEFAULT_WIDTHS.props;
     expect(chromeWidth(open)).toBe(total);
     const collapsed = togglePanel(open, 'props');
     expect(chromeWidth(collapsed)).toBe(total - DEFAULT_WIDTHS.props + RAIL_WIDTH);
@@ -95,15 +92,15 @@ describe('normaliseLayout', () => {
   it('keeps valid values, drops invalid ones and clamps widths', () => {
     const l = normaliseLayout(
       {
-        panels: { sidebar: 'collapsed', palette: 'sideways', code: 'open' },
-        widths: { sidebar: 5, code: 480, props: 'wide' },
+        panels: { flows: 'open', palette: 'sideways', code: 'open' },
+        widths: { flows: 5, code: 480, props: 'wide' },
         sections: { identity: false, metadata: 'yes' },
       },
       1600,
     );
-    expect(l.panels.sidebar).toBe('collapsed');
+    expect(l.panels.flows).toBe('open');
     expect(l.panels.palette).toBe('collapsed'); // invalid mode → default
-    expect(l.widths.sidebar).toBe(160); // clamped
+    expect(l.widths.flows).toBe(200); // clamped
     expect(l.widths.code).toBe(480);
     expect(l.widths.props).toBe(DEFAULT_WIDTHS.props);
     expect(l.sections.identity).toBe(false);
@@ -111,7 +108,7 @@ describe('normaliseLayout', () => {
   });
 
   it('survives a round-trip through JSON', () => {
-    const l: UiLayout = togglePanel(setWidth(defaultLayout(1600), 'sidebar', 300), 'code');
+    const l: UiLayout = togglePanel(setWidth(defaultLayout(1600), 'flows', 300), 'code');
     expect(normaliseLayout(JSON.parse(JSON.stringify(l)), 1600)).toEqual(l);
   });
 });
@@ -142,6 +139,47 @@ describe('layoutStyle', () => {
   it('maps widths to the shell CSS variables', () => {
     const style = layoutStyle(setWidth(defaultLayout(1600), 'code', 400));
     expect(style['--pc-code-w']).toBe('400px');
-    expect(style['--pc-sidebar-w']).toBe(`${DEFAULT_WIDTHS.sidebar}px`);
+    // The Files column is gone from the drawing, so it has no width variable.
+    expect(style['--pc-sidebar-w']).toBeUndefined();
+  });
+});
+
+describe('panel tables', () => {
+  it('covers exactly the panels the shell has', () => {
+    const l = defaultLayout(1600);
+    const sorted = [...PANELS].sort();
+    // A table that misses a panel silently drops it from a dock, from the
+    // shortcut list or from the CSS bridge, so the tables must agree.
+    for (const table of [l.panels, l.docks, l.order, l.widths, l.heights, WIDTH_LIMITS]) {
+      expect(Object.keys(table).sort()).toEqual(sorted);
+    }
+    expect(Object.keys(DEFAULT_HEIGHTS).sort()).toEqual(sorted);
+    expect(Object.keys(DEFAULT_WIDTHS).sort()).toEqual(sorted);
+  });
+
+  it('no longer knows a Files panel', () => {
+    expect(PANELS).not.toContain('sidebar');
+  });
+});
+
+describe('normaliseLayout after the Files panel was removed', () => {
+  it('ignores a sidebar entry written by an older build', () => {
+    const stored = {
+      version: 2,
+      panels: { sidebar: 'open', palette: 'open', code: 'open' },
+      docks: { sidebar: 'left' },
+      order: { sidebar: 9 },
+      widths: { sidebar: 300 },
+      heights: { sidebar: 320 },
+      floating: { sidebar: { x: 10, y: 10, width: 300, height: 320 } },
+    };
+    const l = normaliseLayout(stored, 1600);
+    // The stored layout still opens, and the panel that no longer exists leaves
+    // no trace: no width variable, no dock, no floating box.
+    expect(l.panels.palette).toBe('open');
+    expect(layoutStyle(l)['--pc-sidebar-w']).toBeUndefined();
+    expect(Object.keys(l.floating)).toEqual([]);
+    expect(Object.keys(l.docks).sort()).toEqual([...PANELS].sort());
+    expect(Object.keys(l.widths).sort()).toEqual([...PANELS].sort());
   });
 });

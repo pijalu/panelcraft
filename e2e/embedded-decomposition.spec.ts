@@ -5,8 +5,8 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 import { capture } from './lib/screenshots';
-import { openEditor, reloadEditor } from './lib/startup';
-import { chooseExport, openWorkspacePanels } from './lib/panels';
+import { EDITOR_CANVAS, openEditor, reloadEditor } from './lib/startup';
+import { chooseExport, openFilesView, openWorkspacePanels, returnToEditor } from './lib/panels';
 import { seedCode } from './lib/seed';
 
 const ROOT_LINKED = `pcd 1.0
@@ -52,10 +52,13 @@ system shop "Webshop" {
 `;
 
 async function seedFile(page: Page, path: string, text: string): Promise<void> {
+  // Creating is a file action (home, Files view); the text is authored in the editor.
+  await openFilesView(page);
   await page.getByTestId('tree-new-file').click();
   const input = page.getByTestId('tree-create-input');
   await input.fill(path);
   await input.press('Enter');
+  await returnToEditor(page);
   await seedCode(page, text);
 }
 
@@ -103,7 +106,12 @@ test('export choice embeds every transitive child and re-imports without externa
     buffer: Buffer.from(text),
   });
   await expect(page.getByTestId('tab-portable.pcd')).toBeVisible();
+  // The embedded tree is a view of the workspace tree, and the workspace tree
+  // lives in the Files view of the home — the drawing has no Files panel.
+  await openFilesView(page);
   await expect(page.getByTestId('tree-embedded-containers/shop.pcd')).toBeVisible();
+  await page.getByTestId('tree-embedded-containers/shop.pcd').click();
+  await expect(page.locator(EDITOR_CANVAS)).toBeVisible();
   const violations = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(violations.violations).toEqual([]);
 });
@@ -113,11 +121,14 @@ test('embedded children edit in place through one root document and survive relo
   await openWorkspacePanels(page);
   await seedFile(page, 'root.pcd', ROOT_EMBEDDED);
   const editor = page.locator('.cm-content');
+  await openFilesView(page);
   await expect(page.getByTestId('tree-embedded-containers/shop.pcd')).toBeVisible();
   await expect(page.getByTestId('tree-embedded-containers/components/api.pcd')).toBeVisible();
 
+  // Picking an embedded child reveals the drawing: the child only exists inside it.
   await page.getByTestId('tree-embedded-containers/shop.pcd').click();
   await expect(editor).toContainText('title "Containers"');
+  await openFilesView(page);
   await expect(page.getByTestId('tree-row-root.pcd')).toHaveClass(/active/);
   await expect(page.getByTestId('tree-embedded-containers/shop.pcd')).toHaveClass(/active/);
   await capture(page, 'embedded-tree-child-light');
@@ -125,6 +136,8 @@ test('embedded children edit in place through one root document and survive relo
   await capture(page, 'embedded-tree-child-dark');
   await page.emulateMedia({ colorScheme: 'light' });
 
+  await page.getByTestId('tree-embedded-containers/shop.pcd').click();
+  await expect(page.locator(EDITOR_CANVAS)).toBeVisible();
   await page.getByTestId('canvas').locator('g.pc-obj[data-id="api"]').click();
   const name = page.getByTestId('prop-name');
   await name.fill('API edited');
@@ -134,6 +147,7 @@ test('embedded children edit in place through one root document and survive relo
   await page.keyboard.press('ControlOrMeta+z');
   await expect(editor).not.toContainText('API edited');
   await reloadEditor(page);
+  await openFilesView(page);
   await expect(page.getByTestId('tree-embedded-containers/shop.pcd')).toBeVisible();
   await page.getByTestId('tree-embedded-containers/shop.pcd').click();
   await expect(editor).toContainText('title "Containers"');

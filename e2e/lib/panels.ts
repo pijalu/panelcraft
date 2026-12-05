@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Explicit setup for specs written against the pre-UX-02 all-panels-open shell.
 import { expect, type Page } from '@playwright/test';
+import { EDITOR_CANVAS, openDiagramFromHome } from './startup';
 
-export type WorkspacePanel = 'sidebar' | 'flows' | 'palette' | 'code' | 'props';
+export type WorkspacePanel = 'flows' | 'palette' | 'code' | 'props';
 
 /** UX08-WP01: the header now exposes one Application menu. */
 /** Open a menu only when it is closed; Playwright may race a pending toggle. */
@@ -59,7 +60,7 @@ export async function setAppTheme(page: Page, preference: 'system' | 'light' | '
 /** Open only the panels a legacy scenario uses; fresh-layout specs opt out. */
 export async function openWorkspacePanels(
   page: Page,
-  panels: readonly WorkspacePanel[] = ['sidebar', 'palette', 'code', 'props'],
+  panels: readonly WorkspacePanel[] = ['palette', 'code', 'props'],
 ): Promise<void> {
   // Stored settings arrive after the first shell paint. Wait for that render so
   // a restored open panel cannot turn its menu command disabled mid-setup.
@@ -81,9 +82,51 @@ export async function openWorkspacePanels(
  * properties, and not the now-independent file browser.
  */
 export async function openFlowSteps(page: Page): Promise<void> {
-  if (await page.locator('[data-panel="sidebar"]').count()) {
-    await choosePanelMenu(page, 'sidebar', 'close-sidebar');
-  }
   await openWorkspacePanels(page, ['flows', 'props']);
   await expect(page.getByTestId('flow-pane')).toBeVisible();
+}
+
+/**
+ * The Files view of the Diagrams home — the only place the workspace tree is
+ * shown. The drawing itself carries no Files panel, so a scenario that manages
+ * files lands on the home and picks the Files view.
+ */
+export async function openFilesView(page: Page): Promise<void> {
+  const back = page.getByTestId('back-to-diagrams');
+  if (await back.count()) await back.click();
+  await expect(page.getByTestId('diagrams-home')).toBeVisible();
+  const files = page.getByTestId('diagrams-view-files');
+  if ((await files.getAttribute('aria-pressed')) !== 'true') await files.click();
+  await expect(page.getByTestId('files-pane')).toBeVisible();
+}
+
+/**
+ * Leave the Files view and return to the drawing: the home's grid first, then
+ * the card of the drawing the workspace has open.
+ */
+export async function leaveFilesView(page: Page): Promise<void> {
+  const cards = page.getByTestId('diagrams-view-cards');
+  if (await cards.count()) await cards.click();
+  await expect(page.getByTestId('diagrams-grid')).toBeVisible();
+}
+
+/** The Files view is gone from the drawing: no rail, no panel, no menu command. */
+export async function expectNoFilesPanel(page: Page): Promise<void> {
+  await expect(page.locator('[data-panel="sidebar"]')).toHaveCount(0);
+  await expect(page.getByTestId('rail-sidebar')).toHaveCount(0);
+  await expect(page.getByTestId('view-panel-sidebar')).toHaveCount(0);
+}
+
+/**
+ * Make sure the drawing is on screen again. A tree row and a card both open the
+ * drawing, so a scenario that picked a file has already left the home and only
+ * needs the editor confirmed; otherwise take the one way back — the grid, then
+ * the card of the drawing the workspace has open.
+ */
+export async function returnToEditor(page: Page): Promise<void> {
+  if (await page.getByTestId('diagrams-home').count() > 0) {
+    await leaveFilesView(page);
+    await openDiagramFromHome(page);
+  }
+  await expect(page.locator(EDITOR_CANVAS)).toBeVisible();
 }

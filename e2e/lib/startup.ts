@@ -45,7 +45,10 @@ export async function openDiagramFromHome(page: Page): Promise<void> {
   } else if (await page.locator(CARD).count() > 0) {
     await page.locator(CARD).first().click();
   } else {
+    // An empty workspace starts a drawing: New asks which template first, so the
+    // blank choice stands for "just give me a file to write in".
     await page.getByTestId('diagrams-new').click();
+    await page.getByTestId('new-template-blank').click();
   }
   await expect(page.locator(EDITOR_CANVAS)).toBeVisible();
   await expect(page.getByTestId('diagrams-home')).toHaveCount(0);

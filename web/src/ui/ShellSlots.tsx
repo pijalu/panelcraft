@@ -23,7 +23,7 @@ import { s, type StringKey } from './strings';
 /** Collapsed-rail or panel, chosen from the layout. */
 export function slot(
   collapsed: boolean,
-  id: 'sidebar' | 'flows' | 'palette' | 'props',
+  id: 'flows' | 'palette' | 'props',
   label: StringKey,
   onExpand: () => void,
   content: ComponentChildren,

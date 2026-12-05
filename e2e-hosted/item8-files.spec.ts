@@ -4,7 +4,7 @@
 // the row context menu (pointer and keyboard).
 import { expect, test } from '@playwright/test';
 import { openApp, shoot } from './lib/hosted';
-import { openWorkspacePanels } from '../e2e/lib/panels';
+import { openFilesView } from '../e2e/lib/panels';
 
 const LONG = 'extremely-long-unbroken-filename-that-would-overflow-any-panel.pcd';
 
@@ -13,7 +13,7 @@ test.describe('item 8 — long file names on the hosted build', () => {
     // A narrow window squeezes the panel: the reported case.
     await page.setViewportSize({ width: 760, height: 720 });
     await openApp(page);
-    await openWorkspacePanels(page, ['sidebar']);
+    await openFilesView(page);
     await page.getByTestId('tree-new-file').click();
     await page.getByTestId('tree-create-input').fill(LONG);
     await page.getByTestId('tree-create-input').press('Enter');

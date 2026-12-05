@@ -4,6 +4,21 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — file management lives on the home, the drawing gets the canvas
+
+- **The Files panel is gone from the drawing.** The workspace tree, its storage switch and
+  every file action now sit in a **Files** view of the Diagrams home, next to **Drawings**.
+  The drawing lost a column, so the canvas and the code pane get the width it held; nothing
+  else about the editor changed. Picking a row is a way into the drawing — it opens the file
+  and leaves the home, exactly like pressing its card — and there are no file actions on the
+  cards, so file management has one home rather than two.
+- **The backend is named as plain text.** The Files view says which storage holds the files
+  and what that means for them (*Browser files (origin-private)*, *Browser storage (Web
+  Storage)*, *Local folder: NAME*, *Server storage*, *Git repository*), instead of leaving it
+  in a tooltip.
+- **The old layout still opens.** A saved layout that names the removed Files panel loads
+  with the remaining panels as they were; the panel simply does not come back.
+
 ## Unreleased — a new drawing starts from a chosen template
 
 - **New asks how to start.** *New diagram* on the Diagrams home now opens the template

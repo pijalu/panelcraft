@@ -24,15 +24,17 @@ and the CLI's `--theme` option.
   Reopening a drawing keeps the session exactly as you left it — selection, viewport, open
   tabs, the code caret and both undo histories — because the editor is never torn down to
   show the grid. Opening a drawing puts the keyboard on the canvas.
-- The left tree holds `.pcd` files; the toolbar creates files, imports `.pcd`
-  / mermaid (`.mmd`/`.mermaid`) or a workspace `.zip`, and exports.
-- Hovering a row reveals **duplicate / rename / delete**; right-click the row (or
-  press `Shift+F10` on it) for the same actions in a menu. A very long name wraps
-  to two lines with an ellipsis instead of hiding those buttons — the tooltip and
-  the tab carry the full name.
+- The home has two views, **Drawings** and **Files**. Files is where the workspace tree
+  lives — create, rename, duplicate, delete, drag a row into a folder, and switch where
+  files are stored. The drawing keeps none of that: its space belongs to the canvas, and
+  picking a file (or a card) opens it and leaves the home.
 - Tabs across the top switch open files; the dot marks unsaved changes.
+- Hovering a tree row reveals **duplicate / rename / delete**; right-click the row (or
+  press `Shift+F10` on it) for the same actions in a menu. A very long name wraps to two
+  lines with an ellipsis instead of hiding those buttons — the tooltip and the tab carry
+  the full name.
 - **Static hosting stores everything in your browser** (origin-private files, Web Storage
-  or IndexedDB, named in the Files panel) — use *Export ZIP* regularly for backups (the app
+  or IndexedDB, named in the Files view) — use *Export ZIP* regularly for backups (the app
   reminds you) and *Snapshots* for named restore points (restore goes through the full
   migration chain).
 - *Clear data…* wipes the active workspace after typed confirmation. Browser, filesystem and
@@ -45,7 +47,7 @@ and the CLI's `--theme` option.
 **Browser storage (the default when no folder is chosen).** Hosted PanelCraft and
 `panelcraft serve` without `-local` keep the workspace in the browser, restore it after
 reload, and make no workspace API requests. The app picks one backend at startup and
-names it in the Files panel:
+names it in the Files view:
 
 1. A local folder you authorized earlier (only while read/write permission is still
    granted).
@@ -62,7 +64,7 @@ work where you left it. If no persistent backend can hold data at all, the works
 in memory and the label says it is not saved.
 
 **A folder chosen directly in the browser.** In a supporting browser on a secure context,
-use **Open directory…** in the Files panel (or **Application menu → File & data → Open
+use **Open directory…** in the Files view (or **Application menu → File & data → Open
 local folder…**), then approve the directory picker. The current workspace is saved before
 switching; cancelling or a failed folder load leaves it unchanged. The label becomes
 `Local folder: NAME` and edits are written there without a server or network request.
@@ -76,7 +78,7 @@ show these actions and keep using browser storage.
 
 **A folder served by the local CLI.** Start
 `panelcraft serve -local DIR -storage-type filesystem --open`. The app loads `DIR` as the
-active workspace and the Files panel shows server storage. Changes reconcile ordinary
+active workspace and the Files view shows server storage. Changes reconcile ordinary
 UTF-8 files in that folder. Open tabs, workspace name and UI settings live in
 `.panelcraft/workspace.json`. `.git`, PanelCraft metadata, the reserved ZIP manifest,
 binary files and non-regular files are not shown as documents. The writable server listens
@@ -92,7 +94,7 @@ reloading if you need to compare or recover that text.
 `panelcraft serve -local DIR -storage-type git --open`. This opens the standalone non-bare
 repository at exactly `DIR`, or initializes `.git` there when absent; it does not search parent
 directories. Bare repositories and linked worktrees represented by a `.git` file are not
-supported. The same file confinement, depth and revision rules apply, and the Files panel shows
+supported. The same file confinement, depth and revision rules apply, and the Files view shows
 `Git repository`.
 
 Only workspace content changes create commits. Tab, cursor and settings-only saves update

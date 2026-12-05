@@ -52,7 +52,7 @@ test('F-16: presenting hides chrome, advances by click and key, Esc restores', a
   await page.getByTestId('pb-present').click();
   await expect(shell).toHaveAttribute('data-presenting', 'true');
   // editor chrome is gone, the dock is there
-  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(page.locator('[data-panel="palette"]')).toBeHidden();
   await expect(page.locator('[data-panel="code"]')).toBeHidden();
   await expect(page.getByTestId('present-dock')).toBeVisible();
   await expect(page.getByTestId('present-counter')).toContainText('/');
@@ -98,7 +98,7 @@ test('F-16: presenting hides chrome, advances by click and key, Esc restores', a
   // Esc exits: chrome returns and the pre-play viewport is restored
   await page.keyboard.press('Escape');
   await expect(shell).toHaveAttribute('data-presenting', 'false');
-  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('[data-panel="palette"]')).toBeVisible();
   await expect(page.locator('[data-panel="code"]')).toHaveAttribute('data-dock', 'float');
   await expect(page.getByTestId('canvas').locator('.pc-world')).toHaveAttribute('transform', worldBefore);
 });

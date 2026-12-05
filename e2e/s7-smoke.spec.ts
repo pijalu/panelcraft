@@ -54,7 +54,7 @@ test('S7: app functions with external requests blocked (N7 runtime proof)', asyn
   // Fresh workspace: the source opens beside the canvas and every other panel
   // stays available as a rail that consumes no canvas space.
   await expect(page.getByTestId('code-pane')).toBeVisible();
-  for (const panel of ['sidebar', 'flows', 'palette', 'props']) {
+  for (const panel of ['flows', 'palette', 'props']) {
     await expect(page.getByTestId(`rail-${panel}`)).toBeVisible();
   }
   await expect(page.getByTestId('palette')).toHaveCount(0);

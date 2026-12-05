@@ -20,6 +20,8 @@ export interface DiagramsLayerProps {
   workspaceName: string;
   /** False until the workspace record has been read from storage. */
   ready: boolean;
+  /** The Files view: the workspace tree with its create/rename/delete actions. */
+  files: ComponentChildren;
   /** The editor subtree: body, canvas overlays and source layer. */
   children: ComponentChildren;
 }
@@ -49,6 +51,7 @@ export function DiagramsLayer(props: DiagramsLayerProps): ComponentChildren {
           activePath={library.focusPath}
           onOpen={library.open}
           onNew={library.create}
+          files={props.files}
           onImport={library.importFiles}
           onOpenFile={library.openFile}
         />

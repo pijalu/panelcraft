@@ -113,7 +113,7 @@ for (const theme of ['light', 'dark'] as const) {
     await openEditor(page);
     await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
     await expect(root(page)).toHaveAttribute('data-theme', theme);
-    await openWorkspacePanels(page, ['sidebar', 'code', 'props', 'flows']);
+    await openWorkspacePanels(page, ['code', 'props', 'flows']);
     await replaceCode(page, FLOW_DOC);
     await page.getByTestId('flow-row-main').click();
     await expect(page.getByTestId('step-0')).toBeVisible();

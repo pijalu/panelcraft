@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
 import { openEditor } from './lib/startup';
-import { openWorkspacePanels } from './lib/panels';
+import { openFilesView, returnToEditor } from './lib/panels';
 
 interface TabBox {
   /** Box of the element that paints the tab's outline (non-zero right border). */
@@ -40,7 +40,9 @@ async function openFile(page: Page, name: string): Promise<void> {
   await page.getByTestId('tree-new-file').click();
   await page.getByTestId('tree-create-input').fill(name);
   await page.getByTestId('tree-create-input').press('Enter');
-  await expect(page.getByTestId(`tab-${name}`)).toBeVisible();
+  // The tab strip is in the editor behind the home, so the state is asserted
+  // rather than the pixels: the new file is the active tab.
+  await expect(page.getByTestId(`tab-${name}`)).toHaveAttribute('data-active', 'true');
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -48,9 +50,12 @@ for (const theme of ['light', 'dark'] as const) {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme: theme });
     await openEditor(page);
-    await openWorkspacePanels(page, ['sidebar', 'code']);
+    await openFilesView(page);
     await openFile(page, 'short.pcd');
     await openFile(page, 'a-rather-long-file-name-for-a-tab.pcd');
+    // The tab strip lives in the editor, which the home hides: measuring needs
+    // the drawing on screen.
+    await returnToEditor(page);
 
     const boxes = await measure(page);
     expect(boxes.length).toBeGreaterThanOrEqual(2);
@@ -71,9 +76,10 @@ test('a narrow viewport still keeps every close cross inside its tab', async ({ 
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 420, height: 720 });
   await openEditor(page);
-  await openWorkspacePanels(page, ['sidebar']);
+  await openFilesView(page);
   await openFile(page, 'narrow.pcd');
   await openFile(page, 'second-narrow-file.pcd');
+  await returnToEditor(page);
   const boxes = await measure(page);
   for (const box of boxes) {
     expect(box.close!.right, `${box.name} cross inside the tab outline`).toBeLessThanOrEqual(box.outline!.right + 0.5);

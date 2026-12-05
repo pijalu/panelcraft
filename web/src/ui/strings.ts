@@ -677,6 +677,8 @@ const EN = {
   "containers": "containers",
   "Loading the file…": "Loading the file…",
   "Diagrams": "Diagrams",
+  "Drawings": "Drawings",
+  "Workspace views": "Workspace views",
   "Diagram actions": "Diagram actions",
   "Search diagrams": "Search diagrams",
   "New diagram": "New diagram",

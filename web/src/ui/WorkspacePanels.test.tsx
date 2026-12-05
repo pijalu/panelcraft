@@ -93,7 +93,7 @@ describe('panel header chrome', () => {
   it('shows the panel explanation behind an info icon beside the title', () => {
     render(
       <PanelHost
-        id="sidebar"
+        id="flows"
         dock="left"
         onMove={vi.fn()}
         onClose={vi.fn()}
@@ -104,9 +104,9 @@ describe('panel header chrome', () => {
         <p>Tree</p>
       </PanelHost>,
     );
-    const trigger = screen.getByTestId('panel-info-sidebar');
+    const trigger = screen.getByTestId('panel-info-flows');
     const description = document.getElementById(trigger.getAttribute('aria-describedby')!);
-    expect(trigger.getAttribute('aria-label')).toBe('Files panel information');
+    expect(trigger.getAttribute('aria-label')).toBe('Flow Steps panel information');
     expect(description?.textContent).toBe('Browser files live only in this browser.');
     expect(trigger.getAttribute('title')).toBe('Browser files live only in this browser.');
     // The header carries it; the body holds no standing paragraph about it.

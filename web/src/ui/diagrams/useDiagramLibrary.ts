@@ -52,6 +52,12 @@ export interface DiagramLibrary {
   focusPath: string | null;
   open(path: string): void;
   back(): void;
+  /**
+   * Reveal the editor without changing the open file. Used when the reader picks
+   * something in a home view that only makes sense in the drawing — an embedded
+   * child of the active file, say — so the click lands where the answer is.
+   */
+  showEditor(): void;
   /** Create a file from `text` (a template, or the blank document) and open it. */
   create(text: string): void;
   /** Import files (or a workspace ZIP) and stay on the home. */
@@ -103,6 +109,7 @@ export function useDiagramLibrary(args: DiagramLibraryArgs): DiagramLibrary {
   }, [view]);
 
   const back = (): void => setView('diagrams');
+  const showEditor = (): void => setView('editor');
 
   const create = (text: string): void => {
     const path = freeDiagramPath(args.manager);
@@ -137,6 +144,7 @@ export function useDiagramLibrary(args: DiagramLibraryArgs): DiagramLibrary {
     focusPath: args.activePath,
     open,
     back,
+    showEditor,
     create,
     importFiles,
     openFile,

@@ -16,7 +16,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
 import { seedCode } from './lib/seed';
 import { gotoHome, openEditor, reloadEditor } from './lib/startup';
-import { openWorkspacePanels } from './lib/panels';
+import { openFilesView } from './lib/panels';
 import { packZip } from '../web/src/workspace/zip/zip';
 
 const DOC = `pcd 1.0
@@ -151,6 +151,12 @@ test.describe('Diagrams home', () => {
     const src = await card(page, 'warehouse.pcd').locator('img').getAttribute('src');
     expect(src?.startsWith('data:image/svg+xml')).toBe(true);
     expect(external(), 'no external request').toEqual([]);
+    // Two drawings side by side, which is the state the round's report was about:
+    // switching drawings happens here, not by opening a panel in the drawing.
+    await capture(page, 'diagrams-home-cards-light');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await capture(page, 'diagrams-home-cards-dark');
+    await page.emulateMedia({ colorScheme: 'light' });
   });
 
   test('Open adds one file and goes straight to the editor', async ({ page }) => {
@@ -196,13 +202,14 @@ test.describe('Diagrams home', () => {
 
   test('an empty workspace explains itself instead of showing an empty grid', async ({ page }) => {
     await openEditor(page);
-    await openWorkspacePanels(page, ['sidebar']);
+    await openFilesView(page);
     // Row actions appear on hover (a quiet row is a readable row).
     await page.getByTestId('tree-row-untitled.pcd').hover();
     await page.getByTestId('tree-del-untitled.pcd').click();
     await page.getByTestId('tree-del-confirm-untitled.pcd').click();
     await expect(page.getByTestId('tree-row-untitled.pcd')).toHaveCount(0);
-    await back(page).click();
+    // Deleting the last file already ended on the home; the grid is one press away.
+    await page.getByTestId('diagrams-view-cards').click();
     await expect(page.getByTestId('diagrams-empty')).toHaveText('No diagrams yet. Create one, or import files.');
     await expect(page.getByTestId('diagrams-grid')).toHaveCount(0);
     await capture(page, 'diagrams-home-empty-light');

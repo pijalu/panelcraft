@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
 import { openEditor, reloadEditor } from './lib/startup';
-import { openAppGroup, openWorkspacePanels } from './lib/panels';
+import { openAppGroup, openFilesView, openWorkspacePanels, returnToEditor } from './lib/panels';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -83,11 +83,13 @@ test('F-14: opening and switching files never re-positions', async ({ page }) =>
   await expect(page.locator('.cm-content')).toContainText('position a (');
   const before = await transforms(page);
 
-  // add a second file, then switch back and forth
+  // Add a second file (a file action: home, Files view), then switch back and forth.
+  await openFilesView(page);
   await page.getByTestId('tree-new-file').click();
   const input = page.getByTestId('tree-create-input');
   await input.fill('other.pcd');
   await input.press('Enter');
+  await returnToEditor(page);
   await seedDoc(page, 'pcd 1.0\n\nsystem z "Z"\n');
   await expect(canvas.locator('g.pc-obj')).toHaveCount(1);
   await page.getByTestId('tab-untitled.pcd').click();

@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
 import { openEditor, reloadEditor } from './lib/startup';
-import { openWorkspacePanels } from './lib/panels';
+import { openFilesView, openWorkspacePanels, returnToEditor } from './lib/panels';
 import { seedCode } from './lib/seed';
 
 async function replaceCode(page: Page, text: string): Promise<void> {
@@ -19,10 +19,13 @@ async function seedDoc(page: Page, text: string): Promise<void> {
 }
 
 async function seedFile(page: Page, path: string, text: string): Promise<void> {
-  await openWorkspacePanels(page);
+  // Creating is a file action (home, Files view); editing happens in the drawing.
+  await openFilesView(page);
   await page.getByTestId('tree-new-file').click();
   await page.getByTestId('tree-create-input').fill(path);
   await page.getByTestId('tree-create-input').press('Enter');
+  await returnToEditor(page);
+  await openWorkspacePanels(page, ['code', 'props']);
   await replaceCode(page, text);
 }
 
@@ -199,7 +202,7 @@ api -> shared.psp as importedLink
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-obj[data-id="shared.psp"]')).toHaveClass(/pc-ghost/);
   await expectSeparated(page);
-  for (const panel of ['sidebar', 'code', 'props']) {
+  for (const panel of ['code', 'props']) {
     await page.getByTestId(`panel-menu-${panel}`).click();
     await page.getByTestId(`close-${panel}`).click();
   }

@@ -96,6 +96,7 @@ function mount(props: Partial<Parameters<typeof DiagramsHome>[0]> & { entries: D
       activePath={props.activePath ?? null}
       onOpen={handlers.onOpen}
       onNew={handlers.onNew}
+      files={props.files ?? null}
       onImport={handlers.onImport}
       onOpenFile={handlers.onOpenFile}
     />,
@@ -125,6 +126,7 @@ describe('DiagramsHome', () => {
         activePath={null}
         onOpen={vi.fn()}
         onNew={vi.fn()}
+        files={null}
         onImport={vi.fn()}
         onOpenFile={vi.fn()}
       />,
@@ -228,6 +230,70 @@ describe('DiagramsHome', () => {
     expect(document.activeElement).toBe(card('c.pcd'));
   });
 
+});
+
+describe('DiagramsHome views', () => {
+  it('shows file management in the Files view, not on a card', async () => {
+    mount({
+      entries: catalogOf({ 'a.pcd': DOC }),
+      files: (
+        <button type="button" data-testid="pane-marker">
+          tree
+        </button>
+      ),
+    });
+    await flush();
+    // Drawings is the view that answers "which drawing?" and it is the one the
+    // home opens on, so the tree is present but not shown.
+    expect(screen.queryByTestId('diagrams-files')).toBeNull();
+    expect(screen.getByTestId('diagrams-grid')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('diagrams-view-files'));
+    expect(screen.getByTestId('diagrams-files')).toBeTruthy();
+    expect(screen.getByTestId('pane-marker')).toBeTruthy();
+    expect(screen.queryByTestId('diagrams-grid')).toBeNull();
+  });
+
+  it('keeps each view honest about which one is showing', async () => {
+    mount({ entries: catalogOf({ 'a.pcd': DOC }) });
+    await flush();
+    const cards = screen.getByTestId('diagrams-view-cards');
+    const files = screen.getByTestId('diagrams-view-files');
+    expect(cards.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(files);
+    expect(files.getAttribute('aria-pressed')).toBe('true');
+    expect(cards.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(cards);
+    expect(cards.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('diagrams-grid')).toBeTruthy();
+    // A card opens a drawing; rename, duplicate and delete belong to the file
+    // view, so no card carries a file action of its own.
+    expect(screen.queryAllByTestId(/^card-action-/)).toHaveLength(0);
+  });
+
+  it('keeps the drawing-only controls out of the Files view', async () => {
+    mount({ entries: catalogOf({ 'a.pcd': DOC }) });
+    await flush();
+    // Search and New/Open/Import act on drawings; showing them over the tree
+    // would offer a search field that cannot filter what is on screen.
+    expect(screen.getByTestId('diagrams-search')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('diagrams-view-files'));
+    expect(screen.queryByTestId('diagrams-search')).toBeNull();
+    expect(screen.queryByTestId('diagrams-new')).toBeNull();
+    expect(screen.queryByTestId('diagrams-import')).toBeNull();
+    // …and the switch itself stays, so the way back needs no extra step.
+    fireEvent.click(screen.getByTestId('diagrams-view-cards'));
+    expect(screen.getByTestId('diagrams-search')).toBeTruthy();
+  });
+
+  it('keeps the arrival focus on the search field after a visit to the Files view', async () => {
+    const first = mount({ entries: catalogOf({ 'a.pcd': DOC }) });
+    await flush();
+    fireEvent.click(screen.getByTestId('diagrams-view-files'));
+    first.unmount();
+    mount({ entries: catalogOf({ 'a.pcd': DOC }) });
+    await flush();
+    expect(document.activeElement).toBe(screen.getByLabelText('Search diagrams'));
+  });
 });
 
 describe('DiagramsHome new diagram', () => {

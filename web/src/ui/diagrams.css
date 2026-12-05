@@ -112,7 +112,7 @@
 }
 
 .diagrams-action.primary {
-  color: #ffffff;
+  color: var(--pc-on-accent);
   background: var(--pc-accent);
   border-color: var(--pc-accent);
   font-weight: 600;
@@ -129,6 +129,55 @@
   padding: 32px 0;
   color: var(--pc-muted);
   font-size: var(--pc-text-md);
+}
+
+/* Drawings / Files: one press to switch, so neither view hides the other. The
+   pair reads as a segmented control — the chosen view is the filled one. */
+.diagrams-views {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  background: var(--pc-panel-bg);
+  border: 1px solid var(--pc-panel-border);
+  border-radius: var(--pc-radius-sm);
+}
+
+.diagrams-view {
+  min-height: var(--pc-control-min);
+  padding: 0 14px;
+  font: inherit;
+  font-size: var(--pc-text-md);
+  color: var(--pc-muted);
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--pc-radius-sm) - 1px);
+  cursor: pointer;
+}
+
+.diagrams-view:hover {
+  color: var(--pc-fg);
+}
+
+.diagrams-view[aria-pressed='true'] {
+  color: var(--pc-fg);
+  background: var(--pc-surface);
+  box-shadow: inset 0 0 0 1px var(--pc-border);
+  font-weight: 600;
+}
+
+.diagrams-view:focus-visible {
+  outline: 2px solid var(--pc-accent);
+  outline-offset: 1px;
+}
+
+/* The Files view fills the home's column: the tree scrolls inside it, and the
+   home itself keeps a single scroller so the two never fight. */
+.diagrams-files {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
 }
 
 .diagrams-grid {

@@ -57,11 +57,6 @@ function useLayoutShortcuts(togglePanel: (panel: PanelId) => void): void {
       const key = e.key.toLowerCase();
       const panelShortcut = e.altKey && key === 'p';
       if (!panelShortcut && inTextEntry(e.target)) return;
-      if (!e.altKey && key === 'b') {
-        e.preventDefault();
-        togglePanel('sidebar');
-        return;
-      }
       if (!e.altKey && key === 'j') {
         e.preventDefault();
         togglePanel('code');

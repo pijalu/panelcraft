@@ -5,7 +5,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/preact';
 import type { WorkspaceManager } from '../workspace/workspace';
-import { defaultLayout, openPanel, type UiLayout } from './uiLayout';
+import { PANELS, defaultLayout, openPanel, type UiLayout } from './uiLayout';
+
+/** Every panel open, in table order — the state a wide screen settles into. */
+const ALL_OPEN = PANELS.map(() => 'open');
 import { useUiLayout } from './useUiLayout';
 
 function managerWith(layout: UiLayout) {
@@ -41,15 +44,15 @@ describe('useUiLayout (UX-02)', () => {
     const { manager } = managerWith(stored);
     const { result } = renderHook(() => useUiLayout(manager, true, 0));
     act(() => {
-      for (const panel of ['sidebar', 'flows', 'palette', 'code', 'props'] as const) {
+      for (const panel of PANELS) {
         result.current.openPanel(panel);
         result.current.movePanel(panel, 'left');
       }
     });
-    expect(Object.values(result.current.layout.panels)).toEqual(['open', 'open', 'open', 'open', 'open']);
+    expect(Object.values(result.current.layout.panels)).toEqual(ALL_OPEN);
     await act(async () => {});
     act(() => { window.dispatchEvent(new Event('resize')); });
-    expect(Object.values(result.current.layout.panels)).toEqual(['open', 'open', 'open', 'open', 'open']);
+    expect(Object.values(result.current.layout.panels)).toEqual(ALL_OPEN);
   });
 
   it('ignores a transient resize blip so screenshots or metric overrides cannot collapse the workspace', async () => {
@@ -59,7 +62,7 @@ describe('useUiLayout (UX-02)', () => {
     const { manager } = managerWith(stored);
     const { result } = renderHook(() => useUiLayout(manager, true, 0));
     act(() => {
-      for (const panel of ['sidebar', 'flows', 'palette', 'code', 'props'] as const) {
+      for (const panel of PANELS) {
         result.current.openPanel(panel);
       }
     });
@@ -81,14 +84,14 @@ describe('useUiLayout (UX-02)', () => {
     const { manager } = managerWith(stored);
     const { result } = renderHook(() => useUiLayout(manager, true, 0));
     act(() => {
-      for (const panel of ['sidebar', 'flows', 'palette', 'code', 'props'] as const) {
+      for (const panel of PANELS) {
         result.current.openPanel(panel);
       }
     });
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 640 });
     act(() => { window.dispatchEvent(new Event('resize')); });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
-    expect(Object.values(result.current.layout.panels)).not.toEqual(['open', 'open', 'open', 'open', 'open']);
+    expect(Object.values(result.current.layout.panels)).not.toEqual(ALL_OPEN);
   });
 
   it('starts a fresh profile with Code open beside the canvas on a wide screen', () => {
@@ -97,7 +100,6 @@ describe('useUiLayout (UX-02)', () => {
     const { manager } = managerWith(undefined as unknown as UiLayout);
     const { result } = renderHook(() => useUiLayout(manager, false, 0));
     expect(result.current.layout.panels).toEqual({
-      sidebar: 'collapsed',
       flows: 'collapsed',
       palette: 'collapsed',
       code: 'open',

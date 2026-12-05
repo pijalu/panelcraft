@@ -74,7 +74,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(right).toBeVisible();
     await expect(page.getByTestId('dock-left').locator('.panel-rail-group')).toHaveCount(1);
     await expect(page.getByTestId('dock-right').locator('.panel-rail-group')).toHaveCount(1);
-    await expect(left.getByTestId('rail-sidebar')).toBeVisible();
+    // Files is no longer a panel of the drawing, so the left rail holds one tab.
     await expect(left.getByTestId('rail-flows')).toBeVisible();
     await expect(right.getByTestId('rail-code')).toBeVisible();
     await expect(right.getByTestId('rail-props')).toBeVisible();
@@ -89,7 +89,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     await left.getByTestId('expand-flows').click();
     await expect(page.getByTestId('panel-title-flows')).toBeVisible();
-    await expect(page.getByTestId('rail-sidebar')).toBeVisible();
     await expect(page.getByTestId('rail-flows')).toHaveCount(0);
   });
 }

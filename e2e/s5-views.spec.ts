@@ -8,7 +8,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
 import { openEditor } from './lib/startup';
-import { openAppGroup, openWorkspacePanels } from './lib/panels';
+import { openAppGroup, openFilesView, openWorkspacePanels, returnToEditor } from './lib/panels';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -110,11 +110,14 @@ test('S5: quick search Ctrl+P — jump within file and across files (FR-W6)', as
   expect(t).not.toBe('translate(0 0) scale(1)');
 
   // ---- cross-file jump -------------------------------------------------------
+  // A second file: created on the home's Files view, then authored in the editor.
+  await openFilesView(page);
   await page.getByTestId('tree-new-file').click();
   const input = page.getByTestId('tree-create-input');
   await input.fill('svc.pcd');
   await input.press('Enter');
   await expect(page.getByTestId('tab-svc.pcd')).toHaveAttribute('data-active', 'true');
+  await returnToEditor(page);
   await seedDoc(page, DOC2);
   await expect(canvas.locator('g.pc-obj')).toHaveCount(2);
 

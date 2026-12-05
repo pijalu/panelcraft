@@ -1,30 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Files-panel defects closed together (bugs.md): blank names must be refused with a
-// reason, the template gallery must have a file to start in when no tab is open, a
-// collapsed rail must sit at its dock's outer edge, and the panel header must own
-// both the collapse chevron and the storage explanation (as an info tooltip) while
-// the create actions become quiet icon buttons.
+// Files defects closed together (bugs.md): blank names must be refused with a
+// reason, the template gallery must have a file to start in when no tab is open,
+// a collapsed rail must sit at its dock's outer edge, and the Files view must
+// name its storage and offer named, reachable create actions.
+//
+// The Files panel is gone from the drawing: the tree is a view of the home, so
+// every scenario here goes there to manage files.
 import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
 import { openEditor } from './lib/startup';
-import { chooseAppMenu } from './lib/panels';
+import { chooseAppMenu, openAppGroup, openFilesView, openWorkspacePanels } from './lib/panels';
 
 async function ready(page: Page): Promise<void> {
   await openEditor(page);
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
-}
-
-/** Open a panel that is collapsed (or already open) and wait for its host. */
-async function showPanel(page: Page, panel: 'sidebar' | 'flows' | 'palette' | 'code' | 'props'): Promise<void> {
-  if ((await page.getByTestId(`panel-title-${panel}`).count()) === 0) {
-    await chooseAppMenu(page, `view-panel-${panel}`);
-  }
-  await expect(page.getByTestId(`panel-title-${panel}`)).toBeVisible();
-}
-
-async function openFiles(page: Page): Promise<void> {
-  await showPanel(page, 'sidebar');
-  await expect(page.getByTestId('file-tree')).toBeVisible();
 }
 
 const box = async (page: Page, testId: string) => {
@@ -33,10 +23,88 @@ const box = async (page: Page, testId: string) => {
   return value;
 };
 
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the drawing keeps the width the Files column held (${colorScheme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme });
+    await ready(page);
+    await openWorkspacePanels(page);
+
+    // Nothing in the drawing claims to be the file browser…
+    await expect(page.getByTestId('files-pane')).toHaveCount(0);
+    await expect(page.getByTestId('rail-sidebar')).toHaveCount(0);
+    // …and the shell has no Files column to reserve: the canvas follows the left
+    // dock directly instead of a second column that is always there.
+    const sidebarWidth = await page.getByTestId('app-shell').evaluate((el) =>
+      getComputedStyle(el).getPropertyValue('--pc-sidebar-w').trim());
+    expect(sidebarWidth).toBe('');
+    const dock = await box(page, 'dock-left');
+    const canvas = await box(page, 'canvas');
+    expect(canvas.x).toBeGreaterThan(dock.x + dock.width - 1);
+    await capture(page, `bugs4-editor-no-files-${colorScheme}`);
+  });
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`a narrow window arrives with the drawing on the stage (${colorScheme})`, async ({ page }) => {
+    // A small window is a way of arriving, so this is a fresh profile at that
+    // size: the shell recovers a layout for the width it has and the side panels
+    // sit in rails, which is what leaves the drawing the whole stage.
+    await page.setViewportSize({ width: 680, height: 820 });
+    await page.emulateMedia({ colorScheme });
+    await openEditor(page);
+    await expect(page.getByTestId('canvas')).toBeVisible();
+    await expect(page.getByTestId('files-pane')).toHaveCount(0);
+    await expect(page.getByTestId('rail-sidebar')).toHaveCount(0);
+    const canvas = await box(page, 'canvas');
+    expect(canvas.width).toBeGreaterThan(560);
+    await capture(page, `bugs4-editor-narrow-${colorScheme}`);
+  });
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`New asks how to start before it writes a file (${colorScheme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    await expect(page.getByTestId('diagrams-home')).toBeVisible();
+    const before = await page.locator('[data-testid^="diagrams-card-"]').count();
+    await page.getByTestId('diagrams-new').click();
+
+    // Every way to start is one press, and nothing has been written yet: the
+    // file is created with the chosen text, so there is no empty drawing to open
+    // and then fill in.
+    const dialog = page.getByTestId('new-diagram-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Start from a template');
+    for (const template of ['blank', 'c4', 'flow', 'mermaid'] as const) {
+      await expect(page.getByTestId(`new-template-${template}`)).toBeVisible();
+    }
+    expect(await page.locator('[data-testid^="diagrams-card-"]').count()).toBe(before);
+    await capture(page, `bugs4-template-chooser-${colorScheme}`);
+    await page.getByTestId('new-diagram-cancel').click();
+  });
+}
+
+test('the View menu offers the panels the shell has, and no Files panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  // Fewer panels open than the menu can offer, so the entries are live rather
+  // than a list of disabled rows.
+  await openWorkspacePanels(page, ['code']);
+  await page.getByTestId('app-menu').click();
+  await openAppGroup(page, 'menu-group-layout');
+  for (const panel of ['flows', 'palette', 'code', 'props'] as const) {
+    await expect(page.getByTestId(`view-panel-${panel}`)).toHaveCount(1);
+  }
+  await expect(page.getByTestId('view-panel-sidebar')).toHaveCount(0);
+  await capture(page, 'bugs4-view-menu-panels');
+});
+
 test('a blank or whitespace-only file name is refused with a reason', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await ready(page);
-  await openFiles(page);
+  await openFilesView(page);
 
   await page.getByTestId('tree-new-file').click();
   const input = page.getByTestId('tree-create-input');
@@ -55,17 +123,18 @@ test('a blank or whitespace-only file name is refused with a reason', async ({ p
   await input.fill('  spaced.pcd  ');
   await input.press('Enter');
   await expect(page.getByTestId('tree-row-spaced.pcd')).toBeVisible();
-  await expect(page.getByTestId('tab-spaced.pcd')).toBeVisible();
+  // The tab strip belongs to the editor behind the home, so the state is the
+  // contract here: the new file is the active tab whether or not it is on screen.
+  await expect(page.getByTestId('tab-spaced.pcd')).toHaveAttribute('data-active', 'true');
 });
 
 test('starting from a template with no open file creates the file it belongs to', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await ready(page);
-  await openFiles(page);
 
+  // The gallery belongs to the canvas, so this scenario stays in the editor.
   await page.getByTestId('tab-close-untitled.pcd').click();
   await expect(page.getByTestId('empty-state')).toBeVisible();
-  console.log('TABS', await page.evaluate(() => [...document.querySelectorAll('[data-testid^="tab-"]')].map((el) => el.getAttribute('data-testid'))), 'DIALOG', await page.getByTestId('diverged-dialog').count());
   // No file is open, so the code buffer must not claim one is.
   await expect(page.locator('[data-testid^="tab-close-"]')).toHaveCount(0);
 
@@ -74,13 +143,15 @@ test('starting from a template with no open file creates the file it belongs to'
   // The template lands in a named file that opens, and the three objects reach the
   // canvas — instead of a buffer nobody saved plus a divergence against the file
   // that was just closed.
-  await expect(page.getByTestId('tab-diagram.pcd')).toBeVisible();
   await expect(page.getByTestId('tab-diagram.pcd')).toHaveAttribute('data-active', 'true');
-  await expect(page.getByTestId('tree-row-diagram.pcd')).toBeVisible();
   await expect(page.locator('g.pc-obj')).toHaveCount(3);
   await expect(page.getByTestId('diverged-dialog')).toHaveCount(0);
   await expect(page.getByTestId('empty-state')).toHaveCount(0);
   await capture(page, 'bugs-files-template-no-file');
+
+  // …and it is a real file: the Files view lists it.
+  await openFilesView(page);
+  await expect(page.getByTestId('tree-row-diagram.pcd')).toBeVisible();
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -88,21 +159,19 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme });
     await ready(page);
-    // Mixed left dock: Files and Shapes open, Flow Steps collapsed between them in
-    // panel order — the state that used to push the rail into the middle.
-    await showPanel(page, 'sidebar');
-    await showPanel(page, 'palette');
+    // Mixed left dock: Shapes open, Flow Steps collapsed after it in panel order —
+    // the state that used to push the rail into the middle.
+    await openWorkspacePanels(page, ['palette']);
     await expect(page.getByTestId('rail-flows')).toBeVisible();
 
     const dockLeft = await box(page, 'dock-left');
     const railLeft = await box(page, 'collapsed-rail-left');
-    const files = await box(page, 'panel-title-sidebar');
+    const shapes = await box(page, 'panel-title-palette');
     expect(Math.abs(railLeft.x - dockLeft.x)).toBeLessThanOrEqual(1);
-    expect(railLeft.x + railLeft.width).toBeLessThanOrEqual(files.x + 1);
+    expect(railLeft.x + railLeft.width).toBeLessThanOrEqual(shapes.x + 1);
 
     // Mixed right dock: Properties open, Code collapsed.
-    await showPanel(page, 'props');
-    await showPanel(page, 'code');
+    await openWorkspacePanels(page, ['props']);
     await page.getByTestId('collapse-code').click();
     await expect(page.getByTestId('rail-code')).toBeVisible();
 
@@ -114,41 +183,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`the header owns the collapse chevron and the storage info icon (${colorScheme})`, async ({ page }) => {
+  test(`the Files view names its storage and offers named create actions (${colorScheme})`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme });
     await ready(page);
-    await openFiles(page);
+    await openFilesView(page);
 
-    // The chevron shares the title row and sits between the title and the ⋮ menu.
-    const header = await box(page, 'panel-title-sidebar');
-    const chevron = await box(page, 'collapse-sidebar');
-    const actions = await box(page, 'panel-menu-sidebar');
-    expect(Math.abs(chevron.y - header.y)).toBeLessThan(header.height);
-    expect(chevron.x).toBeGreaterThanOrEqual(header.x + header.width - 1);
-    expect(chevron.x + chevron.width).toBeLessThanOrEqual(actions.x + 1);
-    // Collapsing from the header keeps the keyboard contract: focus lands on the rail.
-    await page.getByTestId('collapse-sidebar').click();
-    await expect(page.getByTestId('expand-sidebar')).toBeFocused();
-    await page.getByTestId('expand-sidebar').click();
-    await expect(page.getByTestId('file-tree')).toBeVisible();
-
-    // The storage explanation moved behind an info icon beside the title: a button
-    // with a name, a description, and the same text as its tooltip.
-    const info = page.getByTestId('panel-info-sidebar');
-    await expect(info).toHaveAttribute('aria-label', 'Files panel information');
-    const descriptionId = await info.getAttribute('aria-describedby');
-    const description = descriptionId === null ? '' : await page.locator(`#${descriptionId}`).innerText();
-    expect(description.length).toBeGreaterThan(20);
-    await expect(page.getByTestId('panel-info-sidebar-tooltip')).toHaveText(description);
-    // Nothing announces storage only on hover: the label stays visible too.
-    await expect(page.getByTestId('workspace-storage')).toBeVisible();
+    // Storage identity is visible text in the view, not a hover-only hint.
+    const storage = page.getByTestId('workspace-storage');
+    await expect(storage).toBeVisible();
+    expect((await storage.innerText()).length).toBeGreaterThan(4);
     await expect(page.locator('.storage-hint')).toHaveCount(0);
-    await capture(page, `bugs-files-panel-header-${colorScheme}`);
-    // Keyboard focus opens the same explanation hover does.
-    await info.focus();
-    await expect(page.getByTestId('panel-info-sidebar-tooltip')).toBeVisible();
-    await capture(page, `bugs-files-panel-info-${colorScheme}`);
 
     // Create actions are icon buttons with names and tooltips, at the 32 px floor.
     for (const [testId, name] of [['tree-new-file', 'New file'], ['tree-new-folder', 'New folder']] as const) {
@@ -159,9 +204,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(size.width).toBeGreaterThanOrEqual(32);
       expect(size.height).toBeGreaterThanOrEqual(32);
     }
+    await capture(page, `bugs-files-view-storage-${colorScheme}`);
 
-    // A panel without an explanation shows no info icon.
-    await showPanel(page, 'props');
+    // A page-sized surface is scanned as a page: the tree, its tools and the
+    // storage text all have to pass the same rules as the rest of the shell.
+    const violations = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(violations.violations).toEqual([]);
+
+    // The view switch is the only chrome the tree needs, and the drawing has no
+    // storage explanation of its own to keep.
+    await page.getByTestId('diagrams-view-cards').click();
+    await chooseAppMenu(page, 'view-panel-props');
     await expect(page.getByTestId('panel-info-props')).toHaveCount(0);
   });
 }

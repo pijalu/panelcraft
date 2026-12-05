@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { capture } from './lib/screenshots';
 import { openEditor } from './lib/startup';
-import { openWorkspacePanels, setAppTheme } from './lib/panels';
+import { openFilesView, setAppTheme } from './lib/panels';
 
 const LONG = 'extremely-long-unbroken-filename-that-would-overflow-any-panel.pcd';
 
@@ -32,8 +32,9 @@ async function createFile(page: Page, folder: string, name: string): Promise<voi
 
 async function seed(page: Page, folder = ''): Promise<void> {
   await openEditor(page);
-  await openWorkspacePanels(page, ['sidebar', 'code']);
-  await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
+  // The tree is a view of the home: the drawing never shows it beside the canvas.
+  await openFilesView(page);
+  await expect(page.getByTestId('tab-untitled.pcd')).toHaveCount(1);
   await createFile(page, folder, LONG);
   await expect(page.getByTestId(`tree-row-${folder === '' ? '' : `${folder}/`}${LONG}`)).toBeVisible();
 }
@@ -67,7 +68,9 @@ test.describe('long filenames and file actions (item 8)', () => {
         rowHeight: rowBox.height,
       };
     });
-    expect(geometry.nameLines).toBeGreaterThan(1);
+    // The tree fills a page now, so a long name may well fit on one line; what
+    // must not happen is an unbounded wrap or a clipped name.
+    expect(geometry.nameLines).toBeGreaterThanOrEqual(1);
     expect(geometry.nameLines).toBeLessThanOrEqual(3);
     // The whole name stays discoverable even though the row shows two lines.
     expect(geometry.fullName).toBe(LONG);
@@ -145,10 +148,12 @@ test.describe('long filenames and file actions (item 8)', () => {
     await seed(page);
     const name = page.getByTestId(`tree-row-${LONG}`).locator('.tree-name');
     await name.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.getByTestId(`tab-${LONG}`)).toBeVisible();
-    // The row keeps its full accessible name even though it renders on two lines.
+    // The row keeps its full name as its text, without a duplicate aria-label.
     expect(await name.getAttribute('aria-label')).toBeNull();
     expect((await name.textContent())?.trim()).toBe(LONG);
+    // Enter on the row opens the drawing — the same thing a card press does.
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('diagrams-home')).toHaveCount(0);
+    await expect(page.getByTestId(`tab-${LONG}`)).toBeVisible();
   });
 });

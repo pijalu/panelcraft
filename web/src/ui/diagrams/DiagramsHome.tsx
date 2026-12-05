@@ -38,6 +38,8 @@ export interface DiagramsHomeProps {
   activePath: string | null;
   onOpen(path: string): void;
   onNew(text: string): void;
+  /** The Files view: the workspace tree with its own create/rename/delete actions. */
+  files: ComponentChildren;
   onImport(files: FileList | null): void;
   onOpenFile(files: FileList | null): void;
 }
@@ -118,6 +120,78 @@ function useCardKeyboard(
   };
 }
 
+/** Which view of the workspace the home is showing. */
+export type HomeView = 'cards' | 'files';
+
+/**
+ * Cards or Files. The two answer different questions — "which drawing?" and
+ * "which files?" — and choosing one is a single press, so neither hides the
+ * other. Files is where the tree's own actions live; a card carries none.
+ */
+function HomeViews(props: { view: HomeView; onChange(next: HomeView): void }): ComponentChildren {
+  const views: readonly { id: HomeView; label: string }[] = [
+    { id: 'cards', label: s('Drawings') },
+    { id: 'files', label: s('Files') },
+  ];
+  return (
+    <div class="diagrams-views" role="group" aria-label={s('Workspace views')}>
+      {views.map((view) => (
+        <button
+          key={view.id}
+          type="button"
+          class="diagrams-view"
+          data-testid={`diagrams-view-${view.id}`}
+          aria-pressed={props.view === view.id}
+          onClick={() => props.onChange(view.id)}
+        >
+          {view.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The card grid, or the sentence that explains why it is empty. */
+function HomeGrid(props: {
+  shown: DiagramEntry[];
+  total: number;
+  query: string;
+  previews: DiagramPreviewStore;
+  theme: PreviewTheme;
+  activePath: string | null;
+  cards: { current: Map<string, HTMLButtonElement> };
+  onKeyDown: (event: KeyboardEvent) => void;
+  onOpen(path: string): void;
+}): ComponentChildren {
+  if (props.shown.length === 0) {
+    return (
+      <p class="diagrams-empty" data-testid="diagrams-empty" role="status">
+        {props.total === 0
+          ? s('No diagrams yet. Create one, or import files.')
+          : s('No diagram matches “{query}”.', { query: props.query })}
+      </p>
+    );
+  }
+  return (
+    <ul class="diagrams-grid" data-testid="diagrams-grid" aria-label={s('Diagrams')} onKeyDown={props.onKeyDown}>
+      {props.shown.map((entry) => (
+        <PreviewCard
+          key={entry.path}
+          entry={entry}
+          state={props.previews.state(requestFor(entry, props.theme))}
+          active={entry.path === props.activePath}
+          register={(path, element) => {
+            if (element === null) props.cards.current.delete(path);
+            else props.cards.current.set(path, element);
+          }}
+          onOpen={props.onOpen}
+          onVisible={() => props.previews.request(requestFor(entry, props.theme))}
+        />
+      ))}
+    </ul>
+  );
+}
+
 /** Search, New, Open and Import — the row that starts a visit to the home. */
 function HomeActions(props: {
   query: string;
@@ -185,6 +259,7 @@ function HomeActions(props: {
 
 export function DiagramsHome(props: DiagramsHomeProps): ComponentChildren {
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<HomeView>('cards');
   const [newOpen, setNewOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const cards = useRef(new Map<string, HTMLButtonElement>());
@@ -229,42 +304,38 @@ export function DiagramsHome(props: DiagramsHomeProps): ComponentChildren {
               : s('Reading the workspace…')}
           </p>
         </header>
-        <HomeActions
-          query={query}
-          onQuery={(value) => setQuery(value)}
-          searchRef={searchRef}
-          fileRef={fileRef}
-          importRef={importRef}
-          onNew={() => setNewOpen(true)}
-          onOpenFile={props.onOpenFile}
-          onImport={props.onImport}
-        />
-        {shown.length === 0 ? (
-          <p class="diagrams-empty" data-testid="diagrams-empty" role="status">
-            {total === 0 ? s('No diagrams yet. Create one, or import files.') : s('No diagram matches “{query}”.', { query })}
-          </p>
+        <HomeViews view={view} onChange={setView} />
+        {view === 'files' ? (
+          <div class="diagrams-files" data-testid="diagrams-files">
+            {props.files}
+          </div>
         ) : (
-          <ul
-            class="diagrams-grid"
-            data-testid="diagrams-grid"
-            aria-label={s('Diagrams')}
-            onKeyDown={onKeyDown}
-          >
-            {shown.map((entry) => (
-              <PreviewCard
-                key={entry.path}
-                entry={entry}
-                state={props.previews.state(requestFor(entry, props.theme))}
-                active={entry.path === props.activePath}
-                register={(path, element) => {
-                  if (element === null) cards.current.delete(path);
-                  else cards.current.set(path, element);
-                }}
-                onOpen={props.onOpen}
-                onVisible={() => props.previews.request(requestFor(entry, props.theme))}
-              />
-            ))}
-          </ul>
+          <>
+            {/* Search and New/Open/Import are about drawings, so they belong to
+                the view that shows drawings. The Files view carries its own
+                actions on the tree, where they apply to the file they affect. */}
+            <HomeActions
+              query={query}
+              onQuery={(value) => setQuery(value)}
+              searchRef={searchRef}
+              fileRef={fileRef}
+              importRef={importRef}
+              onNew={() => setNewOpen(true)}
+              onOpenFile={props.onOpenFile}
+              onImport={props.onImport}
+            />
+            <HomeGrid
+              shown={shown}
+              total={total}
+              query={query}
+              previews={props.previews}
+              theme={props.theme}
+              activePath={props.activePath}
+              cards={cards}
+              onKeyDown={onKeyDown}
+              onOpen={props.onOpen}
+            />
+          </>
         )}
       </div>
       {newOpen ? (

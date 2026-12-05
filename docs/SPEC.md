@@ -88,9 +88,10 @@ play mode, exports PNG/SVG for docs.
 ### 4.1 Workspace & files (FR-W)
 
 * **FR-W1** Virtual file tree with folders and `.pcd` files; create, rename, delete,
-  move (drag & drop), duplicate. Row actions stay reachable at any panel width: a
-  long name wraps to two clamped lines (full name in the tooltip) instead of pushing
-  the buttons out of view, and the row offers the same actions in a context menu
+  move (drag & drop), duplicate. The tree is a view of the Diagrams home rather than a
+  panel of the drawing, so it gets the full page width; row actions stay reachable at any
+  width: a long name wraps to two clamped lines (full name in the tooltip) instead of
+  pushing the buttons out of view, and the row offers the same actions in a context menu
   (right-click, `Shift+F10`/context-menu key) for pointer, touch and keyboard use.
 * **FR-W2** Multi-tab editing; unsaved-changes indicator; autosave (see FR-S1).
 * **FR-W3** Per-file import: `.pcd`, `.mmd`/`.mermaid` (mermaid text), `.txt` (treated as mermaid).
@@ -296,8 +297,9 @@ IcePanel-style visual storytelling over the static diagram.
   files and non-regular files are not exposed. Strong revisions reject stale writes rather
   than overwriting external edits. Writable mode requires a loopback listener and is a
   local single-user feature, not authenticated or multi-user storage.
-* **FR-S7** Direct directory access: **Open directory…** is offered in the Files panel
-  (and the application menu) whenever the browser supports directory picking. Selection
+* **FR-S7** Direct directory access: **Open directory…** is offered in the Files view of
+  the Diagrams home (and the application menu) whenever the browser supports directory
+  picking. Selection
   requires an explicit gesture and a secure context; the page never opens a picker on its
   own at startup. Cancellation or load failure preserves the current workspace. A chosen
   handle is remembered, and later startups reuse it silently only while read/write
@@ -305,7 +307,7 @@ IcePanel-style visual storytelling over the static diagram.
   **Reconnect local folder…** asks for permission from that click. Leaving a native folder
   for browser storage is explicit (**Use browser storage**) and never copies files
   between backends. Save conflicts and other failures remain visible and are never
-  reported as saved. The active backend is always named in the Files panel, and the
+  reported as saved. The active backend is always named in the Files view, and the
   clear-data dialog names the files it really deletes.
 * **FR-S8** Optional local Git: `serve -local DIR -storage-type git` opens or initializes
   a standalone non-bare repository at exactly `DIR`, retaining filesystem confinement,

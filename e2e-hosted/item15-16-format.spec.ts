@@ -5,7 +5,7 @@
 // the local one — must support them.
 import { expect, test, type Page } from '@playwright/test';
 import { openApp, setDocument, shoot } from './lib/hosted';
-import { openWorkspacePanels } from '../e2e/lib/panels';
+import { openFilesView, openWorkspacePanels, returnToEditor } from '../e2e/lib/panels';
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM7 7h10v10H7z"/></svg>';
 const B64 = Buffer.from(SVG).toString('base64');
@@ -59,6 +59,8 @@ api -> db
 
 /** Create a workspace file at the root and give it `text`. */
 async function seedFile(page: Page, name: string, text: string): Promise<void> {
+  // Files are created in the home's Files view; the drawing is where they are edited.
+  await openFilesView(page);
   await page.getByTestId('tree-new-file').click();
   const input = page.getByTestId('tree-create-input');
   await input.fill(name);
@@ -66,6 +68,7 @@ async function seedFile(page: Page, name: string, text: string): Promise<void> {
   // Wait for the new file to be the *active* tab: a visible tab that is not
   // selected would take the next edit into the previous document.
   await expect(page.getByTestId(`tab-${name}`)).toHaveAttribute('data-active', 'true');
+  await returnToEditor(page);
   await openWorkspacePanels(page, ['code']);
   await setDocument(page, text);
 }
@@ -89,7 +92,7 @@ test.describe('item 15 — project icons on the hosted build', () => {
 test.describe('item 16 — drill-down on the hosted build', () => {
   test('a system opens its container diagram and the breadcrumbs walk back', async ({ page }) => {
     await openApp(page);
-    await openWorkspacePanels(page, ['sidebar', 'props']);
+    await openWorkspacePanels(page, ['props']);
     await seedFile(page, 'context.pcd', CONTEXT);
     await seedFile(page, 'shop.pcd', CONTAINERS);
 

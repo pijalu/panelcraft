@@ -9,7 +9,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
 import { openEditor } from './lib/startup';
-import { openWorkspacePanels, setAppTheme } from './lib/panels';
+import { openFilesView, openWorkspacePanels, returnToEditor, setAppTheme } from './lib/panels';
 import { seedCode } from './lib/seed';
 
 const CONTEXT = `pcd 1.0
@@ -51,10 +51,13 @@ handler -> repo
 `;
 
 async function seedFile(page: Page, path: string, text: string): Promise<void> {
+  // Creating is a file action (home, Files view); the text is authored in the editor.
+  await openFilesView(page);
   await page.getByTestId('tree-new-file').click();
   const input = page.getByTestId('tree-create-input');
   await input.fill(path);
   await input.press('Enter');
+  await returnToEditor(page);
   await seedCode(page, text);
 }
 

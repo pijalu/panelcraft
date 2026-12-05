@@ -6,7 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
 import { ensureEditor, openEditor } from './lib/startup';
-import { openWorkspacePanels } from './lib/panels';
+import { openFilesView, openWorkspacePanels, returnToEditor } from './lib/panels';
 import { seedCode } from './lib/seed';
 
 const DOC = `pcd 1.0
@@ -175,10 +175,12 @@ test.describe('dedicated presentation URL anchor', () => {
     // A second file supplies the switch below. Creating a file activates it, so
     // land back on the document under test first: the click that follows must be
     // a real file change, not a no-op that would leave the anchor in place.
-    await openWorkspacePanels(page, ['sidebar']);
+    await openFilesView(page);
     await page.getByTestId('tree-new-file').click();
     await page.getByTestId('tree-create-input').fill('other.pcd');
     await page.getByTestId('tree-create-input').press('Enter');
+    // Back to the drawing: the file switch under test happens in its tab strip.
+    await returnToEditor(page);
     await expect(page.getByTestId('tab-other.pcd')).toBeVisible();
     await expect(page.locator('.cm-content')).toContainText('pcd 1.0');
     await page.getByTestId('tab-untitled.pcd').click();

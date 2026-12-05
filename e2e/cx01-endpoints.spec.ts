@@ -109,7 +109,6 @@ for (const theme of ['light', 'dark'] as const) {
     await openEditor(page);
     await seedDoc(page);
     await page.getByTestId('collapse-palette').click();
-    await page.getByTestId('collapse-sidebar').click();
     const canvas = page.getByTestId('canvas');
     const editor = page.locator('.cm-content');
     await selectLink(page);

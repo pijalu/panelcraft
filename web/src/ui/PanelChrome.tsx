@@ -10,7 +10,7 @@ import { s, type StringKey } from './strings';
 
 export interface RailProps {
   /** Panel id — drives the test ids and aria wiring. */
-  id: 'sidebar' | 'flows' | 'palette' | 'code' | 'props';
+  id: 'flows' | 'palette' | 'code' | 'props';
   /** Catalog key for the human label used in the rail text and accessible name. */
   labelKey: StringKey;
   onExpand: () => void;

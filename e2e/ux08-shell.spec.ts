@@ -16,7 +16,7 @@ async function ready(page: Page, scheme: (typeof SCHEMES)[number]): Promise<void
   await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   await setAppTheme(page, scheme);
   await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
-  await openWorkspacePanels(page, ['sidebar', 'palette', 'flows', 'code', 'props']);
+  await openWorkspacePanels(page, ['palette', 'flows', 'code', 'props']);
 }
 
 test.describe('UX08-WP03 shell surfaces', () => {

@@ -13,6 +13,9 @@
   /* N5 (M7): muted text must clear AA 4.5:1 on bg AND surface — was #6b7280 (4.47:1 on surface) */
   --pc-muted: #575e69;
   --pc-accent: #2563eb;
+  /* Text and icons drawn ON the accent fill. White clears AA on the light accent;
+     the dark accent is a light blue, so it needs dark ink instead. */
+  --pc-on-accent: #ffffff;
   /* F-12 link-type colour hints (AA on bg/surface for 1.5px non-text strokes) */
   --pc-info: #0f766e;
   --pc-warn: #a93b16;
@@ -122,6 +125,7 @@
   /* N5 (M7): 6.36:1 on surface (was #9ca3af — fine on bg, kept ratio headroom) */
   --pc-muted: #a9b1ba;
   --pc-accent: #60a5fa;
+  --pc-on-accent: #14161a;
   --pc-info: #5eead4;
   --pc-warn: #fca88a;
   --pc-border: #374151;
@@ -217,7 +221,6 @@ body {
   flex-direction: column;
   height: 100vh;
   /* F-10: panel widths are layout state (uiLayout.ts writes these vars) */
-  --pc-sidebar-w: 200px;
   --pc-palette-w: 168px;
   --pc-code-w: 360px;
   --pc-props-w: 232px;
@@ -2088,13 +2091,45 @@ marker .pc-arrow[fill='none'] {
 
 /* file tree sidebar */
 .sidebar {
-  width: var(--pc-sidebar-w, 200px);
   flex: none;
   border-right: 1px solid var(--pc-panel-border);
   background: var(--pc-panel-bg);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+}
+
+/* The same tree as a page: it fills the surface it is given instead of taking a
+   fixed column, because here it *is* the content. */
+.files-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.files-page > .file-tree {
+  flex: 1;
+  min-height: 0;
+  /* A row's actions sit at its trailing edge, so an unbounded page would put
+     them a screen away from the name they act on. The list keeps a readable
+     measure the way a page-sized list of documents does. */
+  width: 100%;
+  max-width: 720px;
+  overflow: auto;
+}
+
+/* What the current backend means for the files, in the reader's words, under the
+   label that names it. */
+.file-storage-explanation {
+  margin: 0;
+  padding: 0 var(--pc-space-2) var(--pc-space-2);
+  color: var(--pc-muted);
+  font-size: var(--pc-text-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .storage-label {
@@ -2105,11 +2140,14 @@ marker .pc-arrow[fill='none'] {
   overflow-wrap: anywhere;
 }
 
-/* Files-panel storage controls: quiet, always keyboard reachable, and readable
-   at narrow dock widths (the hint wraps instead of clipping). */
+/* Files storage controls: quiet, always keyboard reachable, and readable
+   at narrow dock widths (the hint wraps instead of clipping). The tree is a view
+   of the home now, so the row can be as wide as the page — each button keeps its
+   own width there instead of stretching into a form-field-wide bar. */
 .storage-actions {
   display: flex;
-  flex-direction: column;
+  flex-flow: row wrap;
+  align-items: center;
   gap: var(--pc-space-1, 4px);
   padding: 0 var(--pc-space-2) var(--pc-space-2);
 }
@@ -2481,6 +2519,12 @@ marker .pc-arrow[fill='none'] {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
+}
+
+/* Each choice is a row of one list: the cards share the dialog's width instead of
+   sizing to their own hint text, so the four starting points read as one set. */
+.new-diagram-list .empty-card {
+  width: 100%;
 }
 
 .dialog-text {
@@ -4381,10 +4425,6 @@ marker .pc-arrow[fill='none'] {
 .panel-left,
 .panel-right {
   height: 100%;
-}
-
-.panel-host[data-panel='sidebar'] {
-  width: var(--pc-sidebar-w);
 }
 
 .panel-host[data-panel='flows'] {

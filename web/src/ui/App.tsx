@@ -131,20 +131,45 @@ function findLink(snap: Snapshot | null) {
   return snap.links.find((l) => l.id === id) ?? null;
 }
 
-/** Independent browser-local file tree; closing it never touches workspace tabs. */
+/**
+ * The workspace file tree with its storage controls: the one place files are
+ * created, renamed, duplicated, moved and deleted. It has one shape — a page
+ * that fills the surface it is given — because the only surface it is given is
+ * the Diagrams home's Files view: the drawing itself carries no Files panel.
+ */
 function FilesPane(props: {
   manager: WorkspaceManager;
   version: number;
   embedded: ReturnType<typeof useEmbeddedTree>;
   activeRef: DocumentRef | null;
+  /**
+   * Open a file *and* show it. Choosing a file here is choosing a drawing, so it
+   * leaves the home for the editor exactly like pressing its card does.
+   */
+  onOpenPath: (path: string) => void;
+  /**
+   * Open an embedded node. A child of the open file only exists inside the
+   * drawing, so choosing one has to reveal the editor — otherwise the click
+   * changes a selection the reader cannot see.
+   */
   onOpenRef: (ref: DocumentRef) => void;
+  onShowEditor: () => void;
   storage: StorageControls;
 }) {
   return (
-    <aside class="sidebar" aria-label={s('Workspace files')}>
-      {/* The host header names the panel and holds its controls; the body starts
-          with the storage label, then the tree. */}
+    <aside
+      class="files-page"
+      aria-label={s('Workspace files')}
+      data-testid="files-pane"
+    >
+      {/* Which backend holds the files, and what that means for them. The label is
+          short and the explanation sits under it as ordinary visible text: backend
+          identity is never hover-only, and it is not hidden from a reader who is
+          about to switch it. */}
       <StorageLabel kind={props.manager.storageKind} label={props.manager.storageLabel} />
+      <p class="file-storage-explanation" data-testid="storage-explanation">
+        {storageExplanation(props.manager.storageKind)}
+      </p>
       <StorageActions
         kind={props.manager.storageKind}
         nativeSupported={props.storage.nativeSupported}
@@ -159,8 +184,11 @@ function FilesPane(props: {
         embedded={props.embedded}
         embeddedRoot={props.activeRef?.root ?? props.manager.activePath}
         activeRef={props.activeRef}
-        onOpenRef={props.onOpenRef}
-        onOpen={(path) => props.manager.openFile(path)}
+        onOpenRef={(ref) => {
+          props.onOpenRef(ref);
+          props.onShowEditor();
+        }}
+        onOpen={props.onOpenPath}
       />
     </aside>
   );
@@ -260,32 +288,6 @@ function CanvasTopRow(props: {
         onReorder={(from, to) => props.manager.moveTabAt(from, to)}
       />
     </>
-  );
-}
-
-/** Independent Files browser (or its rail). */
-function SidebarSlot(props: {
-  ui: ReturnType<typeof useUiLayout>;
-  manager: WorkspaceManager;
-  version: number;
-  embedded: ReturnType<typeof useEmbeddedTree>;
-  activeRef: DocumentRef | null;
-  onOpenRef: (ref: DocumentRef) => void;
-  storage: StorageControls;
-}) {
-  return slot(
-    props.ui.layout.panels.sidebar === 'collapsed',
-    'sidebar',
-    'files',
-    () => props.ui.togglePanel('sidebar'),
-    <FilesPane
-      manager={props.manager}
-      version={props.version}
-      embedded={props.embedded}
-      activeRef={props.activeRef}
-      onOpenRef={props.onOpenRef}
-      storage={props.storage}
-    />,
   );
 }
 
@@ -639,24 +641,13 @@ function bodyPanels(
   p: BodyProps,
   ctrl: CanvasController | null,
 ): Record<PanelId, ComponentChildren> {
-  const { ws, canvas, code, ui, player, activePath, source, embedded, placement } = p;
+  const { ws, canvas, code, ui, player, activePath, source, placement } = p;
   // A virtual Default edit selects its custom copy before the async file writer
   // reparses it. Read that pending source for both flow surfaces so the new
   // selection never makes the properties editor unmount between keystrokes.
   const pendingFlowText = p.flowEdit.session.read();
   const flowDoc = pendingFlowText === source.text ? p.doc : (parseForEditor(pendingFlowText) ?? p.doc);
   return {
-    sidebar: (
-      <SidebarSlot
-        ui={ui}
-        manager={ws.manager}
-        version={ws.version}
-        embedded={embedded}
-        activeRef={source.ref}
-        onOpenRef={p.onOpenRef}
-        storage={p.storage}
-      />
-    ),
     flows: flowsSlot({
       ui,
       canvas,
@@ -815,12 +806,7 @@ function AppBody(p: {
   }, [flowChoice]);
   const gallery = useGalleryPrompt();
   const content = bodyPanels({ ...p, flowEdit }, ctrl);
-  // One explanation per panel header: the storage wording lives beside the Files
-  // title instead of occupying the top of the panel as a standing paragraph.
-  const panelInfo: Partial<Record<PanelId, PanelInfo>> = {
-    sidebar: { text: storageExplanation(ws.manager.storageKind) },
-  };
-  const docked = (dock: DockId) => dockedPanels(dock, ui, content, panelInfo);
+  const docked = (dock: DockId) => dockedPanels(dock, ui, content, {});
   return (
     <div class="app-body" data-drawer={drawer === null ? undefined : 'open'}>
       {drawer !== null && (
@@ -1131,7 +1117,7 @@ return (
         onResetDiagramLayout={onResetDiagramLayout}
         {...(library.view === 'editor' ? { onBack: library.back } : {})}
       />
-      <DiagramsLayer library={library} workspaceName={manager.name} ready={ws.ready}>
+      <DiagramsLayer library={library} workspaceName={manager.name} ready={ws.ready} files={<FilesPane manager={ws.manager} version={ws.version} embedded={embedded} activeRef={source.ref} onOpenPath={library.open} onOpenRef={setDocRef} onShowEditor={library.showEditor} storage={storage} />}>
       <AppBody
         ws={ws}
         canvas={canvas}

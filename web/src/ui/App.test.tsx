@@ -33,7 +33,9 @@ describe('App shell + palette (WP9)', () => {
 
     const left = screen.getByTestId('collapsed-rail-left');
     const right = screen.getByTestId('collapsed-rail-right');
-    expect(left.querySelectorAll('[data-testid="rail-sidebar"], [data-testid="rail-flows"], [data-testid="rail-palette"]')).toHaveLength(3);
+    // Files is not a panel of the drawing any more: three rails became two.
+    expect(left.querySelectorAll('[data-testid="rail-sidebar"]')).toHaveLength(0);
+    expect(left.querySelectorAll('[data-testid="rail-flows"], [data-testid="rail-palette"]')).toHaveLength(2);
     expect(right.querySelectorAll('[data-testid="rail-props"]')).toHaveLength(1);
     expect(screen.getByTestId('code-pane')).not.toBeNull();
     expect(screen.getByTestId('dock-left').querySelectorAll('.panel-rail-group')).toHaveLength(1);
@@ -157,7 +159,7 @@ async function mountReady() {
   await act(async () => {
     await new Promise((r) => setTimeout(r, 0)); // storage fallback macrotask → setReady
   });
-  for (const panel of ['sidebar', 'palette', 'code', 'props']) {
+  for (const panel of ['palette', 'code', 'props']) {
     const expand = screen.queryByTestId(`expand-${panel}`);
     if (expand) fireEvent.click(expand);
   }
@@ -165,6 +167,17 @@ async function mountReady() {
   svg.getBoundingClientRect = () =>
     ({ x: 0, y: 0, left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600, toJSON: () => ({}) }) as DOMRect;
   return { container, svg };
+}
+
+/**
+ * The Files view of the Diagrams home: the only surface that shows the workspace
+ * tree. The drawing carries no Files panel, so every file action starts here.
+ */
+function openFilesView(): void {
+  // A fresh load starts on the home; only an open drawing shows Back.
+  const back = screen.queryByTestId('back-to-diagrams');
+  if (back !== null) fireEvent.click(back);
+  fireEvent.click(screen.getByTestId('diagrams-view-files'));
 }
 
 /** The code view's EditorView (single instance in the App shell). */
@@ -183,6 +196,7 @@ describe('workspace chrome (M3)', () => {
 
   it('renders file tree with the welcome file + tab strip', async () => {
     await mountReady();
+    openFilesView();
     expect(screen.getByTestId('tree-row-untitled.pcd')).not.toBeNull();
     expect(screen.getByTestId('tab-untitled.pcd')).not.toBeNull();
     expect(screen.getByTestId('tab-untitled.pcd').getAttribute('data-active')).toBe('true');
@@ -190,6 +204,7 @@ describe('workspace chrome (M3)', () => {
 
   it('new file: toolbar input → creates file, opens tab', async () => {
     await mountReady();
+    openFilesView();
     fireEvent.click(screen.getByTestId('tree-new-file'));
     const input = screen.getByTestId('tree-create-input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'arch.pcd' } });
@@ -201,6 +216,7 @@ describe('workspace chrome (M3)', () => {
 
   it('click a tree row opens that file (tab activates)', async () => {
     const { svg } = await mountReady();
+    openFilesView();
     // create a second file via the toolbar
     fireEvent.click(screen.getByTestId('tree-new-file'));
     const input = screen.getByTestId('tree-create-input') as HTMLInputElement;
@@ -216,6 +232,7 @@ describe('workspace chrome (M3)', () => {
 
   it('rename via ✎ → input → Enter updates the path (tab retargets)', async () => {
     await mountReady();
+    openFilesView();
     fireEvent.click(screen.getByTestId('tree-ren-untitled.pcd'));
     const input = screen.getByTestId('tree-rename-input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'welcome.pcd' } });
@@ -227,12 +244,14 @@ describe('workspace chrome (M3)', () => {
 
   it('duplicate copies the file', async () => {
     await mountReady();
+    openFilesView();
     fireEvent.click(screen.getByTestId('tree-dup-untitled.pcd'));
     expect(screen.getByTestId('tree-row-untitled copy.pcd')).not.toBeNull();
   });
 
   it('delete is two-step: first click shows confirm, second removes', async () => {
     await mountReady();
+    openFilesView();
     fireEvent.click(screen.getByTestId('tree-del-untitled.pcd'));
     expect(screen.getByTestId('tree-del-confirm-untitled.pcd')).not.toBeNull();
     expect(screen.getByTestId('tree-row-untitled.pcd')).not.toBeNull();
@@ -244,6 +263,7 @@ describe('workspace chrome (M3)', () => {
 
   it('new folder appears with a folder row', async () => {
     await mountReady();
+    openFilesView();
     fireEvent.click(screen.getByTestId('tree-new-folder'));
     const input = screen.getByTestId('tree-create-input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'docs' } });
@@ -253,6 +273,7 @@ describe('workspace chrome (M3)', () => {
 
   it('tab close button closes the tab', async () => {
     await mountReady();
+    openFilesView();
     fireEvent.click(screen.getByTestId('tree-new-file'));
     const input = screen.getByTestId('tree-create-input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'temp.pcd' } });
@@ -290,8 +311,8 @@ describe('workspace chrome (M3)', () => {
     fireEvent.click(screen.getByTestId('clear-confirm-btn'));
     // Clearing a real backend is asynchronous; success alone closes the dialog.
     await waitFor(() => expect(screen.queryByTestId('clear-dialog')).toBeNull());
-    const sidebarRail = screen.queryByTestId('expand-sidebar');
-    if (sidebarRail) fireEvent.click(sidebarRail);
+    // The tree is the only place that names the files, and it lives on the home.
+    openFilesView();
     expect(screen.getByTestId('tree-row-untitled.pcd')).not.toBeNull();
     await act(async () => {});
     expect(svg.querySelectorAll('g.pc-obj')).toHaveLength(0);
@@ -399,6 +420,7 @@ describe('Files panel names and the no-file gallery', () => {
 
   it('refuses a blank create name, keeps the input open and says why', async () => {
     await mountReady();
+    openFilesView();
     fireEvent.click(screen.getByTestId('tree-new-file'));
     const input = screen.getByTestId('tree-create-input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: '   ' } });
@@ -417,6 +439,7 @@ describe('Files panel names and the no-file gallery', () => {
 
   it('trims surrounding whitespace instead of refusing a typed name', async () => {
     await mountReady();
+    openFilesView();
     fireEvent.click(screen.getByTestId('tree-new-file'));
     const input = screen.getByTestId('tree-create-input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: '  spaced.pcd  ' } });
@@ -427,6 +450,7 @@ describe('Files panel names and the no-file gallery', () => {
 
   it('a blank or whitespace-only rename keeps the old name', async () => {
     await mountReady();
+    openFilesView();
     fireEvent.click(screen.getByTestId('tree-ren-untitled.pcd'));
     const input = screen.getByTestId('tree-rename-input') as HTMLInputElement;
     fireEvent.input(input, { target: { value: '   ' } });
@@ -437,6 +461,7 @@ describe('Files panel names and the no-file gallery', () => {
 
   it('starting from a template with no open file creates the file it belongs to', async () => {
     const { svg } = await mountReady();
+    openFilesView();
     // Close the last tab: the gallery appears and no file is open any more.
     fireEvent.click(screen.getByTestId('tab-close-untitled.pcd'));
     await act(async () => {});
@@ -482,10 +507,10 @@ describe('dock rail geometry', () => {
   }
 
   it('keeps a left-dock rail before every open panel', async () => {
-    await mountReady(); // Files + Shapes open, Flow Steps collapsed
-    // Files open, Flow Steps collapsed, Shapes open: the rail holds Flow Steps and
-    // must hug the outer (left) edge instead of landing between the two open panels.
-    expect(childIds('left')).toEqual(['rail', 'panel:sidebar', 'panel:palette']);
+    await mountReady(); // Shapes open, Flow Steps collapsed
+    // Shapes open, Flow Steps collapsed: the rail must hug the outer (left) edge
+    // instead of landing between the two.
+    expect(childIds('left')).toEqual(['rail', 'panel:palette']);
   });
 
   it('keeps a right-dock rail after every open panel', async () => {
@@ -499,8 +524,11 @@ describe('dock rail geometry', () => {
     await mountReady();
     // Dock Files at the bottom, then Shapes, then collapse Shapes: the rail now
     // belongs to the bottom dock and must sit at that dock's leading (left) edge.
-    fireEvent.click(screen.getByTestId('panel-menu-sidebar'));
-    fireEvent.click(screen.getByTestId('dock-sidebar-bottom'));
+    // Flow Steps starts collapsed (a labelled rail), so open it before docking.
+    fireEvent.click(screen.getByTestId('expand-flows'));
+    await act(async () => {});
+    fireEvent.click(screen.getByTestId('panel-menu-flows'));
+    fireEvent.click(screen.getByTestId('dock-flows-bottom'));
     await act(async () => {});
     fireEvent.click(screen.getByTestId('panel-menu-palette'));
     fireEvent.click(screen.getByTestId('dock-palette-bottom'));
@@ -508,6 +536,40 @@ describe('dock rail geometry', () => {
     fireEvent.click(screen.getByTestId('collapse-palette'));
     await act(async () => {});
     // Left edge of the bottom strip, mirroring the left dock above it.
-    expect(childIds('bottom')).toEqual(['rail', 'panel:sidebar']);
+    expect(childIds('bottom')).toEqual(['rail', 'panel:flows']);
+  });
+});
+
+describe('where the workspace files live', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  afterEach(cleanup);
+
+  it('renders the tree on the home, never beside the drawing', async () => {
+    await mountReady();
+    // Opening every panel of the drawing still shows no Files panel: the tree is
+    // not one of the drawing's surfaces.
+    expect(screen.queryByTestId('files-pane')).toBeNull();
+    expect(screen.queryByTestId('rail-sidebar')).toBeNull();
+    expect(screen.queryByTestId('expand-sidebar')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('diagrams-view-files'));
+    const pane = screen.getByTestId('files-pane');
+    expect(pane.className).toBe('files-page');
+    expect(screen.getByTestId('diagrams-home')).not.toBeNull();
+    // Backend identity is never hidden from the reader who manages the files.
+    const storage = screen.getByTestId('workspace-storage');
+    expect(pane.contains(storage)).toBe(true);
+  });
+
+  it('leaves the freed width to the canvas', async () => {
+    const { container } = await mountReady();
+    const shell = container.querySelector('.app-shell') as HTMLElement;
+    // The column variable the Files panel used to define is gone, so nothing
+    // reserves its width and the canvas takes the space.
+    expect(shell.style.getPropertyValue('--pc-sidebar-w')).toBe('');
+    expect(shell.style.getPropertyValue('--pc-code-w')).not.toBe('');
   });
 });

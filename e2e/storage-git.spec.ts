@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startLocalWorkspaceServer } from './lib/localServer';
 import { openDiagramFromHome, reloadEditor } from './lib/startup';
-import { chooseAppMenu, openWorkspacePanels, setAppTheme } from './lib/panels';
+import { chooseAppMenu, openFilesView, returnToEditor, setAppTheme } from './lib/panels';
 import { seedCode } from './lib/seed';
 import { capture } from './lib/screenshots';
 
@@ -35,9 +35,10 @@ test('server Git: content commits, historical preview, forward restore, and relo
     writeFileSync(file, 'pcd 1.0\nsystem shop "Before"\n');
     await page.goto(server.url);
     await openDiagramFromHome(page);
-    await openWorkspacePanels(page, ['sidebar', 'code']);
+    await openFilesView(page);
     await expect(page.getByTestId('workspace-storage')).toHaveText('Server storage: Git repository');
     await page.getByTestId('tree-row-main.pcd').locator('.tree-name').click();
+    await returnToEditor(page);
     await seedCode(page, 'pcd 1.0\nsystem shop "First version"\n');
     await expect.poll(() => readFileSync(file, 'utf8')).toContain('First version');
     await expect(page.getByTestId('status-pill')).toHaveText(/^Saved/);
@@ -64,7 +65,6 @@ test('server Git: content commits, historical preview, forward restore, and relo
     expect(readFileSync(file, 'utf8')).toContain('First version');
 
     await reloadEditor(page);
-    await openWorkspacePanels(page, ['sidebar', 'code']);
     await expect(page.locator('.cm-content')).toContainText('First version');
     await setAppTheme(page, 'dark');
     await chooseAppMenu(page, 'tb-versions');

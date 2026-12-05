@@ -14,7 +14,7 @@ async function mountReady(): Promise<void> {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
-  for (const panel of ['sidebar', 'code', 'props']) {
+  for (const panel of ['code', 'props']) {
     // Code opens by default (no rail to expand); the others start collapsed.
     const expand = screen.queryByTestId(`expand-${panel}`);
     if (expand) fireEvent.click(expand);
@@ -34,24 +34,25 @@ describe('UX-03 independent workspace browser panels', () => {
   });
   afterEach(cleanup);
 
-  it('keeps the dirty active tab and code buffer when Files closes and reopens', async () => {
+  it('keeps the dirty active tab and code buffer across a visit to the Files view', async () => {
     await mountReady();
     const view = codeView();
     act(() => {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'pcd 1.0\nsystem' } });
     });
-    choosePanelAction('sidebar', 'close-sidebar');
+    // The tree is a view of the home now: reaching it must not disturb the
+    // drawing that is still open in the editor behind it.
+    fireEvent.click(screen.getByTestId('diagrams-view-files'));
     await act(async () => {
       await new Promise((resolve) => requestAnimationFrame(resolve));
     });
-    expect(screen.queryByTestId('file-tree')).toBeNull();
+    expect(screen.getByTestId('file-tree')).not.toBeNull();
     expect(screen.getByTestId('tab-untitled.pcd')).not.toBeNull();
-    expect(document.activeElement).toBe(screen.getByTestId('app-menu'));
     expect(view.state.doc.toString()).toBe('pcd 1.0\nsystem');
     expect(screen.queryByTestId('diverged-dialog')).toBeNull();
 
-    chooseAppMenu('view-panel-sidebar');
-    expect(screen.getByTestId('file-tree')).not.toBeNull();
+    fireEvent.click(screen.getByTestId('diagrams-view-cards'));
+    expect(screen.getByTestId('tab-untitled.pcd')).not.toBeNull();
     expect(view.state.doc.toString()).toBe('pcd 1.0\nsystem');
   });
 
@@ -74,10 +75,12 @@ describe('UX-03 independent workspace browser panels', () => {
     chooseAppMenu('view-panel-flows');
     fireEvent.click(screen.getByTestId('flow-row-main'));
     expect(screen.getByTestId('flow-steps')).not.toBeNull();
-    expect(screen.getByTestId('file-tree')).not.toBeNull();
+    expect(screen.getByTestId('code-pane')).not.toBeNull();
 
-    choosePanelAction('sidebar', 'close-sidebar');
+    // Opening the Files view on the home leaves the Flow Steps editor mounted.
+    fireEvent.click(screen.getByTestId('diagrams-view-files'));
     expect(screen.getByTestId('flow-steps')).not.toBeNull();
+    fireEvent.click(screen.getByTestId('diagrams-view-cards'));
     choosePanelAction('flows', 'dock-flows-right');
     expect(screen.getByTestId('flow-steps')).not.toBeNull();
     choosePanelAction('flows', 'close-flows');

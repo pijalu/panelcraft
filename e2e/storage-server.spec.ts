@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startLocalWorkspaceServer } from './lib/localServer';
 import { openDiagramFromHome, reloadEditor } from './lib/startup';
-import { openWorkspacePanels, setAppTheme, chooseAppMenu } from './lib/panels';
+import { openFilesView, returnToEditor, setAppTheme, chooseAppMenu } from './lib/panels';
 import { seedCode } from './lib/seed';
 import { capture } from './lib/screenshots';
 
@@ -35,7 +35,7 @@ test('server filesystem: UI edits reconcile real files, survive reload, and resp
 
     await page.goto(server.url);
     await openDiagramFromHome(page);
-    await openWorkspacePanels(page, ['sidebar', 'code']);
+    await openFilesView(page);
     await expect(page.getByTestId('workspace-storage')).toHaveText('Server storage: Server filesystem');
     const response = await fetch(`${server.url}/api/v1/workspace`);
     const workspace = await response.json() as { tree: WorkspaceNode };
@@ -46,9 +46,12 @@ test('server filesystem: UI edits reconcile real files, survive reload, and resp
     expect(paths.some((path) => path.startsWith('.git'))).toBe(false);
 
     await page.getByTestId('tree-row-main.pcd').locator('.tree-name').click();
+    await returnToEditor(page);
     await seedCode(page, 'pcd 1.0\nsystem shop "After UI edit"\n');
     await expect.poll(() => readFileSync(join(server.directory, 'main.pcd'), 'utf8')).toContain('After UI edit');
 
+    // Creating is a file action: it lives in the Files view, not the drawing.
+    await openFilesView(page);
     await page.getByTestId('tree-new-file').click();
     await page.getByTestId('tree-create-input').fill('scratch.pcd');
     await page.getByTestId('tree-create-input').press('Enter');
@@ -72,8 +75,9 @@ test('server filesystem: UI edits reconcile real files, survive reload, and resp
     expect(readFileSync(join(server.directory, 'main.pcd'), 'utf8')).toContain('After UI edit');
 
     await reloadEditor(page);
-    await openWorkspacePanels(page, ['sidebar', 'code']);
     await expect(page.locator('.cm-content')).toContainText('After UI edit');
+    await openFilesView(page);
+    await expect(page.getByTestId('tree-row-main.pcd')).toBeVisible();
     expect(readFileSync(join(server.directory, 'nested', 'deeper', 'hidden.pcd'), 'utf8')).toContain('Hidden');
     expect(readFileSync(join(server.directory, '.git', 'config'), 'utf8')).toBe('preserve me\n');
     expect(readFileSync(join(server.directory, '.panelcraft', 'workspace.json'), 'utf8')).toContain('openTabs');
@@ -90,8 +94,9 @@ test('server filesystem: an external edit blocks stale saves and remains visible
     writeFileSync(file, 'pcd 1.0\nsystem shop "Initial"\n');
     await page.goto(server.url);
     await openDiagramFromHome(page);
-    await openWorkspacePanels(page, ['sidebar', 'code']);
+    await openFilesView(page);
     await page.getByTestId('tree-row-main.pcd').locator('.tree-name').click();
+    await returnToEditor(page);
     await expect(page.locator('.cm-content')).toContainText('Initial');
 
     writeFileSync(file, 'pcd 1.0\nsystem shop "External winner"\n');

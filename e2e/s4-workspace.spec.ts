@@ -8,7 +8,7 @@
 import { unzipSync } from 'fflate';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { chooseAppMenu, openAppGroup, openWorkspacePanels } from './lib/panels';
+import { chooseAppMenu, openAppGroup, openFilesView, openWorkspacePanels, returnToEditor } from './lib/panels';
 import { openEditor, reloadEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 import { legacyIndexedDbOnly } from './lib/storage';
@@ -97,15 +97,18 @@ test('S4: zip export → clear storage → import → identical workspace', asyn
   await page.getByTestId('clear-confirm-input').fill('DELETE');
   await page.getByTestId('clear-confirm-btn').click();
   // welcome file re-bootstrapped, canvas emptied
+  await openFilesView(page);
   await expect(page.getByTestId('tree-row-untitled.pcd')).toBeVisible();
   await expect(page.getByTestId('canvas').locator('g.pc-obj')).toHaveCount(0);
 
   // ---- re-import the ZIP → identical workspace (FR-W5) -----------------
+  await returnToEditor(page);
   await page.getByTestId('import-zip-input').setInputFiles({
     name: 'workspace.zip',
     mimeType: 'application/zip',
     buffer: Buffer.from(zip1),
   });
+  await openFilesView(page);
   await openInTree(page, 'untitled.pcd');
   const canvas = page.getByTestId('canvas');
   await expect(canvas.locator('g.pc-obj')).toHaveCount(2);

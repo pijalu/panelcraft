@@ -43,7 +43,6 @@ async function seedDoc(page: Page): Promise<void> {
   await setDoc(page, DOC);
   await expect(page.getByTestId('canvas').locator('g.pc-obj')).toHaveCount(3);
   await page.getByTestId('collapse-palette').click();
-  await page.getByTestId('collapse-sidebar').click();
 }
 
 function route(page: Page, id: string) {

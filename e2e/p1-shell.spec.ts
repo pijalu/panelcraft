@@ -16,10 +16,10 @@ test.describe.configure({ mode: 'serial' });
  * which can swallow a click aimed at the very first paint). */
 async function ready(page: import('@playwright/test').Page): Promise<void> {
   await expect(page.getByTestId('canvas')).toBeVisible();
-  await openWorkspacePanels(page);
-  // the files panel proves the workspace record was restored; the sync chip is
-  // not a reliable signal here (the code pane may start collapsed)
-  await expect(page.locator('.sidebar')).toContainText('untitled.pcd');
+  await openWorkspacePanels(page, ['flows', 'palette', 'code', 'props']);
+  // The tab strip proves the workspace record was restored; the sync chip is not
+  // a reliable signal here (the code pane may start collapsed).
+  await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
 }
 
 /** Let the (asynchronous) store write land before reloading — persistence is
@@ -48,7 +48,7 @@ test.describe('1280 px viewport', () => {
     await expect(page.getByTestId('sync-state')).toHaveAttribute('data-sync-state', 'clean');
     const before = await canvasWidth(page);
 
-    for (const id of ['sidebar', 'palette', 'code', 'props']) {
+    for (const id of ['flows', 'palette', 'code', 'props']) {
       await page.getByTestId(`collapse-${id}`).click();
       // state first (deterministic), then the DOM it must produce
       await expect(page.getByTestId('app-shell')).toHaveAttribute(
@@ -67,7 +67,7 @@ test.describe('1280 px viewport', () => {
     await settle(page);
     await reloadEditor(page);
     await expect(page.getByTestId('canvas')).toBeVisible();
-    await expect(page.getByTestId('rail-sidebar')).toBeVisible();
+    await expect(page.getByTestId('rail-flows')).toBeVisible();
     await expect(page.getByTestId('rail-palette')).toBeVisible();
     await expect(page.getByTestId('rail-props')).toBeVisible();
     await expect(page.getByTestId('rail-code')).toBeVisible();
@@ -79,20 +79,20 @@ test.describe('1280 px viewport', () => {
     await page.getByTestId('expand-palette').click();
     await expect(page.getByTestId('palette')).toBeVisible();
     await expect(page.getByTestId('rail-palette')).toHaveCount(0);
-    await expect(page.getByTestId('rail-sidebar')).toBeVisible();
+    await expect(page.getByTestId('rail-flows')).toBeVisible();
   });
 });
 
-test('F-10: keyboard shortcuts toggle sidebar / code / properties', async ({ page }) => {
+test('keyboard shortcuts toggle code and properties', async ({ page }) => {
   await openEditor(page);
   await ready(page);
   const shell = page.getByTestId('app-shell');
 
   // each shortcut flips exactly its own panel (state is the contract; the DOM
   // follows from it and is asserted through the rail)
+  // The Files panel used to own Control+B; the tree is a view of the home now,
+  // so the panel shortcuts that remain are the ones for panels that still exist.
   const combos: Array<[string, string]> = [
-    ['Control+b', 'sidebar'],
-    ['Control+b', 'sidebar'],
     ['Control+j', 'code'],
     ['Control+j', 'code'],
     ['Control+Alt+p', 'props'],
@@ -113,24 +113,25 @@ test('F-10: keyboard shortcuts toggle sidebar / code / properties', async ({ pag
 test('F-10: splitters resize a panel within its limits and persist', async ({ page }) => {
   await openEditor(page);
   await ready(page);
-  const sidebar = page.locator('.sidebar');
-  const startWidth = (await sidebar.boundingBox())!.width;
+  const props = page.locator('[data-panel="props"]');
+  const startWidth = (await props.boundingBox())!.width;
 
-  const splitter = page.getByTestId('splitter-sidebar');
+  const splitter = page.getByTestId('splitter-props');
   const box = (await splitter.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 6 });
+  // The properties dock sits on the right, so dragging left widens it.
+  await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2, { steps: 6 });
   await page.mouse.up();
 
-  const grown = (await sidebar.boundingBox())!.width;
+  const grown = (await props.boundingBox())!.width;
   expect(grown).toBeGreaterThan(startWidth);
-  // clamped: never wider than the model's max for the sidebar
+  // clamped: never wider than the model's max for the properties panel
   expect(grown).toBeLessThanOrEqual(420);
 
   await settle(page);
   await reloadEditor(page);
-  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('[data-panel="props"]')).toBeVisible();
   await expect(page.getByTestId('palette')).toBeVisible();
-  expect(Math.round((await page.locator('.sidebar').boundingBox())!.width)).toBe(Math.round(grown));
+  expect(Math.round((await page.locator('[data-panel="props"]').boundingBox())!.width)).toBe(Math.round(grown));
 });
