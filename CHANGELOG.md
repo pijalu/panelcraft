@@ -5,6 +5,35 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Fixed — a container heads itself, and its name has the room beside its icon
+
+- **A container's icon and name are one heading on its own top edge.** The icon used to be
+  centred at the top and the name centred in the middle of the box, so the two read as
+  unrelated marks — and the name sat on the content the container exists to hold. Both are
+  now painted together, on one line, as the container's caption: the icon first, the name
+  after it, clear of the members below. A container without an icon puts its name in the
+  same place, so the shape reads the same either way. Only `container` changed: a `group`
+  keeps its corner caption and a `component` keeps its centred label.
+- **The name no longer runs past the container it names.** Wrapping, auto-fit and the
+  content box each decided the name's width, and only the content box knew the name starts
+  beside the icon. A name could therefore be wrapped some 22 px wider than the room it had
+  — visible on a hand-sized container, and `Fit` on a container with an icon produced
+  exactly that box. All three now read one number, `headerIconAdvance(h)`.
+
+### Fixed — a hand-placed drawing is drawn where it says, everywhere
+
+- **A file's own `position` lines win over auto layout.** A file that placed its objects
+  by hand but carries no `layout saved` line (every file the app itself writes: the canvas
+  persists drags as `position` lines and never writes the directive) was read as an *auto*
+  layout by everything except the editor canvas. The diagram cards, the Files preview and
+  `panelcraft render` therefore ran dagre over a placed drawing and put the objects
+  somewhere the author never put them — the same file, two pictures. One rule now decides
+  for every renderer: a stated `position` is a saved layout, `layout auto <dir>` still asks
+  for a computed one, and only a document with no positions at all falls back to the
+  implicit auto `LR` layout. Covered by unit tests on the layout resolver and on a rendered
+  preview, plus a regression on the reported file proving a rename changes the name and
+  nothing else about the drawing.
+
 ### Fixed — the Diagrams home no longer edits the drawing behind it, and an external `xlink:href` is refused
 
 - **Keys pressed on the home stay on the home.** The editor is kept mounted but hidden and

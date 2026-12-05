@@ -1,5 +1,5 @@
 {
-  "irVersion": 16,
+  "irVersion": 17,
   "formatVersion": "1.0",
   "title": "Decomposition diagnostics",
   "level": "context",
@@ -9,8 +9,23 @@
       "id": "shop",
       "name": "Webshop",
       "drilldown": {
-        "kind": "linked",
-        "path": "containers/shop.pcd"
+        "path": "containers/shop.pcd",
+        "doc": {
+          "irVersion": 17,
+          "formatVersion": "1.0",
+          "level": "container",
+          "objects": [
+            {
+              "kind": "container",
+              "id": "api",
+              "name": "API",
+              "pos": {
+                "line": 10,
+                "col": 5
+              }
+            }
+          ]
+        }
       },
       "pos": {
         "line": 5,
@@ -22,11 +37,26 @@
       "id": "billing",
       "name": "Billing",
       "drilldown": {
-        "kind": "linked",
-        "path": "containers/shop.pcd"
+        "path": "containers/shop.pcd",
+        "doc": {
+          "irVersion": 17,
+          "formatVersion": "1.0",
+          "level": "container",
+          "objects": [
+            {
+              "kind": "container",
+              "id": "invoices",
+              "name": "Invoices",
+              "pos": {
+                "line": 18,
+                "col": 5
+              }
+            }
+          ]
+        }
       },
       "pos": {
-        "line": 8,
+        "line": 13,
         "col": 1
       }
     },
@@ -35,11 +65,25 @@
       "id": "shopper",
       "name": "Shopper",
       "drilldown": {
-        "kind": "linked",
-        "path": "people/shopper.pcd"
+        "path": "people/shopper.pcd",
+        "doc": {
+          "irVersion": 17,
+          "formatVersion": "1.0",
+          "objects": [
+            {
+              "kind": "component",
+              "id": "profile",
+              "name": "Profile",
+              "pos": {
+                "line": 25,
+                "col": 5
+              }
+            }
+          ]
+        }
       },
       "pos": {
-        "line": 11,
+        "line": 21,
         "col": 1
       }
     },
@@ -48,11 +92,14 @@
       "id": "api",
       "name": "API",
       "drilldown": {
-        "kind": "linked",
-        "path": "notes/readme.md"
+        "path": "notes/readme.md",
+        "doc": {
+          "irVersion": 17,
+          "formatVersion": "1.0"
+        }
       },
       "pos": {
-        "line": 14,
+        "line": 28,
         "col": 1
       }
     },
@@ -68,7 +115,7 @@
         ]
       },
       "pos": {
-        "line": 17,
+        "line": 33,
         "col": 1
       }
     }
@@ -78,7 +125,7 @@
       "from": "shop",
       "to": "billing",
       "pos": {
-        "line": 25,
+        "line": 41,
         "col": 1
       }
     }

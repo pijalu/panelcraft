@@ -20,6 +20,12 @@ export interface CanvasMenuProps {
   /** Link count in the current selection (UX08-WP08: inspect exactly one). */
   linkCount?: number;
   selection: CommandSelection;
+  /**
+   * "New sub-diagram": true when the selection is exactly one element that owns
+   * no sub-diagram yet. `selection` already says which element that is.
+   */
+  canCreateSubdiagram?: boolean;
+  onNewSubdiagram?: () => void;
   onResetDiagramLayout: () => void;
   onClose: () => void;
 }
@@ -50,7 +56,10 @@ function orderItems(ctrl: CanvasController): MenuItem[] {
 }
 
 /** Objects, edges, canvas: direct commands, then one Arrange group. */
-export function CanvasMenu({ ctrl, x, y, selectionCount, linkCount = 0, selection, onResetDiagramLayout, onClose }: CanvasMenuProps) {
+export function CanvasMenu({
+  ctrl, x, y, selectionCount, linkCount = 0, selection,
+  canCreateSubdiagram = false, onNewSubdiagram, onResetDiagramLayout, onClose,
+}: CanvasMenuProps) {
   const many = selectionCount > 1;
   // UX08-WP08: the inspector exists for exactly one object or exactly one link;
   // the menu entry and Enter share controller.openProperties().
@@ -76,6 +85,14 @@ export function CanvasMenu({ ctrl, x, y, selectionCount, linkCount = 0, selectio
       label: s('Duplicate'),
       onSelect: () => ctrl.duplicateSelected(),
       disabled: selectionCount === 0,
+    },
+    {
+      id: 'new-subdiagram',
+      label: s('New sub-diagram'),
+      // The command needs a document and a shell to open the child with; it is
+      // offered here only when there is something to act on.
+      onSelect: () => onNewSubdiagram?.(),
+      disabled: !canCreateSubdiagram || onNewSubdiagram === undefined,
     },
     {
       id: 'copy',

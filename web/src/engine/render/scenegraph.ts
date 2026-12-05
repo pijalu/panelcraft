@@ -173,6 +173,19 @@ function polylineKey(points: Polyline): string {
   return points.map((p) => `${p.x},${p.y}`).join(' ');
 }
 
+/**
+ * What a boundary caption depends on: where it is pinned, the words it shows, and
+ * the icon a container puts in front of them — a repaint that ignored the icon
+ * would leave the old glyph heading a renamed or re-iconed container.
+ */
+function captionKey(o: SceneObject): string {
+  return [
+    o.x, o.y, o.name ?? o.id, o.w,
+    (o.labelLines ?? []).join('\u0000'),
+    iconStructuralKey(o),
+  ].join('|');
+}
+
 export class SceneRenderer {
   private svg: SVGSVGElement;
   private objectsLayer: SVGGElement;
@@ -740,7 +753,7 @@ export class SceneRenderer {
       const specs = captionGlyphs(obj);
       if (specs.length === 0) continue;
       keep.add(obj.id);
-      const key = `${obj.x},${obj.y}|${obj.name ?? obj.id}|${(obj.labelLines ?? []).join('\u0000')}`;
+      const key = captionKey(obj);
       const prev = this.captionEntries.get(obj.id);
       if (prev !== undefined && prev.key === key) continue;
       prev?.g.remove();

@@ -3,7 +3,7 @@
 // Normative shape: docs/FILE-FORMAT.md §7 + docs/milestones/M1.md decisions.
 // Versioning rule: `irVersion` (int) bumps on any schema change; forward-only.
 
-export const IR_VERSION = 16;
+export const IR_VERSION = 17;
 export const FORMAT_VERSION = '1.0';
 
 /** 1-based source position attached to every statement (FILE-FORMAT §10). */
@@ -127,18 +127,11 @@ export interface Size {
 /**
  * C4 decomposition relation (IR v12, docs/FILE-FORMAT.md §3.2). Authored on
  * the parent only — the child never declares a backlink — so an edge has one
- * source of truth. The discriminant makes a linked relation and an embedded
- * child mutually exclusive values; an embedded child always carries its own
- * recursive document, never an optional `doc` that might be missing.
+ * source of truth. A subordinate diagram always travels inside the document
+ * that declares it, so there is one form and no relation that can point at a
+ * file nobody can open.
  */
-export type Drilldown = LinkedDrilldown | EmbeddedDrilldown;
-
-/** `drilldown "path.pcd"`: the child stays a separate workspace file. */
-export interface LinkedDrilldown {
-  kind: 'linked';
-  /** Workspace-relative POSIX path exactly as authored. */
-  path: string;
-}
+export type Drilldown = EmbeddedDrilldown;
 
 /**
  * `drilldown embedded "logical/path.pcd" { pcd 1.0 … }`: the child's full
@@ -146,7 +139,6 @@ export interface LinkedDrilldown {
  * path used for identity, nested resolution and export diagnostics.
  */
 export interface EmbeddedDrilldown {
-  kind: 'embedded';
   path: string;
   doc: Doc;
 }

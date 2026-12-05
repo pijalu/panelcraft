@@ -18,6 +18,57 @@ const state = (overrides: Partial<CanvasState> = {}): CanvasState => ({
   ...overrides,
 });
 
+/**
+ * The layout that exposed the rename defect (reporter's file, icon payload cut
+ * down to a still-valid SVG so the fixture stays readable): hand-placed
+ * positions including negative ones, a container sized by hand and stacked
+ * behind its members, and positions left behind by deleted ids.
+ */
+const REPORTED = `pcd 1.0
+
+person o1 "The Guy"
+container o2 "The Container"
+person o4 "Person 2"
+person o6 "Person 3"
+container o15 "Test" {
+  contains o2 o1
+  icon raven
+  size 488 288
+  z -1
+}
+
+o1 -> o2 as l3
+o2 -> o4 as l5 {
+  style {
+    route curved
+  }
+}
+o2 <-> o6 as l7 {
+  style {
+    route curved
+    sparks 3
+    speed 2
+  }
+}
+
+position o8 (312, 392)
+position o9 (270, 26)
+position o10 (170, 340)
+position o11 (47, 193)
+position o12 (68, 439)
+position o1 (-24, 96)
+position o15 (-48, 80)
+position o2 (160, 264)
+position o4 (568, 56)
+position o6 (568, 304)
+
+icon raven {
+  label "raven"
+  media "image/svg+xml"
+  text "<svg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'><path d='M2 2 L22 22'/></svg>"
+}
+`;
+
 beforeEach(() => {
   vi.restoreAllMocks();
 });
@@ -151,6 +202,26 @@ describe('canvas ⇄ file (M3 mapping)', () => {
     expect(st.objects[0]?.x).toBe(500); // stored position wins
     expect(st.objects[0]?.y).toBe(10);
     expect(st.objects[1]?.x).toBe(230); // unstored object keeps its grid slot
+  });
+
+  it('a rename changes the name and nothing else about the drawing', () => {
+    // The reporter's document: every object placed by hand, one container sized
+    // by hand, one icon, a curved/sparked link, and stray positions for ids that
+    // no longer exist. Renaming through the code view re-reads the file, so the
+    // geometry reader must hand back the very same boxes — a rename that nudges
+    // a position or re-fits a container rearranges work the author did.
+    const geometry = (text: string): string[] =>
+      pcdToState(text).objects.map((o) => `${o.id} ${o.kind} ${o.x},${o.y} ${o.w}x${o.h}`);
+    const parsed = parsePDL(REPORTED);
+    expect(parsed.doc, JSON.stringify(parsed.diagnostics)).not.toBeNull();
+    const before = geometry(REPORTED);
+    expect(before).toHaveLength(5); // a silent parse failure would compare [] with []
+    const renamed = REPORTED.replace('container o15 "Test"', 'container o15 "Test renamed"')
+      .replace('person o1 "The Guy"', 'person o1 "The Guy From Support"');
+    expect(renamed).not.toBe(REPORTED);
+    expect(geometry(renamed)).toEqual(before);
+    // the names did travel, so the comparison above is not comparing a no-op
+    expect(pcdToState(renamed).objects.map((o) => o.name)).toContain('Test renamed');
   });
 
   it('saveCanvas writes text, flags dirty, and skips identical content', () => {

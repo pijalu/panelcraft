@@ -54,7 +54,7 @@ interface FoundChild {
 function findChild(doc: Doc, declaring: string, segment: RefSegment): FoundChild | undefined {
   const candidates: Array<{ obj: Obj; path: string }> = [];
   for (const obj of doc.objects) {
-    if (obj.drilldown?.kind !== 'embedded') continue;
+    if (obj.drilldown === undefined) continue;
     const resolved = resolveDrilldown(declaring, obj.drilldown.path);
     if (!resolved.ok) continue;
     candidates.push({ obj, path: resolved.path });
@@ -63,7 +63,7 @@ function findChild(doc: Doc, declaring: string, segment: RefSegment): FoundChild
     ?? candidates.find((c) => c.obj.id === segment.objectId);
   if (match === undefined) return undefined;
   const target = match.obj.drilldown;
-  if (target?.kind !== 'embedded') return undefined;
+  if (target === undefined) return undefined;
   return {
     path: match.path,
     doc: target.doc,
@@ -74,7 +74,7 @@ function findChild(doc: Doc, declaring: string, segment: RefSegment): FoundChild
 function walkTree(rootPath: string, doc: Doc, declaring: string, segments: RefSegment[]): DocumentNode[] {
   const nodes: DocumentNode[] = [];
   for (const obj of doc.objects) {
-    if (obj.drilldown?.kind !== 'embedded') continue;
+    if (obj.drilldown === undefined) continue;
     const resolved = resolveDrilldown(declaring, obj.drilldown.path);
     if (!resolved.ok) continue;
     const child = obj.drilldown.doc;
@@ -127,9 +127,11 @@ export function writeDocument(
   next: Doc,
 ): string | null {
   if (ref.root !== rootPath) return null;
+  // The root document needs no reading: its own text is not the source of the
+  // write, so an empty or mid-typing file still takes the document as given.
+  if (ref.segments.length === 0) return printDoc(next);
   const root = parsePDL(rootText).doc;
   if (root === null) return null;
-  if (ref.segments.length === 0) return printDoc(next);
   let current = root;
   let declaring = rootPath;
   for (const segment of ref.segments.slice(0, -1)) {

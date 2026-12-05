@@ -1,5 +1,5 @@
 {
-  "irVersion": 16,
+  "irVersion": 17,
   "formatVersion": "1.0",
   "title": "Shop — system context",
   "level": "context",
@@ -20,8 +20,42 @@
       "description": "Storefront",
       "technology": "React",
       "drilldown": {
-        "kind": "linked",
-        "path": "containers/shop.pcd"
+        "path": "containers/shop.pcd",
+        "doc": {
+          "irVersion": 17,
+          "formatVersion": "1.0",
+          "title": "Shop — containers",
+          "level": "container",
+          "objects": [
+            {
+              "kind": "container",
+              "id": "api",
+              "name": "API",
+              "pos": {
+                "line": 14,
+                "col": 5
+              }
+            },
+            {
+              "kind": "container",
+              "id": "worker",
+              "name": "Worker",
+              "pos": {
+                "line": 15,
+                "col": 5
+              }
+            },
+            {
+              "kind": "container",
+              "id": "db",
+              "name": "Database",
+              "pos": {
+                "line": 16,
+                "col": 5
+              }
+            }
+          ]
+        }
       },
       "pos": {
         "line": 6,
@@ -33,7 +67,7 @@
       "id": "psp",
       "name": "Payment provider",
       "pos": {
-        "line": 11,
+        "line": 19,
         "col": 1
       }
     }
@@ -44,7 +78,7 @@
       "to": "shop",
       "label": "browses",
       "pos": {
-        "line": 13,
+        "line": 21,
         "col": 1
       }
     },
@@ -54,7 +88,7 @@
       "type": "requests",
       "label": "charges",
       "pos": {
-        "line": 14,
+        "line": 22,
         "col": 1
       }
     }
@@ -65,7 +99,7 @@
       "dir": "LR"
     },
     "pos": {
-      "line": 16,
+      "line": 24,
       "col": 1
     }
   }

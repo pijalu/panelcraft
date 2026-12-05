@@ -9,7 +9,7 @@
 
 import type { Kind } from '../model/types';
 import { isIcon } from './icons';
-import { contentHeight, rightContentReserve } from './shapes';
+import { contentHeight, headerIconAdvance, rightContentReserve } from './shapes';
 
 /**
  * Only a drawable icon reserves height (an unknown name renders nothing).
@@ -141,10 +141,15 @@ export function autoSize(
 ): { w: number; h: number; lines: string[] } {
   const lines = wrapLabel(input.text, measure);
   const widest = Math.max(...lines.map((l) => measure.measure(l).w));
+  const hasIcon = hasDrawableIcon(input.icon, input.iconResource);
+  // The icon sits in a band of its own, so it grows the box's height. The height
+  // comes first because a container's icon advance is measured on it.
+  const h = clamp(contentHeight(input.kind, lines.length, hasIcon), MIN_BOX.h, MAX_BOX.h);
+  // A container's icon shares the name's first row, so it takes width out of the
+  // name instead of height: the box must fit text *and* icon side by side.
+  const heading = input.kind === 'container' && hasIcon ? headerIconAdvance(h) : 0;
   const reserve = rightContentReserve(input.kind);
-  const w = clamp(Math.round(widest + 2 * PADDING.x + reserve), MIN_BOX.w, MAX_BOX.w);
-  // UX08-WP07: the icon has its own top band, so it grows the box's height.
-  const h = clamp(contentHeight(input.kind, lines.length, hasDrawableIcon(input.icon, input.iconResource)), MIN_BOX.h, MAX_BOX.h);
+  const w = clamp(Math.round(widest + 2 * PADDING.x + reserve + heading), MIN_BOX.w, MAX_BOX.w);
   return { w, h, lines };
 }
 

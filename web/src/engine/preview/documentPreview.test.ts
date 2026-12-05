@@ -25,6 +25,16 @@ const LIB = `pcd 1.0
 datastore orders "Orders"
 `;
 
+/** The same drawing as SOURCE, with the positions left to speak for themselves. */
+const PLACED = `pcd 1.0
+person ada "Ada"
+system web "Web"
+ada -> web : "calls"
+position ada (40, 60)
+position web (280, 60)
+`;
+
+
 const WITH_IMPORT = `pcd 1.0
 import lib as "lib.pcd"
 system shop "Shop"
@@ -62,6 +72,11 @@ function externalRefs(svg: string): string[] {
   return urls.filter((value) => !value.startsWith('#') && !value.startsWith('data:'));
 }
 
+/** The world group's transform: where the camera put the drawing. */
+function worldTranslation(svg: string): string {
+  return /class="pc-world" transform="([^"]*)"/.exec(svg)?.[1] ?? '';
+}
+
 afterEach(() => {
   document.body.textContent = '';
   delete document.documentElement.dataset.theme;
@@ -84,6 +99,23 @@ describe('read-only document preview', () => {
     expect(result.svg).not.toContain('pc-layer-overlay');
     expect(result.svg).toContain('data-static-render="true"');
     expect(result.diagnostics).toEqual([]);
+  });
+
+  it('draws a hand-placed drawing where the file says, without a layout directive', () => {
+    // A file the app itself writes: positions, no `layout saved` line. Laying it
+    // out again would put every object somewhere the author never put it, which
+    // is why the card, the export and the CLI must read the stated positions.
+    mockThemedPalette();
+    const result = renderDocumentSvg({ path: 'a.pcd', source: PLACED, width: 800, theme: 'light' });
+    expect(result.kind).toBe('svg');
+    if (result.kind !== 'svg') return;
+    expect(result.svg).toContain('data-id="ada"');
+    // The object sits at its stated place inside the world, so the frame keeps
+    // the union of the stated boxes rather than a dagre arrangement.
+    const stated = renderDocumentSvg({ path: 'a.pcd', source: SOURCE, width: 800, theme: 'light' });
+    expect(stated.kind).toBe('svg');
+    if (stated.kind !== 'svg') return;
+    expect(worldTranslation(result.svg)).toEqual(worldTranslation(stated.svg));
   });
 
   it('returns a typed invalid result instead of throwing on unparsable source', () => {

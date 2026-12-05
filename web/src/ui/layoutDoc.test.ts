@@ -50,6 +50,25 @@ describe('effectiveLayout', () => {
     expect(ev.layout).toEqual({ mode: 'saved' });
     expect(ev.positions.get('a')).toEqual({ x: 1, y: 2 });
   });
+
+  // A file that states where its objects sit is a hand-placed drawing, even
+  // without the redundant `layout saved` line: laying it out again would move
+  // the author's work, and the canvas already reads those positions.
+  it('stated positions are a saved layout, not an auto one', () => {
+    const ev = effectiveLayout(docOf('pcd 1.0\nposition a (1, 2)\nsystem a "A"\n'));
+    expect(ev.layout).toEqual({ mode: 'saved' });
+    expect(ev.positions.get('a')).toEqual({ x: 1, y: 2 });
+  });
+
+  it('an explicit auto directive still wins over stated positions', () => {
+    const ev = effectiveLayout(docOf('pcd 1.0\nlayout auto TB\nposition a (1, 2)\nsystem a "A"\n'));
+    expect(ev.layout).toEqual({ mode: 'auto', dir: 'TB' });
+  });
+
+  it('hide and pin lines alone do not make a saved layout', () => {
+    const ev = effectiveLayout(docOf('pcd 1.0\nhide a\npin a\nsystem a "A"\n'));
+    expect(ev.layout).toEqual({ mode: 'auto', dir: 'LR' });
+  });
 });
 
 describe('layout mutations via print round-trip', () => {

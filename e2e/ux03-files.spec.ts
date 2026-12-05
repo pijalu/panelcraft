@@ -112,6 +112,10 @@ test('UX-03: keyboard reaches the Files view and comes back with the buffer inta
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('diagrams-home')).toBeVisible();
   await page.getByTestId('diagrams-view-files').focus();
+  // The home sets its own arrival focus and re-checks it one frame later; if that
+  // ever runs after this focus call, Enter lands on the wrong element. Say so here
+  // instead of timing out on the tree and guessing.
+  await expect(page.getByTestId('diagrams-view-files')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('file-tree')).toBeVisible();
   await expect(page.getByTestId('tab-arch.pcd')).toHaveCount(0);

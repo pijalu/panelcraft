@@ -15,9 +15,9 @@ afterEach(cleanup);
 const section = (id: string): HTMLElement | null => document.querySelector(`[data-testid="section-${id}"]`);
 const hierarchy = (): HierarchyProps => ({
   target: null,
-  candidates: [],
-  onSet: () => {},
   onOpen: () => {},
+  onRemove: () => {},
+  onCreate: () => {},
   hasSource: false,
   onOpenSource: () => {},
 });
@@ -279,5 +279,35 @@ describe('container section (IR v16)', () => {
   it('hides the member list for a non-boundary object', () => {
     container();
     expect(screen.queryByTestId('prop-members')).toBeNull();
+  });
+});
+
+describe('decomposition section (bugs.md item 3)', () => {
+  it('offers "New sub-diagram" on an element that owns none', () => {
+    let created = 0;
+    mountObject({}, { hierarchy: true }, {
+      ...hierarchy(),
+      onCreate: () => { created += 1; },
+    });
+    expect(screen.getByTestId('prop-drill-empty').textContent).toBe('No subordinate diagram yet');
+    fireEvent.click(screen.getByTestId('prop-drill-create'));
+    expect(created).toBe(1);
+    // Nothing to open or remove until the drawing exists.
+    expect(screen.queryByTestId('prop-open-child')).toBeNull();
+    expect(screen.queryByTestId('prop-drill-clear')).toBeNull();
+  });
+
+  it('replaces the empty state with the relation it created', () => {
+    let opened = 0;
+    mountObject({}, { hierarchy: true }, {
+      ...hierarchy(),
+      target: { path: 'api.pcd', raw: 'api.pcd', label: 'API' },
+      onOpen: () => { opened += 1; },
+    });
+    // One drawing per element: the create action is gone once there is one.
+    expect(screen.queryByTestId('prop-drill-create')).toBeNull();
+    expect(screen.queryByTestId('prop-drill-empty')).toBeNull();
+    fireEvent.click(screen.getByTestId('prop-open-child'));
+    expect(opened).toBe(1);
   });
 });

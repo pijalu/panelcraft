@@ -6,7 +6,15 @@ person shopper "Shopper"
 system shop "Webshop" {
   description "Storefront"
   technology "React"
-  drilldown "containers/shop.pcd"
+  drilldown embedded "containers/shop.pcd" {
+    pcd 1.0
+    title "Shop — containers"
+    level container
+
+    container api "API"
+    container worker "Worker"
+    container db "Database"
+  }
 }
 system_ext psp "Payment provider"
 

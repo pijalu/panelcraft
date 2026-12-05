@@ -11,7 +11,7 @@ import { parsePDL } from '../engine/format/parser';
 import { printDoc } from '../engine/format/printer';
 import { writePositions } from '../engine/layout/apply';
 import { createAppStorage, type AppStorage, type NativeDirectoryCandidate } from '../workspace/store/selection';
-import type { DocumentSource } from './useDocumentSource';
+import type { CommitDoc, DocumentSource } from './useDocumentSource';
 
 /** Structurally-equal empty DiagramState (controller + manager share shape). */
 const EMPTY_STATE = { objects: [], links: [] };
@@ -148,7 +148,7 @@ function useEventCallback<T extends (...args: never[]) => void>(
  */
 function useGeometryCommit(
   manager: WorkspaceManager,
-  commitDocRef: { current: ((doc: import('../engine/model/types').Doc) => void) | null },
+  commitDocRef: { current: CommitDoc | null },
   source?: DocumentSource,
 ): (positions: Record<string, { x: number; y: number }>) => void {
   const geometryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -229,7 +229,7 @@ export function useCanvasController(
   manager: WorkspaceManager,
   ready: boolean,
   version: number,
-  commitDocRef: { current: ((doc: import('../engine/model/types').Doc) => void) | null } = {
+  commitDocRef: { current: CommitDoc | null } = {
     current: null,
   },
   onInlineRename: (id: string) => void = () => {},

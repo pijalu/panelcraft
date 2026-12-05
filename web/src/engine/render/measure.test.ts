@@ -8,6 +8,7 @@ import {
   autoSize, canvasMeasurer, FONT, MAX_BOX, MIN_BOX, PADDING, stubMeasurer, wrapLabel,
   type TextMeasurer,
 } from './measure';
+import { CONTENT_PAD, headerIconAdvance } from './shapes';
 
 /** 10 px per character — easier arithmetic than the 7 px stub. */
 const tenPx: TextMeasurer = { measure: (t) => ({ w: t.length * 10, h: FONT.lineHeight }) };
@@ -96,6 +97,22 @@ describe('autoSize', () => {
       expect(icon.h).toBeGreaterThan(plain.h);
       expect(queue.w).toBe(plain.w + 16);
       expect(person.h).toBeGreaterThan(plain.h);
+    });
+
+    it('widens a container by its heading icon, which shares the name\u2019s line', () => {
+      const plain = autoSize({ text: 'Payments', kind: 'container' }, tenPx);
+      const icon = autoSize({ text: 'Payments', kind: 'container', icon: 'cloud' }, tenPx);
+      // No extra height: the icon is on the name's first row, not in a band above it.
+      expect(icon.h).toBe(plain.h);
+      // …so the box grows by exactly the advance the name loses to the icon.
+      expect(icon.w).toBe(plain.w + headerIconAdvance(icon.h));
+      // A fitted container leaves the name room to the left of its own border:
+      // name start + the widest line + the right padding still fits inside.
+      const widest = Math.max(...icon.lines.map((l) => tenPx.measure(l).w));
+      expect(
+        CONTENT_PAD.x + headerIconAdvance(icon.h) + widest + PADDING.x,
+        'name runs past the container border',
+      ).toBeLessThanOrEqual(icon.w);
     });
 
   it('grows in height (not width) when the label wraps', () => {

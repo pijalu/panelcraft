@@ -59,6 +59,8 @@ const (
 	ErrEmptyStepText = "E120"
 	// ErrIconPayloadForm: icon carries both payload forms, or neither (IR v16, §3.1).
 	ErrIconPayloadForm = "E121"
+	// ErrLinkedDrilldown: a sub-diagram must be embedded in its owner (IR v17, §3.2).
+	ErrLinkedDrilldown = "E122"
 )
 
 // Semantic warning codes mirrored from TS validate.ts.

@@ -70,7 +70,7 @@ describe('embedded document references', () => {
     expect(resolveDocument('root.pcd', written!, ref)?.doc.objects.map((o) => o.id))
       .toEqual(['api', 'worker', 'queue']);
     // The original text is untouched: callers commit one canonical root write.
-    expect(parsePDL(ROOT).doc!.objects[0]?.drilldown?.kind).toBe('embedded');
+    expect(parsePDL(ROOT).doc!.objects[0]?.drilldown?.path).toBe('containers/shop.pcd');
     expect(printDoc(parsePDL(ROOT).doc!)).toBe(printDoc(parsePDL(ROOT).doc!));
   });
 

@@ -53,6 +53,8 @@ export const GHOST_RESERVE = 52;
 export const CONTENT_PAD = { top: 6, bottom: 8, x: 8 } as const;
 /** Space between the icon band and the label block. */
 export const ICON_LABEL_GAP = 8;
+/** Space between a container's heading icon and the name beside it. */
+const HEADING_GAP = 6;
 
 export interface ContentBox {
   /** Square icon at the shape's top center (`null` without an icon). */
@@ -83,7 +85,7 @@ function glyphBand(obj: SceneObject): { height: number } {
   return { height: 0 };
 }
 
-/** Where the icon goes: stacked in a top band, or inline when the box is short. */
+/** Where the icon goes: stacked in a top band, in a header row, or inline in a short box. */
 function iconPlacement(
   obj: SceneObject,
   iconName: string | undefined,
@@ -91,8 +93,27 @@ function iconPlacement(
   size: number,
 ): ContentBox['icon'] {
   if (iconName === undefined) return null;
+  // A container's icon belongs to its header: it sits on the first name line, so
+  // the glyph and the name read as one heading rather than two unrelated marks.
+  if (obj.kind === 'container') {
+    return { x: CONTENT_PAD.x, y: CONTENT_PAD.top + (LABEL_LINE_HEIGHT - size) / 2, size };
+  }
   if (inline) return { x: CONTENT_PAD.x, y: (obj.h - size) / 2, size };
   return { x: (obj.w - size) / 2, y: CONTENT_PAD.top, size };
+}
+
+/** Header glyph size: never taller than the name line it shares. */
+const headerIconSize = (h: number): number =>
+  Math.min(Math.max(4, Math.min(ICON_BOX, h / 3)), LABEL_LINE_HEIGHT);
+
+/**
+ * Width a container's heading icon takes from the name's first row: the icon and
+ * the gap after it. Wrapping, auto-fit and the content box all read this one
+ * number — if they disagree the name runs past the border (FILE-FORMAT §3.4: the
+ * icon and the name are one heading, on one line).
+ */
+export function headerIconAdvance(h: number): number {
+  return headerIconSize(h) + HEADING_GAP;
 }
 
 /**
@@ -146,10 +167,12 @@ const drawableIcon = (obj: SceneObject): string | undefined => {
 /** Icon placement plus the bands it leaves below it. */
 function verticalBands(obj: SceneObject): Bands {
   const iconName = drawableIcon(obj);
-  const size = iconName !== undefined ? iconSize(obj) : 0;
+  const header = obj.kind === 'container';
+  const size = iconName === undefined ? 0 : header ? headerIconSize(obj.h) : iconSize(obj);
   const text = linesOf(obj).length * LABEL_LINE_HEIGHT;
-  const glyphHeight = glyphBandHeight(obj, iconName !== undefined ? size + 4 : 0, text);
-  const inline = iconName !== undefined && iconIsInline(obj, glyphHeight);
+  // A header icon shares the name's line, so it reserves no band of its own.
+  const glyphHeight = glyphBandHeight(obj, header || iconName === undefined ? 0 : size + 4, text);
+  const inline = header || (iconName !== undefined && iconIsInline(obj, glyphHeight));
   const icon = iconPlacement(obj, iconName, inline, size);
   const glyphTop = glyphTopFor(obj, icon, inline);
   return {
@@ -171,14 +194,34 @@ export function contentBox(obj: SceneObject): ContentBox {
   const ghost = obj.ghost === true;
   const compactPerson = obj.kind === 'person' && obj.h < 52;
   const { icon } = bands;
-  const left = compactPerson ? 28 : icon !== null && bands.inline ? icon.x + icon.size + 6 : CONTENT_PAD.x;
+  const left = compactPerson ? 28 : icon !== null && bands.inline ? icon.x + icon.size + HEADING_GAP : CONTENT_PAD.x;
+  const reserved = obj.w - CONTENT_PAD.x - rightContentReserve(obj.kind, ghost);
+  // A container names itself in a header on its own top edge, beside the icon
+  // and clear of the members it holds (FILE-FORMAT §3.4): its label region is
+  // that one band, not the middle of a box a member may be sitting in.
+  if (obj.kind === 'container') {
+    const top = CONTENT_PAD.top;
+    return {
+      icon,
+      glyphTop: bands.glyphTop,
+      glyphHeight: bands.glyphHeight,
+      label: {
+        // The name starts beside the icon, not under it: `headerIconAdvance` is
+        // the same number the wrap and auto-fit take out of the name's width.
+        left: CONTENT_PAD.x + (icon === null ? 0 : headerIconAdvance(obj.h)),
+        right: reserved,
+        top,
+        bottom: top + linesOf(obj).length * LABEL_LINE_HEIGHT,
+      },
+    };
+  }
   return {
     icon,
     glyphTop: bands.glyphTop,
     glyphHeight: bands.glyphHeight,
     label: {
       left,
-      right: obj.w - CONTENT_PAD.x - rightContentReserve(obj.kind, ghost),
+      right: reserved,
       top: bands.labelTop,
       // The imported badge occupies the bottom-right corner; keep clear of it.
       bottom: obj.h - CONTENT_PAD.bottom - (ghost && obj.kind !== 'group' ? 10 : 0),
@@ -201,7 +244,8 @@ export function rightContentReserve(kind: Kind, ghost = false): number {
 /** Height needed by the shared label/glyph geometry before MIN/MAX clamps. */
 export function contentHeight(kind: Kind, lineCount: number, hasIcon = false): number {
   const text = lineCount * LABEL_LINE_HEIGHT;
-  const icon = hasIcon ? iconSize({ kind, h: 96, x: 0, y: 0, w: 0 } as SceneObject) + ICON_LABEL_GAP : 0;
+  // A container's icon shares its name line (the header), so it grows no band.
+  const icon = hasIcon && kind !== 'container' ? iconSize({ kind, h: 96, x: 0, y: 0, w: 0 } as SceneObject) + ICON_LABEL_GAP : 0;
   if (kind === 'person') return text + 49 + icon; // glyph + gap + bottom padding
   if (kind === 'datastore') return text + 48 + icon; // two ellipses + gaps
   return text + 20 + icon;
@@ -443,28 +487,10 @@ function brokenIconGlyph(box: NonNullable<ContentBox['icon']>, message: string):
  */
 function withIcon(obj: SceneObject, glyphs: ElSpec[]): ElSpec[] {
   const box = contentBox(obj);
-  if (box.icon === null) return glyphs;
-  const res = obj.iconResource;
-  if (res?.kind === 'broken') return glyphs.concat(brokenIconGlyph(box.icon, res.message));
-  if (res?.kind === 'project') {
-    const { x, y, size } = box.icon;
-    // Local bytes as a `data:` URI: never a fetch, and an SVG served as an image
-    // runs no script, so re-sanitized source stays inert even in an export.
-    return glyphs.concat([{
-      tag: 'image',
-      attrs: {
-        x, y, width: size, height: size, href: res.dataUri,
-        class: `pc-glyph-icon pc-glyph-project pc-glyph-${res.mediaType === 'image/svg+xml' ? 'svg' : 'raster'}`,
-        preserveAspectRatio: 'xMidYMid meet',
-        // Carries the resolved identity so the renderer can recognise *this*
-        // payload failing to decode and swap in the same placeholder a broken
-        // declaration gets (a valid header over damaged pixel data).
-        'data-resource-identity': res.identity,
-      },
-    }]);
-  }
-  const specs = iconGlyphs(obj.icon ?? '', box.icon.x, box.icon.y, box.icon.size) as unknown as ElSpec[];
-  return glyphs.concat(specs);
+  // A container's icon is part of its heading, drawn with the name in the label
+  // layer so a member can never cover the two halves of the same mark.
+  if (box.icon === null || obj.kind === 'container') return glyphs;
+  return glyphs.concat(iconAt(obj, box.icon));
 }
 
 function baseGlyphs(obj: SceneObject): ElSpec[] {
@@ -493,8 +519,13 @@ function baseGlyphs(obj: SceneObject): ElSpec[] {
           },
         },
       ];
+    case 'container':
+      // boundary too, and named the same way: the heading (icon + name) is a
+      // caption on its own top edge, never text sitting in the middle of the
+      // members it holds.
+      return [bodyRect(obj)];
     default:
-      // system / system_ext / container / component: rounded rect
+      // system / system_ext / component: rounded rect
       return [bodyRect(obj), ...TEXT_MID(obj)];
   }
 }
@@ -504,12 +535,53 @@ function baseGlyphs(obj: SceneObject): ElSpec[] {
  * the boundary body because it is chrome, not content: the renderer paints it in
  * the label layer, above the members the boundary exists to hold — otherwise a
  * member drawn hard against the corner would hide the name it sits in.
+ *
+ * A container's icon joins that heading, on the same line as the name: the two
+ * are one mark, and both stay clear of the members below the header.
  */
 export function captionGlyphs(obj: SceneObject): ElSpec[] {
+  if (obj.kind === 'container') return containerHeader(obj);
   if (obj.kind !== 'group') return [];
   return linesOf(obj).map((line, i) => ({
     tag: 'text' as const,
     attrs: { x: 8, y: 16 + i * 14, class: 'pc-label pc-label-title' },
     text: line,
   }));
+}
+
+/** A container's heading: its icon (when it has one) followed by its name. */
+function containerHeader(obj: SceneObject): ElSpec[] {
+  const box = contentBox(obj);
+  const label = box.label;
+  const text = linesOf(obj).map((line, i) => ({
+    tag: 'text' as const,
+    attrs: { x: label.left, y: label.top + LABEL_CENTRE + i * LABEL_LINE_HEIGHT, class: 'pc-label pc-label-title' },
+    text: line,
+  }));
+  return obj.icon === undefined ? text : [...iconAt(obj, box.icon), ...text];
+}
+
+/** The icon specs for `obj`, placed in the content box the model computed. */
+function iconAt(obj: SceneObject, at: ContentBox['icon']): ElSpec[] {
+  if (at === null) return [];
+  const res = obj.iconResource;
+  if (res?.kind === 'broken') return brokenIconGlyph(at, res.message);
+  if (res?.kind === 'project') {
+    const { x, y, size } = at;
+    // Local bytes as a `data:` URI: never a fetch, and an SVG served as an image
+    // runs no script, so re-sanitized source stays inert even in an export.
+    return [{
+      tag: 'image',
+      attrs: {
+        x, y, width: size, height: size, href: res.dataUri,
+        class: `pc-glyph-icon pc-glyph-project pc-glyph-${res.mediaType === 'image/svg+xml' ? 'svg' : 'raster'}`,
+        preserveAspectRatio: 'xMidYMid meet',
+        // Carries the resolved identity so the renderer can recognise *this*
+        // payload failing to decode and swap in the same placeholder a broken
+        // declaration gets (a valid header over damaged pixel data).
+        'data-resource-identity': res.identity,
+      },
+    }];
+  }
+  return iconGlyphs(obj.icon ?? '', at.x, at.y, at.size) as unknown as ElSpec[];
 }

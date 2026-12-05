@@ -15,9 +15,7 @@ import {
   buildAppMenu, type AppMenuGrid, type AppMenuInstall, type AppMenuPlacement, type AppMenuUpdate,
 } from './appMenuEntries';
 import { downloadBlob, downloadText, readFileAsBytes, readFileAsText } from './download';
-import { stem } from './paths';
-import { usePcdExport } from './usePcdExport';
-import { ExportPcdDialog } from './ExportPcdDialog';
+import { baseName, stem } from './paths';
 import { s } from './strings';
 import type { CommandSelection, RouteResetTarget } from './commandPolicy';
 
@@ -57,7 +55,10 @@ export function AppMenu(props: AppMenuProps): ComponentChildren {
   const { manager, activePath, svgRef, ready } = props;
   const filesRef = useRef<HTMLInputElement | null>(null);
   const zipRef = useRef<HTMLInputElement | null>(null);
-  const pcdExport = usePcdExport(manager, activePath);
+  const exportPcd = (): void => {
+    if (activePath === null) return;
+    downloadText(manager.exportText(activePath, '.pcd'), baseName(activePath));
+  };
   const exportMmd = (): void => {
     if (activePath === null) return;
     downloadText(manager.exportText(activePath, '.mmd'), `${stem(activePath)}.mmd`);
@@ -79,7 +80,7 @@ export function AppMenu(props: AppMenuProps): ComponentChildren {
       .catch(props.onFlash);
   };
   const exportCurrent = (kind: 'pcd' | 'mmd' | 'svg' | 'png'): void => {
-    if (kind === 'pcd') pcdExport.open();
+    if (kind === 'pcd') exportPcd();
     else if (kind === 'mmd') exportMmd();
     else if (kind === 'svg') exportSvgHandler();
     else exportPngHandler();
@@ -152,15 +153,6 @@ export function AppMenu(props: AppMenuProps): ComponentChildren {
           (e.target as HTMLInputElement).value = '';
         }}
       />
-      {pcdExport.choice !== null && (
-        <ExportPcdDialog
-          diagnostics={pcdExport.diagnostics}
-          changed={pcdExport.changed}
-          onKeep={pcdExport.keepLinked}
-          onEmbed={pcdExport.embedAll}
-          onCancel={pcdExport.cancel}
-        />
-      )}
       <input
         ref={zipRef}
         aria-label={s('Import workspace zip')}

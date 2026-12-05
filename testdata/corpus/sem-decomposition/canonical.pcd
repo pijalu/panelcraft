@@ -3,16 +3,32 @@ title "Decomposition diagnostics"
 level context
 
 system shop "Webshop" {
-  drilldown "containers/shop.pcd"
+  drilldown embedded "containers/shop.pcd" {
+    pcd 1.0
+    level container
+
+    container api "API"
+  }
 }
 system billing "Billing" {
-  drilldown "containers/shop.pcd"
+  drilldown embedded "containers/shop.pcd" {
+    pcd 1.0
+    level container
+
+    container invoices "Invoices"
+  }
 }
 person shopper "Shopper" {
-  drilldown "people/shopper.pcd"
+  drilldown embedded "people/shopper.pcd" {
+    pcd 1.0
+
+    component profile "Profile"
+  }
 }
 container api "API" {
-  drilldown "notes/readme.md"
+  drilldown embedded "notes/readme.md" {
+    pcd 1.0
+  }
 }
 container worker "Worker" {
   source {

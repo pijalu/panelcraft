@@ -196,13 +196,12 @@ for (const theme of ['light', 'dark'] as const) {
     await axe(page);
 
     // All of them begin together: no Play was pressed, and every connector has a
-    // running spark of its own within the same sample.
-    await expect.poll(async () => (await running(page)).filter((r) => r.running > 0).length).toBe(4);
-    const sampled = await running(page);
-    for (const link of sampled) {
-      expect(link.running, `${link.link} must be travelling`).toBeGreaterThan(0);
-      expect(link.time, `${link.link} must already have started`).toBeGreaterThan(0);
-    }
+    // running spark of its own, already past its first frame. A freshly attached CSS
+    // animation reports `pending` for a frame before it runs, so the whole invariant
+    // is polled — sampling twice and asserting on the second sample read that
+    // transient as a stopped spark whenever the runner was busy.
+    await expect.poll(async () => (await running(page))
+      .filter((r) => r.running > 0 && r.time > 0).length).toBe(4);
 
     // Per-link settings, not one shared step: L1 has four sparks, the others one
     // each, and L5's doubled speed shortens its own travel against L2, which is

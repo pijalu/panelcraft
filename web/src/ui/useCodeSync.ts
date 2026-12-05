@@ -25,7 +25,7 @@ import { printDoc } from '../engine/format/printer';
 import { parsePDL } from '../engine/format/parser';
 import { createSyncMachine, canonText, type SyncMachine, type SyncSnapshot } from './codeview/sync';
 import type { DocumentSource } from './useDocumentSource';
-import { resolveDocument } from '../workspace/documents';
+import { resolveDocument, writeDocument, type DocumentRef } from '../workspace/documents';
 import type { LinkRename } from '../engine/model/linkOps';
 
 /**
@@ -97,6 +97,20 @@ function emptyDoc(): Doc {
   };
 }
 
+/** Write a document that is not this buffer's own: another file, or a child of this one. */
+function writeAt(manager: WorkspaceManager, doc: Doc, at: DocumentRef | undefined): void {
+  // A command can edit a document below the open file (undoing a sub-diagram
+  // created inside a child), so the target is not always the open file.
+  if (at === undefined) {
+    // No open file means nothing to write to — not a write to an empty path.
+    const path = manager.activePath;
+    if (path !== null) manager.saveText(path, printDoc(doc));
+    return;
+  }
+  const written = writeDocument(at.root, manager.text(at.root), at, doc);
+  if (written !== null) manager.saveText(at.root, written);
+}
+
 export interface CodeSyncHandle {
   machine: SyncMachine;
   /** Latest machine snapshot (sync-state chip, FR-K5 close prompt). */
@@ -115,9 +129,11 @@ export interface CodeSyncHandle {
   /**
    * F-14: persist a document that the canvas produced out-of-band (geometry
    * commits) — writes the file *and* re-renders the code view, so the buffer
-   * never goes stale behind a canvas-side write.
+   * never goes stale behind a canvas-side write. `at` names another document of
+   * the same root file: a command that opened a child undoes itself by writing
+   * its owner's document back, not by writing into the child it created.
    */
-  commitDoc: (doc: Doc) => void;
+  commitDoc: (doc: Doc, at?: DocumentRef) => void;
   /** Apply a flow edit and adopt any ids it materialised into the live canvas. */
   changeFlowText: (text: string, linkRenames: LinkRename[]) => void;
 }
@@ -274,13 +290,10 @@ useEffect(() => {
     machine.textChanged(text);
   };
 
-  const commitDoc = (doc: Doc): void => {
+  const commitDoc = (doc: Doc, at?: DocumentRef): void => {
     const current = sourceRef.current;
-    if (current !== undefined) current.writeDoc(doc);
-    else {
-      const path = manager.activePath;
-      if (path !== null) manager.saveText(path, printDoc(doc));
-    }
+    if (current !== undefined) current.writeDoc(doc, at);
+    else writeAt(manager, doc, at);
     machine.docWritten(doc);
     machine.markSaved(printDoc(doc));
   };

@@ -465,24 +465,29 @@ class Parser {
   }
 
   /**
-   * C4 decomposition (IR v12, FILE-FORMAT §3.2): a linked `drilldown "<path>"`
-   * or an embedded `drilldown embedded "<path>" { pcd 1.0 … }`. The legacy
-   * `view <id>` suffix is rejected rather than silently dropped (ADR 0007).
+   * C4 decomposition (IR v12, FILE-FORMAT §3.2): the child document travels inside
+   * its owner, `drilldown embedded "<path>" { pcd 1.0 … }`. A linked
+   * `drilldown "<path>"` names a sub-diagram nobody can open reliably — the file
+   * and the owner disagree as soon as one of them moves — so it is refused with a
+   * message that says what to write instead. The legacy `view <id>` suffix is
+   * likewise rejected rather than silently dropped (ADR 0007).
    */
   private parseDrilldown(): Drilldown {
     const first = this.peek();
     if (first.type === 'string') {
-      const path = this.str();
+      this.str();
       const peeked = this.peek();
       if (peeked.type === 'ident' && peeked.text === 'view') {
         this.fail(this.next(), E.legacyDrilldownView,
           'a named view on a drilldown is no longer supported; remove the "view <id>" suffix');
       }
-      return { kind: 'linked', path };
+      this.fail(first, E.linkedDrilldown,
+        'a sub-diagram travels inside the document that owns it: write'
+        + ' drilldown embedded "path.pcd" { pcd 1.0 … }');
     }
     if (first.type !== 'ident' || first.text !== 'embedded') {
       this.fail(first, E.unexpected,
-        'drilldown expects "path.pcd" or embedded "path.pcd" { pcd 1.0 … }');
+        'drilldown expects embedded "path.pcd" { pcd 1.0 … }');
     }
     if (this.embedDepth >= MAX_EMBED_DEPTH) {
       this.fail(first, E.nestingTooDeep,
@@ -494,7 +499,7 @@ class Parser {
     this.embedDepth += 1;
     const doc = this.parseDoc(true, open);
     this.embedDepth -= 1;
-    return { kind: 'embedded', path, doc };
+    return { path, doc };
   }
 
   /**

@@ -23,11 +23,22 @@ export interface DocumentSource {
   text: string;
   doc: Doc | null;
   writeText(text: string): void;
-  writeDoc(doc: Doc): void;
+  /**
+   * Write a document into the root file — the open one, or `at` when a command
+   * edits a document the reader is not standing in any more.
+   */
+  writeDoc(doc: Doc, at?: DocumentRef): void;
   saveCanvas(state: CanvasState): void;
   canvasState(): CanvasState;
   markClean(): void;
 }
+
+/**
+ * The shell's one document write. `at` names the document of the root file the
+ * write belongs to, which matters for a command that opened a child: undoing it
+ * has to put the owner's document back, not write into the child it created.
+ */
+export type CommitDoc = (doc: Doc, at?: DocumentRef) => void;
 
 const emptySource = (ref: DocumentRef): DocumentSource => ({
   key: ref.root,
@@ -54,8 +65,8 @@ function makeSource(
   const doc = resolved?.doc ?? null;
   const isRoot = ref.segments.length === 0;
   const writeText = (text: string): void => manager.saveText(root, text);
-  const writeDoc = (next: Doc): void => {
-    const written = writeDocument(root, manager.text(root), ref, next);
+  const writeDoc = (next: Doc, at: DocumentRef = ref): void => {
+    const written = writeDocument(root, manager.text(root), at, next);
     if (written !== null) writeText(written);
   };
   const saveCanvas = (state: CanvasState): void => {

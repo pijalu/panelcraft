@@ -87,9 +87,7 @@ const objectStmt = (o: Obj): JSONRecord =>
     ['drilldown',
       o.drilldown === undefined
         ? undefined
-        : o.drilldown.kind === 'linked'
-          ? obj(['kind', 'linked'], ['path', o.drilldown.path])
-          : obj(['kind', 'embedded'], ['path', o.drilldown.path], ['doc', docJson(o.drilldown.doc)])],
+        : obj(['path', o.drilldown.path], ['doc', docJson(o.drilldown.doc)])],
     ['source',
       o.source === undefined
         ? undefined

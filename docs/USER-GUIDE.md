@@ -233,18 +233,22 @@ entering it; it does not silently copy work between browser, server and director
   objects, and the mini-map, SVG/PNG exports and `panelcraft render` use the same
   order.
 - **Context menu** (right-click): **Properties** (a single selected object or link;
-  disabled for larger selections), **Duplicate**, **Copy**, **Paste** and **Delete**
-  are direct entries, followed by the **Arrange** group. Arrange holds the alignment
-  commands — **Align left**, **Align centre (horizontal)**, **Align right**, **Align top**,
-  **Align middle (vertical)**, **Align bottom** — plus **Distribute horizontally**,
-  **Distribute vertically**, **Equal size** and the four ordering commands **Bring to
-  front**, **Bring forward**, **Send backward** and **Send to back**; the group stays
-  reachable and its entries explain themselves when the selection is too small, and an
-  ordering command with no neighbour to cross is disabled. Arrow keys, Home/End and Enter
-  work in the menu exactly as in the application menu, and closing returns focus to the
-  canvas without changing the selection. The four ordering commands live only in Arrange and
-  in Properties, so the top-level menu grows no entries; the numeric **Stacking order** field
-  in properties → Advanced still takes an exact `z` value.
+  disabled for larger selections), **Duplicate**, **New sub-diagram** (one selected
+  element that owns no drawing yet: it starts one and opens it), **Copy**, **Paste**
+  and **Delete** are direct entries, followed by the **Arrange** group. Arrange holds
+  the alignment commands — **Align left**, **Align centre (horizontal)**,
+  **Align right**, **Align top**, **Align middle (vertical)**, **Align bottom** —
+  plus **Distribute horizontally**, **Distribute vertically**, **Equal size** and the
+  four ordering commands **Bring to front**, **Bring forward**, **Send backward** and
+  **Send to back**; the group stays reachable and its entries explain themselves when
+  the selection is too small, and an ordering command with no neighbour to cross is
+  disabled. Arrow keys, Home/End and Enter work in the menu exactly as in the
+  application menu, and closing returns focus to the canvas without changing the
+  selection. The four ordering commands live only in Arrange and in Properties, so
+  they add no top-level entries; the one entry the menu gained for sub-diagram
+  authoring changes a document rather than a drawing, which is why it sits beside
+  Duplicate instead of inside a group. The numeric **Stacking order** field in
+  properties → Advanced still takes an exact `z` value.
 - **History**: Ctrl/Cmd+Z / Shift-Ctrl/Cmd+Z act on the surface that has focus;
   the header's `⟲ History` lists the last actions across canvas and code with
   routed Undo/Redo.
@@ -368,13 +372,13 @@ entering it; it does not silently copy work between browser, server and director
 - **Dependencies panel**: select an object to see incoming/outgoing links and
   focus it (everything else fades).
 
-### C4 drill-down, embedded children and embedded source
+### Sub-diagrams and embedded source
 
-A C4 element can own the diagram that explains it — a system opens its containers,
-a container opens its components. In the **Decomposition** section of Properties,
-choose a known workspace `.pcd` file from the picker, or select an already embedded
-child. An unresolved legacy value stays visible and explained; **Clear
-decomposition** remains a separate action.
+An element can own the diagram that explains it — a system holds its containers, a
+container holds its components, and any other kind can hold whatever you need. The
+child travels **inside** the same `.pcd` file, in the element's `drilldown`
+block, so one file is one workspace entry and nothing can point at a diagram that
+has moved or gone.
 
 ```
 system shop "Webshop" {
@@ -383,41 +387,45 @@ system shop "Webshop" {
     title "Containers"
     level container
     container api "API" {
-      drilldown "components/api.pcd"
+      drilldown embedded "components/api.pcd" {
+        pcd 1.0
+        component handler "Handler"
+      }
     }
   }
 }
 ```
 
-- A **linked** target (`drilldown "../containers/shop.pcd"`) is a workspace-relative
-  POSIX path resolved from the declaring file. An **embedded** target carries the
-  child's whole document and keeps that logical path as its identity. The IR v12
-  value is discriminated, so these are never ambiguous optional fields.
-- **Opening a child**: select the element and press **Open … diagram**. A linked
-  child opens as its own tab with breadcrumbs and a dashed parent boundary. An
-  embedded child opens in place — its editor is the same canvas/code/properties/flow
-  editor, but the identity is the root file plus the nested path, not a fake file.
-  Embedded children also appear as expandable, italic rows under their owning root
-  in the workspace tree. Their edits save once into the root and undo in one step.
-- Changing an embedded child to a linked file or deleting it asks for confirmation;
-  one undo restores it. Permitted transitions are the C4 zoom levels
-  (`system`/`system_ext` → `level container`, `container` → `level component` or
-  `level deployment`). A child with no `level` line is fine; `person`, `datastore`,
-  `queue`, `note` and `group` cannot decompose.
-- **Exporting**: **File → Export current .pcd** asks **Keep linked decomposition**
-  versus **Embed all decomposition** only when a linked child is reachable.
-  Keeping linked paths requires the child files. Embedding all includes every
-  transitively reachable child; a missing, unparsable, invalid, cyclic or unreadable
-  descendant fails the whole export with diagnostics instead of silently producing
-  a partial "complete" file. Nothing is downloaded until you choose.
+- **One form only.** A bare `drilldown "containers/shop.pcd"` — a child living in
+  its own file — is refused with a message showing the embedded form to write. An
+  embedded child keeps its logical path as its identity, which is what breadcrumbs,
+  the workspace tree and diagnostics use; no such file exists on disk.
+- **Starting one**: select the element and choose **New sub-diagram** — in the
+  canvas context menu, or under **Decomposition** in Properties. It writes a blank
+  child owned by that element, inside the same file, as one undoable change, and
+  opens it. The child's logical path comes from the element's id (`api.pcd`); if
+  that path (or the file's own path) is already taken, a counter steps aside
+  (`api-2.pcd`).
+- **Opening a child**: select the element and press **Open … diagram**, or the small
+  `+` on the element itself. The child opens in place — the same canvas, code,
+  properties and flow editors — and the breadcrumb bar walks back up. Edits save
+  once into the root file and undo in one step. Embedded children also appear as
+  expandable, italic rows under their root in the workspace tree.
+- **Any kind may own one.** There is no permitted-transition table: a `person` or a
+  `datastore` may hold a sub-diagram just like a `system`. A child that declares
+  `level` still says what the drawing is about; nothing rejects a combination.
+- **Removing** a sub-diagram is one undoable command; one undo brings it back with
+  its whole content.
+- **Exporting**: **File → Export current .pcd** writes the document exactly as it
+  is — the child is already part of it, so there is no "keep linked or embed all"
+  question to answer.
 - **Embedded source** stays local text: **View source** / **Add source** opens a
   viewer that shows it (never executes or fetches it) and lets you edit it as one
-  undoable change. It is separate from an embedded child diagram. Limits: 64 KiB
-  or 4096 lines per element, 256 KiB per file.
+  undoable change. It is separate from a sub-diagram. Limits: 64 KiB or 4096 lines
+  per element, 256 KiB per file.
 - Imports (read-only ghosts *inside* a diagram), flow `goto` (jump between flows)
-  and drill-down (open a subordinate diagram) are three different things; only the
-  drill-down draws no edge. Renaming or moving a linked child rewrites referring
-  paths; deleting it keeps the line and reports it so you can re-point it.
+  and the drill-down (open a sub-diagram) are three different things; only the
+  drill-down draws no edge.
 
 ### Search
 - `Ctrl/Cmd+P` — fuzzy search over files and objects; Enter jumps (opens the

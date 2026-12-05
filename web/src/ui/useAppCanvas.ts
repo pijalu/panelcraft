@@ -4,7 +4,7 @@
 // it calls a trampoline; this hook owns that trampoline and the focus hand-off.
 import { useCallback, useRef } from 'preact/hooks';
 import type { PropertiesRequest } from './CanvasController';
-import type { DocumentSource } from './useDocumentSource';
+import type { CommitDoc, DocumentSource } from './useDocumentSource';
 import { useCanvasController, useWorkspace } from './useWorkspace';
 import { useUiLayout } from './useUiLayout';
 import type { useCanvasGrid } from './useCanvasGrid';
@@ -15,7 +15,7 @@ export interface AppCanvasOptions {
   ws: ReturnType<typeof useWorkspace>;
   ui: ReturnType<typeof useUiLayout>;
   /** Ref filled by the pipeline once the code-sync writer exists. */
-  commitDocRef: { current: ((doc: import('../engine/model/types').Doc) => void) | null };
+  commitDocRef: { current: CommitDoc | null };
   grid: ReturnType<typeof useCanvasGrid>;
   onRename: (id: string) => void;
   onGhostOpen: (path: string) => void;

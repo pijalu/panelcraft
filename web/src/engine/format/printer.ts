@@ -242,14 +242,10 @@ const objectAttrLines = (o: Obj, p: Printer): void => {
  */
 const hierarchyLines = (o: Obj, p: Printer): void => {
   if (o.drilldown !== undefined) {
-    if (o.drilldown.kind === 'linked') {
-      p.add(`${INDENT}drilldown ${quote(o.drilldown.path)}`);
-    } else {
-      p.add(`${INDENT}drilldown embedded ${quote(o.drilldown.path)} {`);
-      const child = printDoc(o.drilldown.doc).replace(/\n$/, '');
-      for (const line of indentText(child, 2).split('\n')) p.add(line);
-      p.add(`${INDENT}}`);
-    }
+    p.add(`${INDENT}drilldown embedded ${quote(o.drilldown.path)} {`);
+    const child = printDoc(o.drilldown.doc).replace(/\n$/, '');
+    for (const line of indentText(child, 2).split('\n')) p.add(line);
+    p.add(`${INDENT}}`);
   }
   if (o.source === undefined) return;
   p.add(`${INDENT}source {`);

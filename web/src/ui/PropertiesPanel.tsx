@@ -17,7 +17,7 @@ import { CloseIcon, DisclosureClosedIcon, DisclosureOpenIcon } from './icons';
 import { IconField } from './IconPicker';
 import { writeObjectIcon } from './iconCommands';
 import { HierarchyFields } from './HierarchyFields';
-import type { DrillTarget, PathCandidate } from './useDrilldown';
+import type { DrillTarget } from './useDrilldown';
 import { isBoundaryKind } from '../engine/model/types';
 import type { Doc, IconDecl } from '../engine/model/types';
 import { drawingStyleSpecs, type DrawingStyleRegistry } from '../engine/render/drawingStyle';
@@ -36,13 +36,14 @@ type AnchorChange = CanvasController['setLinkAnchor'];
 
 /**
  * IR v10 hierarchy controls of the selected element (FILE-FORMAT.md §3.2, §3.3): the
- * resolved decomposition target, the two authoring fields and the source action.
+ * resolved sub-diagram, its two operations and the source action.
  */
 export interface HierarchyProps {
   target: DrillTarget | null;
-  candidates: PathCandidate[];
-  onSet: (path: string | null, view?: string) => void;
   onOpen: () => void;
+  onRemove: () => void;
+  /** Start a sub-diagram this element owns; the shell opens it at once. */
+  onCreate: () => void;
   hasSource: boolean;
   language?: string;
   onOpenSource: () => void;
@@ -427,9 +428,9 @@ function ObjectFields(props: {
         <Section id="hierarchy" title={s("Decomposition")} open={open('hierarchy')} onToggle={onToggleSection}>
           <HierarchyFields
             target={hierarchy.target}
-            candidates={hierarchy.candidates}
-            onSet={hierarchy.onSet}
             onOpen={hierarchy.onOpen}
+            onRemove={hierarchy.onRemove}
+            onCreate={hierarchy.onCreate}
             hasSource={hierarchy.hasSource}
             language={hierarchy.language}
             onOpenSource={hierarchy.onOpenSource}

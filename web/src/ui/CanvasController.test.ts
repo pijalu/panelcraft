@@ -1192,3 +1192,65 @@ describe('the gesture the shell has to hear about (sparks off while dragging)', 
     expect(snapshots.some((s) => s.gesture === 'drag')).toBe(false);
   });
 });
+
+describe('sub-diagram badge (bugs.md item 3)', () => {
+  it('draws the `+` on a selected element that owns a sub-diagram', () => {
+    const id = ctrl.addObject('container', { x: 280, y: 230 });
+    ctrl.setOpenSubdiagram(() => {});
+    // Nothing owned yet: the badge would promise a drawing that does not exist.
+    expect(svg.querySelector('.pc-subdiagram-badge')).toBeNull();
+    ctrl.setSubdiagramOwners([id]);
+    const badge = svg.querySelector('.pc-subdiagram-badge');
+    if (!badge) throw new Error('no badge drawn');
+    expect(badge.getAttribute('data-id')).toBe(id);
+    expect(badge.getAttribute('role')).toBe('button');
+    expect(badge.getAttribute('aria-label')).toBe('Open sub-diagram of Container 1');
+    // Inside the element's own box, clear of the corner resize anchor.
+    const disc = badge.querySelector('.pc-subdiagram-badge-disc');
+    const box = ctrl.snapshot.objects[0];
+    if (disc === null || box === undefined) throw new Error('missing geometry');
+    const cx = Number(disc.getAttribute('cx'));
+    const cy = Number(disc.getAttribute('cy'));
+    expect(cx).toBeLessThan(box.x + box.w);
+    expect(cy).toBeLessThan(box.y + box.h);
+    expect(cx).toBeGreaterThan(box.x + box.w / 2);
+    // The press target is larger than the glyph, so the affordance is reachable
+    // with a pointer without aiming at a 16 px circle.
+    const hit = badge.querySelector('.pc-subdiagram-badge-hit');
+    if (hit === null) throw new Error('missing hit target');
+    expect(Number(hit.getAttribute('r')) * 2).toBeGreaterThanOrEqual(24);
+  });
+
+  it('opens the child on a press, and only for the elements that own one', () => {
+    const id = ctrl.addObject('system', { x: 280, y: 230 });
+    const opened: string[] = [];
+    ctrl.setSubdiagramOwners([id]);
+    ctrl.setOpenSubdiagram((target) => opened.push(target));
+    const badge = svg.querySelector('.pc-subdiagram-badge');
+    if (!badge) throw new Error('no badge');
+    const hit = badge.querySelector('.pc-subdiagram-badge-hit');
+    if (hit === null) throw new Error('no hit target');
+    const cx = Number(hit.getAttribute('cx'));
+    const cy = Number(hit.getAttribute('cy'));
+    // Pressed 12 px off centre — outside the drawn `+`, inside the target.
+    hit.dispatchEvent(ptr('pointerdown', cx + 12, cy));
+    expect(opened).toEqual([id]);
+    // Opening a drawing is not a press on a shape: the element stays selected
+    // and no drag gesture started.
+    expect(ctrl.snapshot.selection.objects).toEqual([id]);
+    expect(ctrl.snapshot.gesture).toBeUndefined();
+  });
+
+  it('hides with the rest of the editing chrome and without a handler', () => {
+    const id = ctrl.addObject('system', { x: 280, y: 230 });
+    ctrl.setSubdiagramOwners([id]);
+    ctrl.setOpenSubdiagram(null);
+    expect(svg.querySelector('.pc-subdiagram-badge')).toBeNull();
+    const opened: string[] = [];
+    ctrl.setOpenSubdiagram((target) => opened.push(target));
+    expect(svg.querySelector('.pc-subdiagram-badge')).not.toBeNull();
+    // Presentation hides selection chrome: nothing to press in a slideshow.
+    ctrl.setEditingChromeVisible(false);
+    expect(svg.querySelector('.pc-subdiagram-badge')).toBeNull();
+  });
+});

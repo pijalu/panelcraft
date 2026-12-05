@@ -520,20 +520,23 @@ func (p *parser) once(seen map[string]bool, t Token, key string) {
 	seen[key] = true
 }
 
-// parseDrilldown reads `"<path>"` (IR v11, FILE-FORMAT §3.2). The path is a
-// quoted workspace path. A legacy `view <id>` suffix is rejected (ADR 0007).
+// parseDrilldown reads `embedded "<path>" { pcd 1.0 … }` (IR v17, FILE-FORMAT
+// §3.2). A bare path is refused with a message that says what to write instead,
+// because a child that lives in a file of its own can disagree with its owner.
+// The legacy `view <id>` suffix is likewise rejected rather than silently dropped
+// (ADR 0007).
 func (p *parser) parseDrilldown() *ir.Drilldown {
 	first := p.peek()
 	if first.Type == TokString {
-		d := &ir.Drilldown{Kind: "linked", Path: p.str()}
+		p.str()
 		peeked := p.peek()
 		if peeked.Type == TokIdent && peeked.Text == "view" {
 			p.fail(p.next(), ErrLegacyDrilldownView, "a named view on a drilldown is no longer supported; remove the \"view <id>\" suffix")
 		}
-		return d
+		p.fail(first, ErrLinkedDrilldown, "a sub-diagram travels inside the document that owns it: write drilldown embedded \"path.pcd\" { pcd 1.0 … }")
 	}
 	if first.Type != TokIdent || first.Text != "embedded" {
-		p.fail(first, ErrUnexpected, `drilldown expects "path.pcd" or embedded "path.pcd" { pcd 1.0 … }`)
+		p.fail(first, ErrUnexpected, "drilldown expects embedded \"path.pcd\" { pcd 1.0 … }")
 	}
 	if p.embedDepth >= maxEmbedDepth {
 		p.fail(first, ErrNestingTooDeep, fmt.Sprintf("embedded decomposition nesting exceeds %d levels", maxEmbedDepth))
@@ -544,7 +547,7 @@ func (p *parser) parseDrilldown() *ir.Drilldown {
 	p.embedDepth++
 	doc := p.parseDoc(true, open)
 	p.embedDepth--
-	return &ir.Drilldown{Kind: "embedded", Path: path, Doc: doc}
+	return &ir.Drilldown{Path: path, Doc: doc}
 }
 
 // parseSource reads `{ language "…" text "…" … }` (IR v10, §3.3): one `text`

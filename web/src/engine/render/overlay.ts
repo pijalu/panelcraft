@@ -61,6 +61,59 @@ export function drawGhostLink(overlay: SVGGElement, from: Point, to: Point): SVG
 export const HALO_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 export type HaloSide = (typeof HALO_SIDES)[number];
 
+/** Radius of the "open the sub-diagram" badge, in canvas units. */
+export const SUBDIAGRAM_BADGE_RADIUS = 8;
+/** Inset from the element's bottom-right corner: inside the box, clear of the
+ * corner resize anchor (which sits 8 px outside it) and of the link halos. */
+export const SUBDIAGRAM_BADGE_INSET = 14;
+/** Invisible hit radius: the glyph is 16 px, the press target 26 px, so the
+ * affordance is reachable with a pointer without a steady hand. */
+const SUBDIAGRAM_BADGE_HIT = 13;
+
+/**
+ * "This element owns a sub-diagram": one small round `+` in the element's own
+ * bottom-right corner. Editor chrome only — presentation hides the whole overlay
+ * — and a `role="button"`, because pressing it opens the child.
+ */
+export function drawSubdiagramBadge(
+  overlay: SVGGElement,
+  r: Rect,
+  id: string,
+  label: string,
+): SVGGElement {
+  const cx = r.x + r.w - SUBDIAGRAM_BADGE_INSET;
+  const cy = r.y + r.h - SUBDIAGRAM_BADGE_INSET;
+  const group = el('g') as SVGGElement;
+  group.setAttribute('class', 'pc-subdiagram-badge');
+  group.setAttribute('data-id', id);
+  group.setAttribute('data-testid', 'subdiagram-badge');
+  group.setAttribute('role', 'button');
+  group.setAttribute('aria-label', label);
+  // The press target is larger than the glyph: the badge is an affordance, not a
+  // precise handle, and a 16 px circle is below the 24 px a pointer target needs.
+  const hit = el('circle') as SVGCircleElement;
+  hit.setAttribute('class', 'pc-subdiagram-badge-hit');
+  hit.setAttribute('cx', String(cx));
+  hit.setAttribute('cy', String(cy));
+  hit.setAttribute('r', String(SUBDIAGRAM_BADGE_HIT));
+  group.appendChild(hit);
+  const disc = el('circle') as SVGCircleElement;
+  disc.setAttribute('class', 'pc-subdiagram-badge-disc');
+  disc.setAttribute('cx', String(cx));
+  disc.setAttribute('cy', String(cy));
+  disc.setAttribute('r', String(SUBDIAGRAM_BADGE_RADIUS));
+  group.appendChild(disc);
+  // The glyph is a cross, drawn as two strokes so it scales with the disc.
+  const glyph = el('path') as SVGPathElement;
+  glyph.setAttribute('class', 'pc-subdiagram-badge-plus');
+  const arm = SUBDIAGRAM_BADGE_RADIUS - 3;
+  glyph.setAttribute('d', `M ${cx - arm} ${cy} H ${cx + arm} M ${cx} ${cy - arm} V ${cy + arm}`);
+  glyph.setAttribute('aria-hidden', 'true');
+  group.appendChild(glyph);
+  overlay.appendChild(group);
+  return group;
+}
+
 /** Edge-midpoint halo handles on a rect (link drag sources, FR-C7). */
 export function drawHalos(overlay: SVGGElement, r: Rect, id: string): void {
   const centers: Record<HaloSide, Point> = {

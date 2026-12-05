@@ -3,7 +3,7 @@
 // without a browser.
 import { describe, expect, it } from 'vitest';
 import {
-  basename, contextLabel, crumbs, emptyTrail, parentOfTrail, popTo, pushEntry, resolveTarget,
+  basename, contextLabel, crumbs, emptyTrail, parentOfTrail, popTo, pushEntry,
   rootOf, type Trail,
 } from './drillTrail';
 
@@ -63,48 +63,5 @@ describe('drill-down trail', () => {
   it('describes the parent boundary with the element and its file', () => {
     expect(contextLabel(from('systems/shop.pcd', 'shop', 'Webshop'))).toBe('Webshop · shop.pcd');
     expect(basename('')).toBe('workspace');
-  });
-});
-
-describe('resolveTarget', () => {
-  const files: Record<string, string> = {
-    'context.pcd': [
-      'pcd 1.0',
-      'system shop "Webshop" {',
-      '  drilldown "containers/shop.pcd"',
-      '}',
-      'system orphan "Orphan"',
-      'system bad "Bad" {',
-      '  drilldown "notes.md"',
-      '}',
-    ].join('\n'),
-  };
-  const read = (path: string): string | null => files[path] ?? null;
-
-  it('resolves a parent object to its child path', () => {
-    expect(resolveTarget('context.pcd', 'shop', read)).toEqual({
-      path: 'containers/shop.pcd',
-    });
-  });
-
-  it('reports an object without a relation by its name', () => {
-    const res = resolveTarget('context.pcd', 'orphan', read);
-    expect('code' in res && res.code).toBe('escape');
-    expect('code' in res && res.message).toContain('"Orphan" has no subordinate diagram');
-  });
-
-  it('reports an element that is not in the file', () => {
-    const res = resolveTarget('context.pcd', 'ghost', read);
-    expect('code' in res && res.message).toContain('"ghost" is not in context.pcd');
-  });
-
-  it('reports a non-.pcd target instead of navigating', () => {
-    const res = resolveTarget('context.pcd', 'bad', read);
-    expect('code' in res && res.code).toBe('not-pcd');
-  });
-
-  it('reports an unreadable file', () => {
-    const res = resolveTarget('gone.pcd', 'shop', read);
-    expect('code' in res && res.message).toContain('cannot read');
   });
 });
