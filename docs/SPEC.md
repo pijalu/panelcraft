@@ -647,6 +647,30 @@ Genuinely open items the workstream recorded rather than fixed:
   clipped row beneath the title;
 * every notice, including a benign one, uses the single notice style, which reads as an error.
 
+### Sub-drawings: opening what an element is made of
+
+Boundaries (`group`, `container`, `component`) already carry their members in the same
+file, so the picture can show a few levels at once. What a large C4 model needs next is
+the opposite move: **one level at a time**, without overloading the drawing or the
+presentation.
+
+* **Open a sub-drawing.** An element that holds members offers **Open sub-drawing** in
+  its context menu and in Properties. It shows a clean diagram of that element's members
+  — the same source text, viewed one level down, not a second file.
+* **Breadcrumb.** The drawing title area shows the trail (`Shop › Checkout API`) and each
+  crumb opens that level again; the top crumb returns to the whole drawing.
+* **Affordance.** An element that can be opened shows a small `+` beside its name in the
+  canvas; clicking the `+` opens it. An element with nothing inside shows no `+`.
+* **Presentation.** A presentation step may enter or leave a sub-drawing, and the camera
+  moves between levels with the appear/disappear of the members, so a whole C4 model can
+  be demoed level by level with nothing irrelevant on screen.
+* **Editing scope.** Editing inside a sub-drawing writes the same objects; membership,
+  undo and the code view stay exactly as they are — the level is a view, never a copy.
+
+Not scheduled: it needs its own design pass (hit-testing for the `+`, how a level
+interacts with flows and saved views, and what a presentation step "camera" means across
+levels). Filed here so the intent is recorded rather than lost.
+
 Also open:
 
 Comments/annotations on objects · export to draw.io/PlantUML · plugin API for custom
