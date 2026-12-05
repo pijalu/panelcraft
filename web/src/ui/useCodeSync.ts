@@ -97,12 +97,18 @@ function emptyDoc(): Doc {
   };
 }
 
-/** Write a document that is not this buffer's own (a file below the open one). */
+/** Write a document that is not this buffer's own: another file, or a child of this one. */
 function writeAt(manager: WorkspaceManager, doc: Doc, at: DocumentRef | undefined): void {
   // A command can edit a document below the open file (undoing a sub-diagram
   // created inside a child), so the target is not always the open file.
-  const written = at === undefined ? printDoc(doc) : writeDocument(at.root, manager.text(at.root), at, doc);
-  if (written !== null) manager.saveText(at?.root ?? manager.activePath ?? '', written);
+  if (at === undefined) {
+    // No open file means nothing to write to — not a write to an empty path.
+    const path = manager.activePath;
+    if (path !== null) manager.saveText(path, printDoc(doc));
+    return;
+  }
+  const written = writeDocument(at.root, manager.text(at.root), at, doc);
+  if (written !== null) manager.saveText(at.root, written);
 }
 
 export interface CodeSyncHandle {

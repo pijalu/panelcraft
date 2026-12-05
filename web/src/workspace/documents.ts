@@ -127,9 +127,11 @@ export function writeDocument(
   next: Doc,
 ): string | null {
   if (ref.root !== rootPath) return null;
+  // The root document needs no reading: its own text is not the source of the
+  // write, so an empty or mid-typing file still takes the document as given.
+  if (ref.segments.length === 0) return printDoc(next);
   const root = parsePDL(rootText).doc;
   if (root === null) return null;
-  if (ref.segments.length === 0) return printDoc(next);
   let current = root;
   let declaring = rootPath;
   for (const segment of ref.segments.slice(0, -1)) {

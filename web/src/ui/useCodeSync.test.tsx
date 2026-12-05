@@ -12,6 +12,9 @@ import { renderHook, act } from '@testing-library/preact';
 import { WorkspaceManager } from '../workspace/workspace';
 import { MemoryStorage } from '../workspace/store/memory';
 import { useCodeSync } from './useCodeSync';
+import { parsePDL } from '../engine/format/parser';
+import { printDoc } from '../engine/format/printer';
+import { rootRef } from '../workspace/documents';
 import type { CanvasController, Snapshot } from './CanvasController';
 
 const PDL_WITH_FLOW =
@@ -243,6 +246,36 @@ describe('useCodeSync apply port', () => {
     await act(idle);
     expect(w.loaded).toHaveLength(1);
     expect(manager.files()).toEqual([]);
+  });
+});
+
+/**
+ * Where a commit lands: the file itself, or a document named by a ref. Undoing a
+ * command that opened an embedded child has to write the child's owner, so the
+ * target is part of the call.
+ */
+describe('useCodeSync commitDoc target', () => {
+  it('writes the document a given ref names', async () => {
+    const manager = await makeManager();
+    const w = wiredCtrl(manager);
+    const { result } = mountSync(manager, w);
+    const authored = parsePDL('pcd 1.0\n\ntitle "Owner"\n\nsystem a "A" {\n}\n').doc!;
+    act(() => {
+      result.current.commitDoc(authored, rootRef('a.pcd'));
+    });
+    expect(manager.text('a.pcd')).toBe(printDoc(authored));
+  });
+
+  it('writes nothing when no file is open (it must not invent a path)', () => {
+    const manager = new WorkspaceManager({ storage: new MemoryStorage(), skipWelcome: true });
+    const w = wiredCtrl(manager);
+    const { result } = mountSync(manager, w, { activePath: null });
+    act(() => {
+      result.current.commitDoc(parsePDL('pcd 1.0\n\nsystem a "A" {\n}\n').doc!);
+    });
+    // An empty-path entry would land in the explorer as a phantom file.
+    expect(manager.files()).toEqual([]);
+    expect(manager.hasFile('')).toBe(false);
   });
 });
 
