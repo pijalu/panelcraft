@@ -4,7 +4,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -349,29 +348,37 @@ func TestConvertErrors(t *testing.T) {
 	}
 }
 
-// TestValidateHierarchy proves the CLI reads the child diagram a `drilldown`
-// points at (FILE-FORMAT §3.2): a level mismatch is an error, a missing target is
-// only a warning, so a half-built hierarchy still validates its parent.
+// TestValidateHierarchy pins how the CLI treats sub-diagrams (FILE-FORMAT §3.2):
+// an embedded child validates with its owner, a child path of the wrong shape is
+// an error, and the retired linked form is refused outright rather than accepted
+// as a path nobody can open.
 func TestValidateHierarchy(t *testing.T) {
-	const parent = "pcd 1.0\nsystem shop \"Shop\" {\n  drilldown %q\n}\n"
+	const head = "pcd 1.0"
 	cases := []struct {
 		name     string
-		child    string
-		childDoc string
+		src      string
 		want     int
 		wantCode string
 	}{
-		{"level.pcd", "child.pcd", "pcd 1.0\nlevel context\ncontainer api \"API\"\n", 1, "P214"},
-		{"ok.pcd", "child.pcd", "pcd 1.0\nlevel container\ncontainer api \"API\"\n", 0, ""},
-		{"gone.pcd", "missing.pcd", "", 0, "P212"},
+		{
+			"embedded.pcd",
+			head + "\nsystem shop \"Shop\" {\n  drilldown embedded \"containers/shop.pcd\" {\n    pcd 1.0\n\n    container api \"API\"\n  }\n}\n",
+			0, "",
+		},
+		{
+			"bad-path.pcd",
+			head + "\nsystem shop \"Shop\" {\n  drilldown embedded \"notes.md\" {\n    pcd 1.0\n  }\n}\n",
+			1, "P213",
+		},
+		{
+			"linked.pcd",
+			head + "\nsystem shop \"Shop\" {\n  drilldown \"containers/shop.pcd\"\n}\n",
+			1, "E122",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			if tc.childDoc != "" {
-				writeFile(t, dir, tc.child, tc.childDoc)
-			}
-			path := writeFile(t, dir, tc.name, fmt.Sprintf(parent, tc.child))
+			path := writeFile(t, t.TempDir(), tc.name, tc.src)
 			var stdout, stderr strings.Builder
 			if got := runValidate([]string{path}, &stdout, &stderr); got != tc.want {
 				t.Fatalf("exit %d, want %d (stdout: %q)", got, tc.want, stdout.String())

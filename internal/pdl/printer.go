@@ -302,20 +302,16 @@ func objectAttrLines(o ir.Obj, p *printer) {
 	hierarchyLines(o, p)
 }
 
-// hierarchyLines prints the IR v11 decomposition and source lines (§3.2, §3.3):
-// `drilldown` first, then the nested `source` block. No named view (ADR 0007).
+// hierarchyLines prints the decomposition and source lines (§3.2, §3.3): the
+// embedded child first, then the nested `source` block. No named view (ADR 0007).
 func hierarchyLines(o ir.Obj, p *printer) {
 	if o.Drilldown != nil {
-		if o.Drilldown.Kind == "linked" {
-			p.add(indent + "drilldown " + Quote(o.Drilldown.Path))
-		} else {
-			p.add(indent + "drilldown embedded " + Quote(o.Drilldown.Path) + " {")
-			child := strings.TrimSuffix(PrintDoc(o.Drilldown.Doc), "\n")
-			for _, line := range strings.Split(indentText(child, 2), "\n") {
-				p.add(line)
-			}
-			p.add(indent + "}")
+		p.add(indent + "drilldown embedded " + Quote(o.Drilldown.Path) + " {")
+		child := strings.TrimSuffix(PrintDoc(o.Drilldown.Doc), "\n")
+		for _, line := range strings.Split(indentText(child, 2), "\n") {
+			p.add(line)
 		}
+		p.add(indent + "}")
 	}
 	if o.Source == nil {
 		return

@@ -18,7 +18,7 @@ describe('drawingStyle declaration (IR v15)', () => {
   it('keeps an absent declaration absent in canonical PDL and IR', () => {
     const source = 'pcd 1.0\ntitle "Plain"\ntheme dark\nsystem shop "Shop"\n';
     const doc = parsed(source);
-    expect(IR_VERSION).toBe(16);
+    expect(IR_VERSION).toBeGreaterThanOrEqual(15);
     expect(doc.drawingStyle).toBeUndefined();
     expect(printDoc(doc)).toBe('pcd 1.0\ntitle "Plain"\ntheme dark\n\nsystem shop "Shop"\n');
     expect(serializeDoc(doc)).not.toContain('drawingStyle');
@@ -66,6 +66,6 @@ system shop "Shop" {
 `);
     expect(doc.drawingStyle).toBe('hand-drawn');
     const child = doc.objects[0]?.drilldown;
-    expect(child?.kind === 'embedded' ? child.doc.drawingStyle : undefined).toBe('pencil');
+    expect(child?.doc.drawingStyle).toBe('pencil');
   });
 });

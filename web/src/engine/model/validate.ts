@@ -348,7 +348,7 @@ export function validateDoc(doc: Doc, opts: ValidateOpts = {}): Diagnostic[] {
   checkIconRefs(doc, out);
   checkFlowSteps(doc, ids, out);
   if (opts.imports !== undefined) checkImports(doc, opts.file, opts.imports, out);
-  checkHierarchy(doc, opts.file, opts.imports?.read?.bind(opts.imports), out);
+  checkHierarchy(doc, opts.file, out);
   checkObjects(doc, ids, out);
   checkOrphans(doc, ids, out);
   checkFlowsEmpty(doc, out);

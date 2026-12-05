@@ -54,7 +54,7 @@ interface FoundChild {
 function findChild(doc: Doc, declaring: string, segment: RefSegment): FoundChild | undefined {
   const candidates: Array<{ obj: Obj; path: string }> = [];
   for (const obj of doc.objects) {
-    if (obj.drilldown?.kind !== 'embedded') continue;
+    if (obj.drilldown === undefined) continue;
     const resolved = resolveDrilldown(declaring, obj.drilldown.path);
     if (!resolved.ok) continue;
     candidates.push({ obj, path: resolved.path });
@@ -63,7 +63,7 @@ function findChild(doc: Doc, declaring: string, segment: RefSegment): FoundChild
     ?? candidates.find((c) => c.obj.id === segment.objectId);
   if (match === undefined) return undefined;
   const target = match.obj.drilldown;
-  if (target?.kind !== 'embedded') return undefined;
+  if (target === undefined) return undefined;
   return {
     path: match.path,
     doc: target.doc,
@@ -74,7 +74,7 @@ function findChild(doc: Doc, declaring: string, segment: RefSegment): FoundChild
 function walkTree(rootPath: string, doc: Doc, declaring: string, segments: RefSegment[]): DocumentNode[] {
   const nodes: DocumentNode[] = [];
   for (const obj of doc.objects) {
-    if (obj.drilldown?.kind !== 'embedded') continue;
+    if (obj.drilldown === undefined) continue;
     const resolved = resolveDrilldown(declaring, obj.drilldown.path);
     if (!resolved.ok) continue;
     const child = obj.drilldown.doc;

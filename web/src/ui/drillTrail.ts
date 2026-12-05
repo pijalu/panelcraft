@@ -6,8 +6,6 @@
 // One entry = "I opened this file from that element". The trail always starts at
 // the file the reader was on before the first drill-down, which is why the root
 // crumb carries no element.
-import { parsePDL } from '../engine/format/parser';
-import { resolveDrilldown } from '../engine/model/hierarchy';
 
 export interface TrailEntry {
   /** Workspace path of the diagram at this depth. */
@@ -108,33 +106,4 @@ export function basename(path: string): string {
 /** Human description of the parent boundary drawn around the current diagram. */
 export function contextLabel(from: NonNullable<TrailEntry['from']>): string {
   return `${from.label} · ${basename(from.path)}`;
-}
-
-/**
- * Resolve the decomposition target of `objectId` in the document at `file`, so
- * the shell can either open it or explain why it cannot. `read` serves the file
- * probe and keeps this pure.
- */
-export function resolveTarget(
-  file: string,
-  objectId: string,
-  read: (path: string) => string | null,
-): { path: string } | TrailProblem {
-  const text = read(file);
-  if (text === null) return { code: 'escape', message: `cannot read ${file}` };
-  const doc = parsePDL(text).doc;
-  if (doc === null) return { code: 'escape', message: `${file} does not parse` };
-  const obj = doc.objects.find((o) => o.id === objectId);
-  if (obj === undefined) return { code: 'escape', message: `"${objectId}" is not in ${file}` };
-  if (obj.drilldown === undefined) return noSubdiagram(obj.name ?? obj.id);
-  const target = resolveDrilldown(file, obj.drilldown.path);
-  if (!target.ok) {
-    return {
-      code: target.problem,
-      message: target.problem === 'not-pcd'
-        ? `drilldown target is not a .pcd path: "${obj.drilldown.path}"`
-        : `drilldown target escapes the workspace: "${obj.drilldown.path}"`,
-    };
-  }
-  return { path: target.path };
 }

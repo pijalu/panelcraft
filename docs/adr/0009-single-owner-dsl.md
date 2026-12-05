@@ -103,9 +103,10 @@ multiline authoring that a quoted string deliberately does not provide.
   to one directed link. Unlike the removed message form, it cannot create a
   second relation or disagree with another stored value. Bidirectional links
   have distinct behaviour.
-* Linked and embedded `drilldown` forms have different storage and export
-  semantics. Import aliases, local object ids, and icon handles have separate,
-  validated namespaces; their resolution is not a connector-identity fallback.
+* A sub-diagram is embedded in the element that owns it ([ADR 0010](0010-sub-diagram-is-embedded.md));
+  the earlier two-form `drilldown` this section protected is gone. Import aliases, local
+  object ids, and icon handles have separate, validated namespaces; their resolution is not
+  a connector-identity fallback.
 * Inline and block step prose remain because multiline Markdown is distinct
   behaviour, and both already share one IR string and a canonical printer.
 * Optional titles, names, ids, and explicit enum defaults are not duplicated

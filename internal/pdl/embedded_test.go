@@ -3,13 +3,14 @@
 package pdl
 
 import (
+	"strings"
 	"testing"
 )
 
-// TestEmbeddedDecompositionRoundTrip mirrors the TS parser/printer test: a
-// linked path and an embedded recursive document are distinct IR values and
-// survive a canonical print without losing the nested file.
-func TestEmbeddedDecompositionRoundTrip(t *testing.T) {
+// TestEmbeddedSubDiagramRoundTrip mirrors the TS parser/printer test: a child
+// document travels inside the element that owns it and survives a canonical print
+// without losing the nesting.
+func TestEmbeddedSubDiagramRoundTrip(t *testing.T) {
 	src := `pcd 1.0
 
 system shop "Webshop" {
@@ -19,7 +20,11 @@ system shop "Webshop" {
     level container
 
     container api "API" {
-      drilldown "components/api.pcd"
+      drilldown embedded "components/api.pcd" {
+        pcd 1.0
+
+        component handler "Handler"
+      }
       source {
         language "go"
         text "func Run() {}"
@@ -33,17 +38,33 @@ system shop "Webshop" {
 		t.Fatalf("doc must parse: %v", res.Diagnostics)
 	}
 	drill := res.Doc.Objects[0].Drilldown
-	if drill == nil || drill.Kind != "embedded" || drill.Path != "containers/shop.pcd" {
-		t.Fatalf("drilldown = %+v, want embedded logical path", drill)
+	if drill == nil || drill.Path != "containers/shop.pcd" {
+		t.Fatalf("drilldown = %+v, want the logical child path", drill)
 	}
 	if drill.Doc == nil || drill.Doc.Title == nil || *drill.Doc.Title != "Containers" {
 		t.Fatalf("embedded doc title = %+v", drill.Doc)
 	}
-	if got := drill.Doc.Objects[0].Drilldown; got == nil || got.Kind != "linked" || got.Path != "components/api.pcd" {
-		t.Fatalf("nested linked target = %+v", got)
+	nested := drill.Doc.Objects[0].Drilldown
+	if nested == nil || nested.Path != "components/api.pcd" || nested.Doc == nil {
+		t.Fatalf("nested target = %+v, want an embedded document", nested)
 	}
 	if printed := PrintDoc(res.Doc); printed != src {
 		t.Fatalf("canonical print diverges:\n got %q\nwant %q", printed, src)
+	}
+}
+
+// TestLinkedDrilldownRefused pins the format rule: a bare path names a child that
+// lives somewhere else, so it is refused with a message saying what to write.
+func TestLinkedDrilldownRefused(t *testing.T) {
+	res := Parse("pcd 1.0\nsystem a \"A\" {\n  drilldown \"a.pcd\"\n}\n")
+	if res.Doc != nil {
+		t.Fatal("doc must not parse with a linked drilldown")
+	}
+	if !hasCode(res.Diagnostics, ErrLinkedDrilldown) {
+		t.Fatalf("codes = %v, want %s", codesOf(res.Diagnostics), ErrLinkedDrilldown)
+	}
+	if got := res.Diagnostics[0].Message; !strings.Contains(got, `drilldown embedded "path.pcd"`) {
+		t.Fatalf("message = %q, want the syntax to write instead", got)
 	}
 }
 

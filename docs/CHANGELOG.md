@@ -4,6 +4,30 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — a sub-diagram travels with its owner
+
+- **One form for a sub-diagram.** `drilldown embedded "<path>" { … }` is now the only
+  spelling: the child document is carried inside the element that owns it. A bare
+  `drilldown "<path>"` — a child living in a workspace file of its own — is refused with
+  `E122`, whose message shows what to write instead. Two files that had to agree could
+  disagree: the owner kept a path while the child could be renamed, moved, edited or
+  deleted. With the child inside the owner there is nothing left to keep in sync, so
+  `P212` (missing target), `P216` (linked cycle) and `P222` (unreadable child) retire with
+  the failures they described, validation needs no file access, and renaming a root no
+  longer rewrites paths in other files.
+- **Any element may own one.** The C4 level table (`P214`) and the kind gate (`P215`) are
+  gone: a `person` or a `datastore` can hold a sub-diagram just as a `system` can. A child
+  that declares `level` still describes its own drawing; nothing rejects the combination,
+  because what an element holds is an authoring choice rather than a rung in a fixed
+  ladder. `P211`, `P213` and `P217`–`P220` remain and read the document tree alone.
+- **Export stops asking.** *Export current .pcd* writes the document as it stands — there
+  is no *Keep linked* / *Embed all* dialog left, because the child is already part of the
+  file. The export planner it drove is gone with it.
+- **The Properties panel shows one relation.** A selected element lists its sub-diagram
+  with **Open … diagram** and **Remove sub-diagram**; the *Child diagram* picker and the
+  *Convert to linked* warning are gone. Root IR version 17; both engines, the corpus and
+  the shared TS⇄Go fixtures moved together.
+
 ## Unreleased — file management lives on the home, the drawing gets the canvas
 
 - **The Files panel is gone from the drawing.** The workspace tree, its storage switch and

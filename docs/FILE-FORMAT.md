@@ -90,8 +90,7 @@ attach id                   ← note only: anchored object id
 icon name                   ← built-in icon id (M5)
 size <w> <h>                ← explicit canvas geometry in document units (IR v2, F-13)
 z <int>                     ← explicit stacking order; absent = auto (IR v6, CX-03)
-drilldown "path.pcd"            ← linked C4 decomposition (§3.2)
-drilldown embedded "path.pcd" { … } ← embedded recursive document (§3.2)
+drilldown embedded "path.pcd" { … } ← sub-diagram carried inside its owner (§3.2)
 source { … }                ← embedded source text, IR v10 (§3.3)
 ```
 
@@ -338,23 +337,20 @@ only where text is impossible — a raster.
   to fix. A refused clipboard is reported as a failure, never as a copy.
 * Provenance and licensing of the built-in set: [ICONS.md](ICONS.md).
 
-### 3.2 Decomposition targets — C4 drill-down (IR v12)
+### 3.2 Sub-diagrams (IR v17)
 
-A C4 element may *decompose* into a subordinate diagram that lives either as a
-workspace file or inside the parent document. A system opens its container
-diagram, a container opens its component diagram. The relation is authorised on
-the **parent object only** — a child never points back at its parent — so every
-edge has exactly one author and the two ends can never disagree.
+An element may own a **sub-diagram**: a whole document carried inside the object
+that opens it. A system holds the containers it is made of, a container holds its
+components, and any other kind may hold whatever the author needs — what a shape
+holds is an authoring choice, not a rung in a fixed hierarchy.
+
+The relation is authored on the **owner object only** — a child never points back
+at its owner — so every edge has exactly one author, and because the child
+travels inside that same document the two ends can never disagree.
 
 ```
-ObjectAttr += "drilldown" QuotedPath
-            | "drilldown" "embedded" QuotedPath "{" DocStmt* "}"
+ObjectAttr += "drilldown" "embedded" QuotedPath "{" DocStmt* "}"
 ```
-
-The first form is a **linked** target; the second carries the child's complete
-recursive document. The IR value is discriminated (`kind: "linked"` or
-`kind: "embedded"`): an embedded target always has a `doc`, never an optional
-payload that might be missing.
 
 ```
 system shop "Webshop" {
@@ -363,59 +359,55 @@ system shop "Webshop" {
     title "Containers"
     level container
     container api "API" {
-      drilldown "components/api.pcd"
+      drilldown embedded "components/api.pcd" {
+        pcd 1.0
+        component handler "Handler"
+      }
     }
   }
 }
 ```
 
+* **Only the embedded form exists.** A bare `drilldown "path.pcd"` is a syntax
+  error (`E122`) whose message shows the form to write instead. A child that lived
+  in a file of its own could be renamed, moved or edited behind its owner's back,
+  and the owner would keep pointing at stale content; carrying the child removes
+  that whole class of disagreement, so there is nothing left to "sync" or convert.
 * **Logical path** — the quoted path is a workspace-relative POSIX `.pcd` path,
-  resolved from the declaring document's logical path. Absolute paths,
+  resolved from the enclosing document's logical path. Absolute paths,
   backslashes, traversal above the workspace root and non-`.pcd` suffixes are
-  errors (`P213`). An embedded child keeps this path as its stable identity even
-  when the parent is exported alone.
+  errors (`P213`). The path is the child's stable identity for breadcrumbs, the
+  navigator and diagnostics, even though no such file exists on disk.
 * **Nesting limits** — at most 8 embedded levels, 64 embedded children and
-  256 KiB of nested document text per root (`P218`, shared by parser, validator
-  and exporter). A block without the nested `pcd 1.0` magic line aborts the file.
-* **Allowed transitions** — decomposition follows C4's zoom levels:
-
-  | parent kind | child `level` (§2) |
-  |---|---|
-  | `system`, `system_ext` | `container` |
-  | `container` | `component`, `deployment` |
-
-  A child that declares **no** `level` line is accepted (the file makes no
-  claim). A child that declares a different one is `P214`. `person`, `datastore`,
-  `queue`, `note` and `group` cannot decompose at all (`P215`).
+  256 KiB of nested document text per root (`P218`, shared by parser and
+  validator). A block without the nested `pcd 1.0` magic line aborts the file.
+* **Any kind may own one.** There is no allowed-transition table: a `person` may
+  hold a sub-diagram just as a `system` may. A child that declares `level` still
+  says what the drawing is about (§2); nothing rejects a combination, because the
+  format no longer claims a single fixed decomposition ladder.
 * **One owner per child** — a logical path is claimed by at most one object per
-  document (`P211`), and by at most one owner across the embedded tree (`P219`).
-* **Acyclic** — following linked or embedded decomposition links must not return
-  to a logical path already in the trail (`P216`, `P220`).
+  document (`P211`), and by at most one owner within the embedded tree (`P219`).
+* **Acyclic** — an embedded child must not carry a document that already appears
+  above it in the tree (`P220`).
 * **Editing** — an embedded child is not a virtual file. Its identity is the root
   path plus the nested owner/path chain; the canvas, code, properties and flow
   editors use the ordinary document pipeline, and one edit commits one canonical
-  root-document write. Changing an embedded child to a linked file (or deleting
-  it) is an explicit action with one-step undo. Setting, changing or clearing a
-  linked target is one undoable command, and the trail re-resolves from the file
-  after every edit.
+  root-document write. Adding or removing a sub-diagram is one undoable command,
+  and the breadcrumb trail re-resolves from the document after every edit.
 * **Embedded text** — `source { … }` (§3.3) is program text owned by one object.
-  It is deliberately separate from an embedded child document; the two never
-  share grammar or identity.
-* **Export** — an all-or-nothing planner embeds every transitively reachable
-  child. Missing (`P212`), unparsable, invalid, cyclic (`P220`), shared (`P219`)
-  or unreadable (`P222`) descendants fail the whole export: there is no partial
-  "complete" file and no silent fallback to linked export. The linked option
-  keeps the root's authored representation and requires the child files.
-
-* **Rename / move / delete** — renaming or moving a target in the workspace
-  rewrites every referring linked `drilldown` path in the same step; deleting a
-  target keeps the authored relation and reports `P212`, which the properties
-  panel offers to re-point. No hidden backlink is stored, so there is nothing
-  else to maintain. An embedded child's logical path travels with the root file.
-* **Other exports** — a decomposition relation is not an edge: it draws no link,
-  so SVG/PNG and the CLI renderer are unaffected and an unsaved child never
-  appears in a parent render. Mermaid has no decomposition concept and declares
-  `drilldown` dropped (§9).
+  It is deliberately separate from a sub-diagram; the two never share grammar or
+  identity.
+* **Export** — there is nothing to plan: the child is already part of the
+  document, so exporting the owner writes the whole tree and the `.pcd` download
+  is exactly the document on screen. No option keeps "linked" paths, because none
+  exist.
+* **Rename / move** — a sub-diagram's logical path travels with the root file;
+  renaming a root rewrites only its own name, and no other file has to be
+  visited.
+* **Other exports** — a sub-diagram is not an edge: it draws no link, so SVG/PNG
+  and the CLI renderer are unaffected, and the child is only visible when the
+  reader drills in. Mermaid has no sub-diagram concept and declares `drilldown`
+  dropped (§9).
 
 ### 3.3 Embedded source (IR v10)
 
@@ -462,8 +454,8 @@ container api "Checkout API" {
 
 The three "same file" mechanisms stay distinct: `import` (§5) reuses another file's
 objects read-only inside this diagram, a flow `goto` (§6) jumps between flows, and
-`drilldown` opens a subordinate diagram. None is presented as a substitute for
-another.
+`drilldown` opens a sub-diagram carried inside the element that owns it. None is
+presented as a substitute for another.
 
 ## 3.4 Containers and membership (IR v16)
 
@@ -963,18 +955,14 @@ fallback flowchart.
 | P208 | error | icon payload/declaration count over the §3.1 limits |
 | P209 | error | icon payload is not valid UTF-8 or fails the SVG allowlist |
 | P210 | warning | `icon` name resolves to no built-in and no declared icon |
-| P211 | error | two objects in one document claim the same decomposition target |
-| P212 | warning | decomposition target file missing (relation and diagram stay usable) |
-| P213 | error | decomposition target path escapes the workspace or is not a `.pcd` path |
-| P214 | error | decomposition target declares a C4 level the parent kind cannot open (§3.2) |
-| P215 | error | this object kind cannot own a subordinate diagram (§3.2) |
-| P216 | error | linked decomposition cycle (the chain returns to a file already in the trail) |
+| P211 | error | two objects in one document claim the same sub-diagram path |
+| P213 | error | sub-diagram path escapes the workspace or is not a `.pcd` path |
 | P217 | error | embedded source over the §3.3 limits (64 KiB / 4096 lines / 256 KiB per doc) |
-| P218 | error | embedded decomposition over the §3.2 limits (depth 8 / 64 children / 256 KiB) |
+| P218 | error | embedded sub-diagram over the §3.2 limits (depth 8 / 64 children / 256 KiB) |
 | P219 | error | one logical child embedded by two owners |
-| P220 | error | embedded decomposition cycle or link back into an embedded ancestor |
+| P220 | error | embedded sub-diagram cycle (a child carries a document already above it) |
 | P221 | error | raster payload bytes do not match the declared PNG/JPEG media type |
-| P222 | error | a decomposition child could not be read (complete export refuses to continue) |
+| P222 | error | retired: a sub-diagram child is never read from a file, so it cannot fail to load |
 | P223 | error | a boundary contains itself or repeats one member id (§3.4) |
 | P224 | error | an object is a direct member of more than one boundary (§3.4) |
 | P225 | error | boundary nesting deeper than 8 levels (§3.4) |
@@ -1016,7 +1004,7 @@ attr        = ("description" , string) | ("technology" , string) | ("tag" , iden
             | ("property" , ident , string) | ("contains" , ident { ident })
             | ("attach" , ident) | ("icon" , ident)
             | ("size" , number , number) | ("z" , number)
-            | ("drilldown" , string)
+            | ("drilldown" , "embedded" , string , "{" , version , { stmt } , "}")
             | ("source" , "{" , [ "language" , string ] , { "text" , string } , "}" ) ;
 link        = ident , arrow , ident , [ ":" , string ] , [ "as" , ident ] , [ linkblock ] ;
 arrow       = [ "<" ] , "-" , [ ident , "-" ] , [ ">" ] ;   (* <-, ->, <->, -type-> *)
@@ -1153,7 +1141,7 @@ Rulings made while implementing M1 (docs/milestones/M1.md D-M1-*). The grammar i
   Base64; `E115` = the `media` string names a type this version cannot draw.
   Both abort the file: the declaration could never be rendered, and re-printing
   it would emit a file the app refuses to load.
-- E-15 Syntax errors (E100–E120) abort the whole file (doc = null + diagnostics);
+- E-15 Syntax errors (E100–E122) abort the whole file (doc = null + diagnostics);
   semantic findings never abort (§10, §14 sample).
 
 **Validation**
@@ -1215,10 +1203,11 @@ Rulings made while implementing M1 (docs/milestones/M1.md D-M1-*). The grammar i
   `{files,errors,warnings,infos}`.
 
 **Decomposition and source (IR v10)**
-- E-22 `drilldown` is written `drilldown "<path>"`, one per object; the target path
-  is a quoted string (a path, not an identifier). A legacy `view <ident>` suffix is
-  rejected with E118. The canonical printer emits the line after `size`/`z` and before
-  the object's `style` block.
+- E-22 `drilldown embedded "<path>" { … }` is written one per object; the child is
+  a complete document (`pcd 1.0` …), so the block nests a whole file. A bare
+  `drilldown "<path>"` is `E122` — the message shows the form to write instead. A
+  legacy `view <ident>` suffix is rejected with E118. The canonical printer emits
+  the line after `size`/`z` and before the object's `style` block.
 - E-23 A `source` block holds `language "…"` at most once and any number of `text
   "…"` lines in document order (one per source line). No `text` line is `E116`
   (nothing to show, and the printed file would lose the block); any other line
@@ -1226,7 +1215,7 @@ Rulings made while implementing M1 (docs/milestones/M1.md D-M1-*). The grammar i
   lines separately (`source.lines`) so a reader never re-splits on `\n`.
 - E-24 `drilldown`/`source` are object attributes, so they inherit §12: unknown
   attributes still become raw data, and the two new ones are never silently
-  downgraded to it. Diagnostics P211–P220 and P222 are semantic (§10) and therefore never
+  downgraded to it. Diagnostics P211–P220 are semantic (§10) and therefore never
   abort a parse.
 
 **Resources and containers (IR v16)**

@@ -502,18 +502,23 @@ position db (200, 0)
   },
   // IR v10: C4 decomposition and embedded source (FILE-FORMAT §3.2, §3.3).
   {
-    name: 'drilldown-plain-named',
+    name: 'drilldown-embedded-named',
     src: `pcd 1.0
 system shop "Webshop" {
-  drilldown "containers/shop.pcd"
+  drilldown embedded "containers/shop.pcd" {
+    pcd 1.0
+    container api "API"
+  }
 }
 `,
   },
   {
-    name: 'drilldown-plain',
+    name: 'drilldown-embedded',
     src: `pcd 1.0
 container api "API" {
-  drilldown "../components/api.pcd"
+  drilldown embedded "../components/api.pcd" {
+    pcd 1.0
+  }
 }
 `,
   },
@@ -545,7 +550,7 @@ component svc "Svc" {
 `,
   },
   {
-    // IR v12: linked and embedded decomposition targets are distinct values.
+    // A sub-diagram is always an embedded document, at any depth.
     name: 'decomposition-embedded',
     src: `pcd 1.0
 system shop "Webshop" {
@@ -554,7 +559,10 @@ system shop "Webshop" {
     title "Containers"
     level container
     container api "API" {
-      drilldown "components/api.pcd"
+      drilldown embedded "components/api.pcd" {
+        pcd 1.0
+        component handler "Handler"
+      }
       source {
         language "go"
         text "func Run() {}"
@@ -580,17 +588,23 @@ system a "A" {
     name: 'drilldown-duplicate',
     src: `pcd 1.0
 system a "A" {
-  drilldown "a.pcd"
-  drilldown "b.pcd"
+  drilldown embedded "a.pcd" {
+    pcd 1.0
+  }
+  drilldown embedded "b.pcd" {
+    pcd 1.0
+  }
 }
 `,
   },
   {
-    // P215: only C4 elements decompose — a person cannot own a child diagram.
-    name: 'drilldown-unsupported-kind',
+    // Any kind may own a sub-diagram: what a shape holds is an authoring choice.
+    name: 'drilldown-any-kind',
     src: `pcd 1.0
 person u "User" {
-  drilldown "u.pcd"
+  drilldown embedded "u.pcd" {
+    pcd 1.0
+  }
 }
 `,
   },
@@ -599,7 +613,9 @@ person u "User" {
     name: 'drilldown-not-pcd',
     src: `pcd 1.0
 system s "S" {
-  drilldown "notes.md"
+  drilldown embedded "notes.md" {
+    pcd 1.0
+  }
 }
 `,
   },

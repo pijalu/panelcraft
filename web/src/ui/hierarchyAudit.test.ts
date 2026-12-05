@@ -1,41 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Workspace hierarchy audit (IR v10): per-file rules come from the engine; what
-// only a workspace can see is a child claimed by two different files, which the
-// shell reports as P211 on the open one.
+// Sub-diagram findings for the open document: the engine rules, nothing more. A
+// child travels inside its owner, so two files may each carry a child at the same
+// logical path without that being a conflict the shell should report.
 import { describe, expect, it } from 'vitest';
 import { auditHierarchy } from './hierarchyAudit';
 
-const parent = (target: string, id = 'shop'): string =>
-  `pcd 1.0\nsystem ${id} "Shop" {\n  drilldown "${target}"\n}\n`;
+const owner = (child: string, id = 'shop'): string =>
+  `pcd 1.0\nsystem ${id} "Shop" {\n${child}\n}\n`;
 
-const child = (level: string): string => `pcd 1.0\nlevel ${level}\ncontainer api "API"\n`;
-
-const files = (): { path: string; text: string }[] => [
-  { path: 'a/context.pcd', text: parent('../children/shop.pcd') },
-  { path: 'b/context.pcd', text: parent('../children/shop.pcd', 'shop2') },
-  { path: 'children/shop.pcd', text: child('container') },
-];
+const embedded = (path: string): string =>
+  `  drilldown embedded "${path}" {\n    pcd 1.0\n    container api "API"\n  }`;
 
 describe('auditHierarchy', () => {
-  it('reports a child claimed by two different files', () => {
-    const diags = auditHierarchy(files(), 'a/context.pcd');
-    const dup = diags.filter((d) => d.code === 'P211');
+  it('reports a child embedded by two objects of the same document', () => {
+    const text = `pcd 1.0
+system a "A" {
+  drilldown embedded "child.pcd" {
+    pcd 1.0
+  }
+}
+system b "B" {
+  drilldown embedded "child.pcd" {
+    pcd 1.0
+  }
+}
+`;
+    const dup = auditHierarchy(text, 'shop.pcd').filter((d) => d.code === 'P211');
     expect(dup).toHaveLength(1);
-    expect(dup[0]?.message).toContain('b/context.pcd');
+    expect(dup[0]?.message).toContain('both claim the sub-diagram "child.pcd"');
   });
 
-  it('stays quiet when the workspace declares one parent', () => {
-    const one = files().filter((f) => f.path !== 'b/context.pcd');
-    expect(auditHierarchy(one, 'a/context.pcd')).toHaveLength(0);
+  it('stays quiet for one owner per child', () => {
+    expect(auditHierarchy(owner(embedded('children/shop.pcd')), 'shop.pcd')).toHaveLength(0);
   });
 
-  it('carries the engine rules for the open file (missing target warning)', () => {
-    const gone = [{ path: 'a/context.pcd', text: parent('../children/gone.pcd') }];
-    expect(auditHierarchy(gone, 'a/context.pcd').map((d) => d.code)).toContain('P212');
+  it('carries the engine rules for the open document (child path shape)', () => {
+    const bad = owner(embedded('../escapes.pcd'));
+    expect(auditHierarchy(bad, 'shop.pcd').map((d) => d.code)).toContain('P213');
   });
 
-  it('reports nothing without an open or parseable file', () => {
-    expect(auditHierarchy(files(), null)).toEqual([]);
-    expect(auditHierarchy([{ path: 'x.pcd', text: 'not pdl' }], 'x.pcd')).toEqual([]);
+  it('reports nothing without an open or parseable document', () => {
+    expect(auditHierarchy(owner(embedded('child.pcd')), null)).toEqual([]);
+    expect(auditHierarchy(null, 'x.pcd')).toEqual([]);
+    expect(auditHierarchy('not pdl', 'x.pcd')).toEqual([]);
   });
 });

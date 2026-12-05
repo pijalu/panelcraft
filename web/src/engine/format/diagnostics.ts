@@ -44,6 +44,8 @@ export const E = {
   emptyStepText: 'E120',
   /** Icon declaration payload: `text` and `data` both present, or neither (§3.1). */
   iconPayloadForm: 'E121',
+  /** `drilldown "path.pcd"` without a child document — a linked sub-diagram (§3.2). */
+  linkedDrilldown: 'E122',
 } as const;
 
 export const diag = (

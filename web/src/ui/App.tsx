@@ -474,9 +474,8 @@ function hierarchyFor(p: Parameters<typeof propsSlot>[0], selected: ReturnType<t
   const stored = p.doc?.objects.find((o) => o.id === selected.id);
   return {
     target: p.drill.targetOf(selected.id),
-    candidates: p.drill.candidates(selected.id),
-    onSet: (path: string | null) => p.drill?.setDrilldown(selected.id, path),
     onOpen: () => p.drill?.drill(selected.id),
+    onRemove: () => p.drill?.clear(selected.id),
     hasSource: stored?.source !== undefined,
     language: stored?.source?.language,
     onOpenSource: () => p.onSourceOpen?.(selected.id),

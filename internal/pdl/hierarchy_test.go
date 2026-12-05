@@ -2,30 +2,16 @@
 
 package pdl
 
-// C4 decomposition + embedded source rules (IR v10; FILE-FORMAT §3.2, §3.3).
-// The TS twin is web/src/engine/model/hierarchy.test.ts; both sides must report
-// the same codes for the same workspace, so these cases mirror it.
+// Sub-diagram + embedded source rules (FILE-FORMAT §3.2, §3.3). The TS twin is
+// web/src/engine/model/hierarchy.test.ts; both sides must report the same codes for
+// the same document tree, so these cases mirror it. A child always travels inside
+// the document that owns it, so no case needs a workspace of files.
 import (
 	"strings"
 	"testing"
+
+	"github.com/pijalu/panelcraft/internal/ir"
 )
-
-// wsSource is an in-memory ReadSource: path → file text.
-type wsSource struct{ files map[string]string }
-
-func (w wsSource) Classify(from, path string) ClassResult {
-	if _, ok := w.files[path]; !ok {
-		return ClassResult{Kind: ClassMissing}
-	}
-	return ClassResult{Kind: ClassOK, Resolved: path}
-}
-
-func (w wsSource) ImportsOf(string) []string { return nil }
-
-func (w wsSource) Read(path string) (string, bool) {
-	text, ok := w.files[path]
-	return text, ok
-}
 
 func codesOf(diags []Diagnostic) []string {
 	out := make([]string, 0, len(diags))
@@ -42,6 +28,19 @@ func hasCode(diags []Diagnostic, code string) bool {
 		}
 	}
 	return false
+}
+
+// subDiagramCodes keeps the sub-diagram and source rules only: a fixture's lone
+// objects also warn as orphans, which is a different rule.
+func subDiagramCodes(diags []Diagnostic) []string {
+	out := []string{}
+	for _, d := range diags {
+		switch d.Code {
+		case "P211", "P213", "P217", "P218", "P219", "P220":
+			out = append(out, d.Code)
+		}
+	}
+	return out
 }
 
 // TestResolveDrilldown pins the path rules: relative POSIX paths inside the
@@ -66,12 +65,16 @@ func TestResolveDrilldown(t *testing.T) {
 	}
 }
 
-// TestDrilldownRoundTrip keeps path and the source lines byte-stable.
+// TestDrilldownRoundTrip keeps the child path and the source lines byte-stable.
 func TestDrilldownRoundTrip(t *testing.T) {
 	src := `pcd 1.0
 
 system shop "Shop" {
-  drilldown "containers/shop.pcd"
+  drilldown embedded "containers/shop.pcd" {
+    pcd 1.0
+
+    container api "API"
+  }
   source {
     language "go"
     text ""
@@ -84,8 +87,8 @@ system shop "Shop" {
 		t.Fatalf("doc must parse: %v", res.Diagnostics)
 	}
 	drill := res.Doc.Objects[0].Drilldown
-	if drill == nil || drill.Path != "containers/shop.pcd" {
-		t.Fatalf("drilldown = %+v, want path", drill)
+	if drill == nil || drill.Path != "containers/shop.pcd" || drill.Doc == nil {
+		t.Fatalf("drilldown = %+v, want an embedded child", drill)
 	}
 	wantLines := []string{"", `say "hi"`}
 	if got := res.Doc.Objects[0].Source.Lines; strings.Join(got, "|") != strings.Join(wantLines, "|") {
@@ -108,44 +111,66 @@ func TestSourceBlockNeedsText(t *testing.T) {
 	}
 }
 
-// TestHierarchyValidation mirrors the TS cases: P212 missing, P214 level,
-// P215 kind, P213 path, P211 duplicate parent, P216 cycle.
-func TestHierarchyValidation(t *testing.T) {
-	child := "pcd 1.0\nlevel container\ncontainer api \"API\"\n"
-	root := "pcd 1.0\nsystem shop \"Shop\" {\n  drilldown \"containers/shop.pcd\"\n}\n"
+// validateSrc parses src and validates it as root.pcd.
+func validateSrc(t *testing.T, src string) []Diagnostic {
+	t.Helper()
+	res := Parse(src)
+	if res.Doc == nil {
+		t.Fatalf("parse: %v", res.Diagnostics)
+	}
+	return Validate(res.Doc, Options{File: "root.pcd"})
+}
 
+// TestSubDiagramValidation mirrors the TS cases: P211 duplicate owner, P213 path
+// shape, P219 duplicate embedding, P220 cycle and P218 breadth.
+func TestSubDiagramValidation(t *testing.T) {
 	cases := []struct {
-		name  string
-		src   string
-		files map[string]string
-		want  string
+		name string
+		src  string
+		want string
 	}{
-		{"ok", root, map[string]string{"containers/shop.pcd": child}, ""},
-		{"missing", root, map[string]string{}, "P212"},
-		{"level", root, map[string]string{"containers/shop.pcd": strings.Replace(child, "level container", "level context", 1)}, "P214"},
-		{"kind", "pcd 1.0\nperson u \"U\" {\n  drilldown \"u.pcd\"\n}\n", nil, "P215"},
-		{"escape", "pcd 1.0\nsystem s \"S\" {\n  drilldown \"../out.pcd\"\n}\n", nil, "P213"},
-		{"notpcd", "pcd 1.0\nsystem s \"S\" {\n  drilldown \"notes.md\"\n}\n", nil, "P213"},
+		{
+			"ok-two-owners",
+			"pcd 1.0\nsystem a \"A\" {\n  drilldown embedded \"a.pcd\" {\n    pcd 1.0\n  }\n}\n" +
+				"system b \"B\" {\n  drilldown embedded \"b.pcd\" {\n    pcd 1.0\n  }\n}\n",
+			"",
+		},
+		{
+			"any-kind",
+			"pcd 1.0\nperson u \"User\" {\n  drilldown embedded \"u.pcd\" {\n    pcd 1.0\n  }\n}\n",
+			"",
+		},
 		{
 			"duplicate",
-			"pcd 1.0\nsystem a \"A\" {\n  drilldown \"child.pcd\"\n}\nsystem b \"B\" {\n  drilldown \"child.pcd\"\n}\n",
-			nil,
+			"pcd 1.0\nsystem a \"A\" {\n  drilldown embedded \"child.pcd\" {\n    pcd 1.0\n  }\n}\n" +
+				"system b \"B\" {\n  drilldown embedded \"child.pcd\" {\n    pcd 1.0\n  }\n}\n",
 			"P211",
+		},
+		{
+			"escape",
+			"pcd 1.0\nsystem s \"S\" {\n  drilldown embedded \"../out.pcd\" {\n    pcd 1.0\n  }\n}\n",
+			"P213",
+		},
+		{
+			"notpcd",
+			"pcd 1.0\nsystem s \"S\" {\n  drilldown embedded \"notes.md\" {\n    pcd 1.0\n  }\n}\n",
+			"P213",
+		},
+		{
+			"duplicate-embedding",
+			"pcd 1.0\nsystem a \"A\" {\n  drilldown embedded \"a.pcd\" {\n    pcd 1.0\n" +
+				"    container inner \"Inner\" {\n      drilldown embedded \"shared.pcd\" {\n        pcd 1.0\n      }\n    }\n  }\n}\n" +
+				"system b \"B\" {\n  drilldown embedded \"b.pcd\" {\n    pcd 1.0\n" +
+				"    container inner \"Inner\" {\n      drilldown embedded \"shared.pcd\" {\n        pcd 1.0\n      }\n    }\n  }\n}\n",
+			"P219",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			res := Parse(tc.src)
-			if res.Doc == nil {
-				t.Fatalf("parse: %v", res.Diagnostics)
-			}
-			src := wsSource{files: tc.files}
-			diags := Validate(res.Doc, Options{File: "root.pcd", Imports: src})
+			diags := validateSrc(t, tc.src)
 			if tc.want == "" {
-				for _, d := range diags {
-					if strings.HasPrefix(d.Code, "P21") {
-						t.Fatalf("unexpected hierarchy finding %s: %s", d.Code, d.Message)
-					}
+				if got := subDiagramCodes(diags); len(got) != 0 {
+					t.Fatalf("unexpected findings %v", got)
 				}
 				return
 			}
@@ -156,19 +181,29 @@ func TestHierarchyValidation(t *testing.T) {
 	}
 }
 
-// TestDecompositionCycle proves the chain walk refuses to loop (P216).
-func TestDecompositionCycle(t *testing.T) {
-	files := map[string]string{
-		"a.pcd": "pcd 1.0\nsystem s \"S\" {\n  drilldown \"b.pcd\"\n}\n",
-		"b.pcd": "pcd 1.0\nsystem t \"T\" {\n  drilldown \"a.pcd\"\n}\n",
+// TestEmbeddedCycle proves a child that embeds the document it came from is P220.
+func TestEmbeddedCycle(t *testing.T) {
+	src := "pcd 1.0\nsystem shop \"Shop\" {\n  drilldown embedded \"child.pcd\" {\n    pcd 1.0\n" +
+		"    system inner \"Inner\" {\n      drilldown embedded \"root.pcd\" {\n        pcd 1.0\n      }\n    }\n  }\n}\n"
+	diags := validateSrc(t, src)
+	if !hasCode(diags, "P220") {
+		t.Fatalf("codes = %v, want P220", codesOf(diags))
 	}
-	res := Parse(files["a.pcd"])
-	diags := Validate(res.Doc, Options{File: "a.pcd", Imports: wsSource{files: files}})
-	if !hasCode(diags, "P216") {
-		t.Fatalf("codes = %v, want P216", codesOf(diags))
+}
+
+// TestEmbedLimits covers P218 for a document with too many embedded children.
+func TestEmbedLimits(t *testing.T) {
+	own := make([]string, 0, EmbedMaxNodes+1)
+	for i := 0; i <= EmbedMaxNodes; i++ {
+		id := "s" + string(rune('a'+i%26))
+		own = append(own, "system "+id+" \"S\" {\n  drilldown embedded \"c"+id+".pcd\" {\n    pcd 1.0\n  }\n}")
 	}
-	if chain, cyclic := drillChain(wsSource{files: files}, "a.pcd"); !cyclic || len(chain) < 2 {
-		t.Fatalf("chain = %v cyclic = %v, want a cycle", chain, cyclic)
+	diags := validateSrc(t, "pcd 1.0\n"+strings.Join(own, "\n")+"\n")
+	if !hasCode(diags, "P218") {
+		t.Fatalf("codes = %v, want P218", codesOf(diags))
+	}
+	if EmbedMaxDepth != 8 {
+		t.Fatalf("EmbedMaxDepth = %d, want 8", EmbedMaxDepth)
 	}
 }
 
@@ -182,5 +217,18 @@ func TestSourceLimits(t *testing.T) {
 	}
 	if diags := Validate(res.Doc, Options{}); !hasCode(diags, "P217") {
 		t.Fatalf("codes = %v, want P217", codesOf(diags))
+	}
+}
+
+// TestNoRuleReadsAnotherFile pins the simplification: validation of a document
+// tree never consults a workspace reader.
+func TestNoRuleReadsAnotherFile(t *testing.T) {
+	doc := &ir.Doc{Objects: []ir.Obj{{Kind: "system", ID: "shop", Drilldown: &ir.Drilldown{
+		Path: "child.pcd",
+		Doc:  &ir.Doc{Objects: []ir.Obj{{Kind: "container", ID: "api"}}},
+	}}}}
+	out := checkHierarchy(doc, "root.pcd", nil)
+	if got := subDiagramCodes(out); len(got) != 0 {
+		t.Fatalf("unexpected findings %v", got)
 	}
 }

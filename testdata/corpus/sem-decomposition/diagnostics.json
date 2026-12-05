@@ -3,43 +3,36 @@
   "validate": [
     {
       "code": "P211",
-      "message": "\"billing\" and \"shop\" both claim the child diagram \"containers/shop.pcd\" (one parent per child: keep one drilldown line)",
-      "line": 8,
+      "message": "\"billing\" and \"shop\" both claim the sub-diagram \"containers/shop.pcd\" (one child per owner: keep one drilldown line)",
+      "line": 13,
       "col": 1,
       "severity": "error"
     },
     {
       "code": "P201",
       "message": "\"shopper\" is orphaned (no links, no flow references)",
-      "line": 11,
+      "line": 21,
       "col": 1,
       "severity": "warning"
     },
     {
-      "code": "P215",
-      "message": "a person cannot own a subordinate diagram (only system, system_ext and container decompose)",
-      "line": 11,
-      "col": 1,
-      "severity": "error"
-    },
-    {
       "code": "P201",
       "message": "\"api\" is orphaned (no links, no flow references)",
-      "line": 14,
+      "line": 28,
       "col": 1,
       "severity": "warning"
     },
     {
       "code": "P213",
-      "message": "drilldown target \"notes/readme.md\" is not a .pcd path",
-      "line": 14,
+      "message": "embedded child path \"notes/readme.md\" is not a .pcd path",
+      "line": 28,
       "col": 1,
       "severity": "error"
     },
     {
       "code": "P201",
       "message": "\"worker\" is orphaned (no links, no flow references)",
-      "line": 17,
+      "line": 33,
       "col": 1,
       "severity": "warning"
     }

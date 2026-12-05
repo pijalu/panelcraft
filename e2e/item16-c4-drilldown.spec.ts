@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Item 16: genuine C4 drill-down with breadcrumbs, a parent boundary and an
+// Item 16: genuine drill-down with breadcrumbs, a parent boundary and an
 // embedded source viewer — in the real editor, offline.
 //
 // The journey the bug asked for: a system opens its container diagram, the
 // container opens its component diagram, and the breadcrumbs walk back. The child
-// is a *subordinate* file (parent boundary + trail), never a ghost and never a
-// hyperlink.
+// is a *sub-diagram*, carried inside the same document (parent boundary + trail),
+// never a ghost and never a hyperlink.
 import { expect, test, type Page } from '@playwright/test';
 import { capture } from './lib/screenshots';
 import { openEditor } from './lib/startup';
@@ -18,36 +18,36 @@ level context
 person shopper "Shopper"
 system shop "Webshop" {
   description "Storefront"
-  drilldown "../containers/shop.pcd"
   source {
     language "ts"
     text "export function charge(total: number) {"
     text "  return total * 1.2;"
     text "}"
   }
+  drilldown embedded "containers/shop.pcd" {
+    pcd 1.0
+    title "Shop containers"
+    level container
+
+    layout auto LR
+    container api "Checkout API" {
+      drilldown embedded "components/api.pcd" {
+        pcd 1.0
+        title "API components"
+        level component
+
+        component handler "Handler"
+        component repo "Repository"
+        handler -> repo
+      }
+    }
+    datastore db "Orders DB"
+    api -> db
+  }
 }
 system_ext psp "Payment provider"
 shopper -> shop : "browses"
 shop -requests-> psp : "charges"
-`;
-
-const CONTAINERS = `pcd 1.0
-title "Shop containers"
-level container
-layout auto LR
-container api "Checkout API" {
-  drilldown "../components/api.pcd"
-}
-datastore db "Orders DB"
-api -> db
-`;
-
-const COMPONENTS = `pcd 1.0
-title "API components"
-level component
-component handler "Handler"
-component repo "Repository"
-handler -> repo
 `;
 
 async function seedFile(page: Page, path: string, text: string): Promise<void> {
@@ -69,11 +69,7 @@ async function select(page: Page, id: string): Promise<void> {
 test('drills system → containers → components and walks back', async ({ page }) => {
   await openEditor(page);
   await openWorkspacePanels(page);
-  await seedFile(page, 'systems/shop.pcd', CONTEXT);
-  await seedFile(page, 'containers/shop.pcd', CONTAINERS);
-  await seedFile(page, 'components/api.pcd', COMPONENTS);
-  // Back on the system-context diagram to start the journey.
-  await page.getByTestId('tab-systems/shop.pcd').click();
+  await seedFile(page, 'shop.pcd', CONTEXT);
   await expect(page.getByTestId('drill-crumbs')).toHaveCount(0);
 
   await select(page, 'shop');
@@ -94,7 +90,7 @@ test('drills system → containers → components and walks back', async ({ page
   await setAppTheme(page, 'light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
-  // One level deeper: the container decomposes into components.
+  // One level deeper: the container opens its component diagram.
   await select(page, 'api');
   await page.getByTestId('prop-open-child').click();
   // The trail names the element that opened each level; the current crumb is the
@@ -106,12 +102,15 @@ test('drills system → containers → components and walks back', async ({ page
   await page.getByTestId('drill-crumbs').getByText('Back to shop.pcd').click();
   await expect(page.getByTestId('canvas').locator('g.pc-obj[data-id="shop"]')).toHaveCount(1);
   await expect(page.getByTestId('drill-crumbs')).toHaveCount(0);
+
+  // The child lives in the same file: one tab, one document.
+  await expect(page.getByTestId('tab-shop.pcd')).toBeVisible();
 });
 
 test('shows embedded source as text and edits it without running it', async ({ page }) => {
   await openEditor(page);
   await openWorkspacePanels(page);
-  await seedFile(page, 'systems/shop.pcd', CONTEXT);
+  await seedFile(page, 'shop.pcd', CONTEXT);
   await select(page, 'shop');
   await page.getByTestId('prop-open-source').click();
 
@@ -132,15 +131,15 @@ test('shows embedded source as text and edits it without running it', async ({ p
   await capture(page, 'item16-source-viewer');
 });
 
-test('keeps the context and explains a target that is not in the workspace', async ({ page }) => {
+test('explains a child path it cannot follow instead of opening it', async ({ page }) => {
   await openEditor(page);
   await openWorkspacePanels(page);
-  await seedFile(page, 'systems/shop.pcd', CONTEXT);
+  // A non-`.pcd` child path is the one way a sub-diagram can be unusable now, so
+  // the reader is told and stays where they are.
+  await seedFile(page, 'shop.pcd', CONTEXT.replace('embedded "containers/shop.pcd"', 'embedded "notes.md"'));
   await select(page, 'shop');
-  await page.getByTestId('prop-open-child').click();
-
-  // The child file does not exist yet: stay put, say why, offer no navigation.
-  await expect(page.getByTestId('drill-notice')).toContainText('not in this workspace');
-  await expect(page.getByTestId('canvas').locator('g.pc-obj[data-id="shop"]')).toHaveCount(1);
+  await expect(page.getByTestId('prop-drill-problem')).toContainText('not a .pcd path');
+  await expect(page.getByTestId('prop-open-child')).toHaveCount(0);
   await expect(page.getByTestId('drill-crumbs')).toHaveCount(0);
+  await expect(page.getByTestId('canvas').locator('g.pc-obj[data-id="shop"]')).toHaveCount(1);
 });

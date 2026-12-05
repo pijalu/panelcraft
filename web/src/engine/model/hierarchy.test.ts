@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// C4 decomposition + embedded source rules (IR v10; FILE-FORMAT §3.2, §3.3).
-// The hierarchy is authored on the parent only, so these tests cover the whole
-// edge: path resolution, allowed level transitions, one-parent-per-child,
-// cycles, missing targets and the source limits.
+// Sub-diagram rules (FILE-FORMAT §3.2, §3.3). A child always travels inside the
+// document that owns it, so every rule here reads one document tree: no rule can
+// depend on a file that might be missing, moved or edited behind the owner's back.
 import { describe, expect, it } from 'vitest';
 import { parsePDL } from '../format/parser';
 import { printDoc } from '../format/printer';
@@ -10,8 +9,8 @@ import type { Diagnostic } from '../format/diagnostics';
 import type { Doc } from './types';
 import { validateDoc, type ImportSource } from './validate';
 import {
-  ALLOWED_CHILD_LEVELS, SOURCE_MAX_DOC_BYTES, SOURCE_MAX_OBJECT_LINES,
-  drillchain, parentOf, resolveDrilldown,
+  EMBED_MAX_DEPTH, EMBED_MAX_NODES, SOURCE_MAX_DOC_BYTES, SOURCE_MAX_OBJECT_LINES,
+  resolveDrilldown,
 } from './hierarchy';
 
 const parse = (src: string): Doc => {
@@ -20,17 +19,18 @@ const parse = (src: string): Doc => {
   return res.doc;
 };
 
-/** In-memory workspace: path → file text, served as the ImportSource probe. */
-const workspace = (files: Record<string, string>): ImportSource => ({
-  classify: (from, path) => {
-    void from;
-    return files[path] === undefined ? { kind: 'missing' } : { kind: 'ok', resolved: path };
-  },
-  importsOf: () => [],
-  read: (path) => files[path] ?? null,
-});
-
 const codes = (diags: Diagnostic[]): string[] => diags.map((d) => d.code);
+
+/** Only the sub-diagram and source rules; a fixture's lone objects also warn as orphans. */
+const subDiagramCodes = (diags: Diagnostic[]): string[] =>
+  codes(diags).filter((c) => ['P211', 'P213', 'P217', 'P218', 'P219', 'P220'].includes(c));
+
+/** No workspace probe: a sub-diagram never needs to read another file. */
+const noFiles: ImportSource = {
+  classify: () => ({ kind: 'missing' }),
+  importsOf: () => [],
+  read: () => null,
+};
 
 describe('resolveDrilldown', () => {
   it('resolves a sibling path from the declaring file', () => {
@@ -61,24 +61,21 @@ describe('drilldown round-trip', () => {
     expect(res.diagnostics[0]?.code).toBe('E118');
   });
 
-  it('prints drilldown then source, path quoted', () => {
+  it('prints the embedded child, then source, and re-parses unchanged', () => {
     const doc = parse(`system shop "Shop" {
   source {
     text "x"
     language "go"
   }
-  drilldown "containers/shop.pcd"
-}`);
-    expect(printDoc(doc)).toBe(`pcd 1.0
-
-system shop "Shop" {
-  drilldown "containers/shop.pcd"
-  source {
-    language "go"
-    text "x"
+  drilldown embedded "containers/shop.pcd" {
+    pcd 1.0
+    container api "API"
   }
-}
-`);
+}`);
+    const text = printDoc(doc);
+    expect(text).toContain('drilldown embedded "containers/shop.pcd" {');
+    expect(text.indexOf('container api "API"')).toBeLessThan(text.indexOf('source {'));
+    expect(printDoc(parsePDL(text).doc!)).toBe(text);
   });
 
   it('keeps blank and quoted source lines verbatim', () => {
@@ -97,81 +94,104 @@ system shop "Shop" {
   });
 });
 
-describe('hierarchy validation', () => {
-  const root = `system shop "Shop" {
-  drilldown "containers/shop.pcd"
-}`;
-  const child = `pcd 1.0
-level container
-container api "API"
-`;
-
-  it('accepts a matching level', () => {
-    const doc = parse(root);
-    const diags = validateDoc(doc, { file: 'shop.pcd', imports: workspace({ 'containers/shop.pcd': child }) });
-    expect(codes(diags).filter((c) => c.startsWith('P21'))).toEqual([]);
-  });
-
-  it('reports a missing target as a warning (P212)', () => {
-    const doc = parse(root);
-    const diags = validateDoc(doc, { file: 'shop.pcd', imports: workspace({}) });
-    expect(codes(diags)).toContain('P212');
-  });
-
-  it('reports an incompatible C4 level (P214)', () => {
-    const doc = parse(root);
-    const wrong = child.replace('level container', 'level context');
-    const diags = validateDoc(doc, { file: 'shop.pcd', imports: workspace({ 'containers/shop.pcd': wrong }) });
-    expect(codes(diags)).toContain('P214');
+describe('sub-diagram validation', () => {
+  it('accepts one child per owner, whatever kind the owner is', () => {
+    const doc = parse(`person analyst "Analyst" {
+  drilldown embedded "detail/analyst.pcd" {
+    pcd 1.0
+    component notes "Notes"
+  }
+}
+system shop "Shop" {
+  drilldown embedded "detail/shop.pcd" {
+    pcd 1.0
+    level container
+    container api "API"
+  }
+}`);
+    expect(subDiagramCodes(validateDoc(doc, { file: 'shop.pcd', imports: noFiles }))).toEqual([]);
   });
 
   it('accepts a child that declares no level at all', () => {
-    const doc = parse(root);
-    const noLevel = child.replace('level container\n', '');
-    const diags = validateDoc(doc, { file: 'shop.pcd', imports: workspace({ 'containers/shop.pcd': noLevel }) });
-    expect(codes(diags).filter((c) => c.startsWith('P21'))).toEqual([]);
-  });
-
-  it('rejects a child with a legacy view block instead of matching by id', () => {
-    const legacy = child.replace('container api "API"', 'view "Containers" as containers {\n  layout auto LR\n}');
-    const res = parsePDL(legacy);
-    expect(res.doc).toBeNull();
-    expect(res.diagnostics[0]?.code).toBe('E117');
-  });
-
-  it('reports a kind that cannot decompose (P215)', () => {
-    const diags = validateDoc(parse('person u "User" {\n  drilldown "u.pcd"\n}'));
-    expect(codes(diags)).toContain('P215');
-  });
-
-  it('reports an escaping or non-pcd target (P213)', () => {
-    expect(codes(validateDoc(parse('system s "S" {\n  drilldown "../out.pcd"\n}')))).toContain('P213');
-    expect(codes(validateDoc(parse('system s "S" {\n  drilldown "notes.md"\n}')))).toContain('P213');
+    const doc = parse(`system shop "Shop" {
+  drilldown embedded "containers/shop.pcd" {
+    pcd 1.0
+    container api "API"
+  }
+}`);
+    expect(subDiagramCodes(validateDoc(doc, { file: 'shop.pcd', imports: noFiles }))).toEqual([]);
   });
 
   it('reports two objects claiming the same child (P211)', () => {
-    const diags = validateDoc(parse(`system a "A" {
-  drilldown "child.pcd"
+    const doc = parse(`system a "A" {
+  drilldown embedded "child.pcd" {
+    pcd 1.0
+  }
 }
 system b "B" {
-  drilldown "child.pcd"
-}`));
-    expect(codes(diags)).toContain('P211');
+  drilldown embedded "child.pcd" {
+    pcd 1.0
+  }
+}`);
+    expect(codes(validateDoc(doc, { file: 'shop.pcd', imports: noFiles }))).toContain('P211');
   });
 
-  it('reports a decomposition cycle (P216)', () => {
-    const files = {
-      'a.pcd': 'pcd 1.0\nsystem s "S" {\n  drilldown "b.pcd"\n}\n',
-      'b.pcd': 'pcd 1.0\nsystem t "T" {\n  drilldown "a.pcd"\n}\n',
-    };
-    const doc = parsePDL(files['a.pcd']).doc as Doc;
-    const diags = validateDoc(doc, { file: 'a.pcd', imports: workspace(files) });
-    expect(codes(diags)).toContain('P216');
-    expect(drillchain('a.pcd', (p) => files[p as keyof typeof files] ?? null).cyclic).toBe(true);
+  it('reports an escaping or non-pcd child path (P213)', () => {
+    expect(codes(validateDoc(parse('system s "S" {\n  drilldown embedded "../out.pcd" {\n    pcd 1.0\n  }\n}'))))
+      .toContain('P213');
+    expect(codes(validateDoc(parse('system s "S" {\n  drilldown embedded "notes.md" {\n    pcd 1.0\n  }\n}'))))
+      .toContain('P213');
   });
 
-  it('names only system, system_ext and container as decomposable', () => {
-    expect(Object.keys(ALLOWED_CHILD_LEVELS).sort()).toEqual(['container', 'system', 'system_ext']);
+  it('reports the same child embedded under two different parents (P219)', () => {
+    const doc = parse(`system a "A" {
+  drilldown embedded "a.pcd" {
+    pcd 1.0
+    container inner "Inner" {
+      drilldown embedded "shared.pcd" {
+        pcd 1.0
+      }
+    }
+  }
+}
+system b "B" {
+  drilldown embedded "b.pcd" {
+    pcd 1.0
+    container inner "Inner" {
+      drilldown embedded "shared.pcd" {
+        pcd 1.0
+      }
+    }
+  }
+}`);
+    expect(codes(validateDoc(doc, { file: 'root.pcd', imports: noFiles }))).toContain('P219');
+  });
+
+  it('reports a child that embeds the document it came from (P220)', () => {
+    const doc = parse(`system shop "Shop" {
+  drilldown embedded "child.pcd" {
+    pcd 1.0
+    system inner "Inner" {
+      drilldown embedded "shop.pcd" {
+        pcd 1.0
+      }
+    }
+  }
+}`);
+    const diags = validateDoc(doc, { file: 'shop.pcd', imports: noFiles });
+    expect(codes(diags)).toContain('P220');
+    expect(diags.find((d) => d.code === 'P220')?.message).toContain('shop.pcd → child.pcd → shop.pcd');
+  });
+
+  it('reports a document tree with too many embedded children (P218)', () => {
+    const owners = Array.from({ length: EMBED_MAX_NODES + 1 }, (_, i) => `system s${i} "S${i}" {
+  drilldown embedded "c${i}.pcd" {
+    pcd 1.0
+  }
+}`).join('\n');
+    const diags = codes(validateDoc(parse(owners), { file: 'root.pcd', imports: noFiles }));
+    expect(diags).toContain('P218');
+    expect(EMBED_MAX_DEPTH).toBe(8);
   });
 });
 
@@ -190,16 +210,5 @@ describe('source limits (P217)', () => {
     const hit = validateDoc(doc).filter((d) => d.code === 'P217' && d.message.includes('per document'));
     expect(hit).toHaveLength(1);
     expect(SOURCE_MAX_DOC_BYTES).toBe(262144);
-  });
-});
-
-describe('parent lookup', () => {
-  it('finds the owning object and file for a child', () => {
-    const files = [
-      { path: 'context/shop.pcd', doc: parse('system shop "Shop" {\n  drilldown "../containers/shop.pcd"\n}') },
-      { path: 'containers/shop.pcd', doc: parse('container api "API"') },
-    ];
-    expect(parentOf(files, 'containers/shop.pcd')?.obj.id).toBe('shop');
-    expect(parentOf(files, 'nowhere.pcd')).toBeUndefined();
   });
 });

@@ -206,6 +206,35 @@ Fix plan and test approach:
 4. Validate: parity fixtures both sides, the full suites, hosted smoke, and
    captures of the drill-down.
 
+Status — the format half has landed on `feat/subdiagram-embedded-only`.
+
+- A sub-diagram is now **embedded and nothing else**, and **any element** may own
+  one. `drilldown embedded "<path>" { pcd 1.0 … }` is the only spelling; a bare
+  `drilldown "<path>"` is `E122` with the syntax to write instead. Retired with the
+  failures they described: `P212` (target file missing), `P214` (C4 level
+  transition), `P215` (kind cannot decompose), `P216` (linked cycle) and `P222`
+  (unreadable child). Kept, now reading one document tree: `P211`, `P213`,
+  `P217`–`P220`. Rationale and the alternatives: `docs/adr/0010-sub-diagram-is-embedded.md`.
+- Both engines moved together: TypeScript (`format/parser`, `printer`,
+  `model/hierarchy`, `types`) and Go (`internal/pdl`, `internal/ir`), IR version 17,
+  corpus seeds rewritten, TS⇄Go parity fixture and corpus goldens regenerated.
+  Validation no longer reads another file (`checkHierarchy(doc, file, out)`), so the
+  workspace-wide claim audit and the export planner (`keep linked` / `embed all`)
+  are gone with the second form: exporting `.pcd` writes the document on screen.
+- The Properties panel shows the one relation that exists — **Open … diagram** and
+  **Remove sub-diagram** — instead of a path picker and a convert warning.
+- Evidence: `npm run check`, `npx vitest run` (2338 tests), `npm run test:perf`,
+  `go vet`, `staticcheck`, `gocyclo -over 15 cmd internal web`,
+  `go test -count=1 -race -cover ./...`, `bash scripts/check-docs.sh`,
+  `bash scripts/check-jargon.sh main`, full `npm run e2e` (399 passed; the one
+  failure is the separately recorded `ux03-files` keyboard flake, which passes
+  alone), and the rewritten `item16-c4-drilldown` + `embedded-decomposition`
+  browser journeys.
+- Remaining for this item: the **New sub-diagram** command with its entry points
+  (canvas context menu and properties), the `+` affordance on an owning element,
+  presentation drill-down and back, and a flow authored in a sub-diagram usable by
+  the owner's steps. The breadcrumb walk-back already exists and is covered.
+
 ### The Files view does not offer row actions on hover
 
 Observed:

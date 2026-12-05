@@ -9,26 +9,16 @@ import type { Diagnostic } from '../engine/format/diagnostics';
 import type { Doc, Obj, SourceBlock } from '../engine/model/types';
 import { parsePDL } from '../engine/format/parser';
 import { resolveDrilldown } from '../engine/model/hierarchy';
-import { auditHierarchy, type AuditFile } from './hierarchyAudit';
+import { auditHierarchy } from './hierarchyAudit';
 import {
   crumbs as crumbsOf, emptyTrail, noSubdiagram, parentOfTrail, popTo, pushEntry,
   type Crumb, type Trail, type TrailEntry, type TrailProblem,
 } from './drillTrail';
-import { relativePath } from '../workspace/rewriteRefs';
 import { embeddedTree, rootRef, type DocumentNode, type DocumentRef } from '../workspace/documents';
 import type { DocumentSource } from './useDocumentSource';
 
-export interface PathCandidate {
-  /** Value written into the decomposition line. */
-  path: string;
-  label: string;
-  disabled: boolean;
-  reason: string;
-  unresolved: boolean;
-}
-
 export type DrillTarget =
-  | { path: string; raw: string; label: string; kind: 'linked' | 'embedded' }
+  | { path: string; raw: string; label: string }
   | TrailProblem;
 
 export interface DrilldownHandle {
@@ -40,11 +30,10 @@ export interface DrilldownHandle {
   dismissNotice(): void;
   primary: Obj | null;
   targetOf(objectId: string | null): DrillTarget | null;
-  /** Known-value options for the decomposition picker, including unresolved legacy values. */
-  candidates(objectId: string | null): PathCandidate[];
+  /** Remove the sub-diagram this object owns (one undo restores it). */
+  clear(objectId: string): void;
   drill(objectId: string): void;
   goTo(index: number): void;
-  setDrilldown(objectId: string, path: string | null): void;
   setSource(objectId: string, source: SourceBlock | null): void;
 }
 
@@ -61,9 +50,6 @@ export interface DrilldownDeps {
   setRef?: (ref: DocumentRef | null) => void;
 }
 
-const workspaceFiles = (manager: WorkspaceManager): AuditFile[] =>
-  manager.snapshotTree().map((f) => ({ path: f.path, text: f.content }));
-
 const parseText = (text: string | null): Doc | null => (text === null ? null : parsePDL(text).doc);
 
 const labelOf = (obj: Obj): string => obj.name ?? obj.id;
@@ -79,7 +65,6 @@ const problem = (code: TrailProblem['code'], message: string): TrailProblem => (
 interface TargetInfo {
   raw: string;
   path: string;
-  kind: 'linked' | 'embedded';
 }
 
 /** Resolve a decomposition from the live doc without assuming a VFS read. */
@@ -95,16 +80,7 @@ function targetOfObject(doc: Doc | null, declaring: string, objectId: string): T
         ? `drilldown target is not a .pcd path: "${target.path}"`
         : `drilldown target escapes the workspace: "${target.path}"`);
   }
-  return { raw: target.path, path: resolved.path, kind: target.kind };
-}
-
-/** True when a candidate already points back at the current logical document. */
-function pointsBack(doc: Doc, declaring: string, current: string): boolean {
-  return doc.objects.some((obj) => {
-    if (obj.drilldown === undefined) return false;
-    const target = resolveDrilldown(declaring, obj.drilldown.path);
-    return target.ok && target.path === current;
-  });
+  return { raw: target.path, path: resolved.path };
 }
 
 function flattenNodes(nodes: readonly DocumentNode[], out: DocumentNode[] = []): DocumentNode[] {
@@ -113,51 +89,6 @@ function flattenNodes(nodes: readonly DocumentNode[], out: DocumentNode[] = []):
     flattenNodes(node.children, out);
   }
   return out;
-}
-
-/** Build known `.pcd` options plus embedded children, with disabled reasons. */
-function buildCandidates(
-  manager: WorkspaceManager,
-  doc: Doc | null,
-  declaring: string,
-  currentRaw: string | undefined,
-): PathCandidate[] {
-  if (doc === null) return [];
-  const options = new Map<string, PathCandidate>();
-  for (const file of manager.files()) {
-    if (!file.path.toLowerCase().endsWith('.pcd')) continue;
-    const value = relativePath(declaring, file.path);
-    const parsed = parseText(manager.text(file.path));
-    options.set(value, {
-      path: value,
-      label: file.path,
-      disabled: parsed !== null && pointsBack(parsed, file.path, declaring),
-      reason: parsed !== null && pointsBack(parsed, file.path, declaring)
-        ? 'would create a decomposition cycle'
-        : '',
-      unresolved: false,
-    });
-  }
-  const rootPath = declaring === '' ? '' : declaring;
-  const embedded = flattenNodes(embeddedTree(rootPath, doc));
-  for (const node of embedded) {
-    options.set(node.path, {
-      path: node.path,
-      label: `${node.label} — ${node.path}`,
-      disabled: node.path === declaring,
-      reason: node.path === declaring ? 'this is the current document' : '',
-      unresolved: false,
-    });
-  }
-  const list = [...options.values()].sort((a, b) => a.label.localeCompare(b.label));
-  if (currentRaw === undefined || list.some((c) => c.path === currentRaw)) return list;
-  return [{
-    path: currentRaw,
-    label: `${currentRaw} (not in this workspace)`,
-    disabled: true,
-    reason: 'legacy target is not a known file or embedded child',
-    unresolved: true,
-  }, ...list];
 }
 
 function embeddedNodeFor(
@@ -181,11 +112,9 @@ interface NavigateDeps {
   setNotice(message: string): void;
   setTrail(trail: Trail): void;
   setRef?: (ref: DocumentRef | null) => void;
-  openFile(path: string): void;
-  fileExists(path: string): boolean;
 }
 
-/** Open an embedded child in place or switch the tab to a linked file. */
+/** Reveal the document that carries the child: an owner holds its own sub-diagram. */
 function navigate(d: NavigateDeps): void {
   const from = { path: d.declaring, objectId: '', label: '' };
   const next = pushEntry(d.trail, d.info.path, {
@@ -197,21 +126,14 @@ function navigate(d: NavigateDeps): void {
     d.setNotice(next.problem.message);
     return;
   }
-  if (d.info.kind === 'embedded') {
-    const node = embeddedNodeFor(d.root, d.manager, d.info.path);
-    if (node === undefined) {
-      d.setNotice(`"${d.info.path}" is no longer embedded in "${d.root}"`);
-      return;
-    }
-    d.setRef?.(node.ref);
-  } else {
-    if (!d.fileExists(d.info.path)) {
-      d.setNotice(`"${d.info.path}" is not in this workspace yet — create it first`);
-      return;
-    }
-    d.setRef?.(rootRef(d.info.path));
-    d.openFile(d.info.path);
+  // The child only exists inside its owner, so opening it means revealing the
+  // document that carries it — never switching to a file of its own.
+  const node = embeddedNodeFor(d.root, d.manager, d.info.path);
+  if (node === undefined) {
+    d.setNotice(`"${d.info.path}" is no longer embedded in "${d.root}"`);
+    return;
   }
+  d.setRef?.(node.ref);
   d.setTrail(next.trail);
 }
 
@@ -251,21 +173,21 @@ function useDocumentFacts(deps: DrilldownDeps) {
   const issues = useMemo<Diagnostic[]>(() => {
     void version;
     void revision;
-    return root === null ? [] : auditHierarchy(workspaceFiles(manager), root);
+    // The findings cover the whole tree of the open file: a child lives inside it.
+    return root === null ? [] : auditHierarchy(manager.text(root), root);
   }, [root, manager, version, revision]);
   const primary = useMemo<Obj | null>(
     () => doc?.objects.find((o) => o.drilldown !== undefined) ?? null,
     [doc],
   );
-  const read = (path: string): string | null => (manager.hasFile(path) ? manager.text(path) : null);
-  return { root, declaring, doc, issues, primary, read };
+  return { root, declaring, doc, issues, primary };
 }
 
 export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
-  const { activePath, ctrlRef, commitDoc, openFile, source, setRef } = deps;
+  const { activePath, ctrlRef, commitDoc, source, setRef } = deps;
   const [trail, setTrail] = useState<Trail>(emptyTrail);
   const [notice, setNotice] = useState<string | null>(null);
-  const { root, declaring, doc, issues, primary, read } = useDocumentFacts(deps);
+  const { root, declaring, doc, issues, primary } = useDocumentFacts(deps);
   const { manager } = deps;
   useEffect(() => {
     if (root === null) {
@@ -294,12 +216,6 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
     return { ...info, label: labelOf(obj) };
   };
 
-  const candidates = (objectId: string | null): PathCandidate[] => {
-    if (objectId === null) return [];
-    const current = doc?.objects.find((o) => o.id === objectId)?.drilldown?.path;
-    return buildCandidates(manager, doc, declaring, current);
-  };
-
   const drill = (objectId: string): void => {
     if (root === null) return;
     const info = targetOfObject(doc, declaring, objectId);
@@ -319,8 +235,6 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
       setNotice,
       setTrail,
       setRef,
-      openFile,
-      fileExists: (path) => read(path) !== null,
     });
   };
   const goTo = (index: number): void => {
@@ -333,8 +247,11 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
       return;
     }
     const node = embeddedNodeFor(root, manager, entry.path);
-    if (node !== undefined) setRef?.(node.ref);
-    else openFile(entry.path);
+    if (node === undefined) {
+      setNotice(`"${entry.path}" is no longer embedded in "${root}"`);
+      return;
+    }
+    setRef?.(node.ref);
   };
   const commit = (next: (current: Doc) => Doc, label: string): void => {
     const ctrl = ctrlRef.current;
@@ -347,15 +264,11 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
     ctrl.pushDocCommand(label, write, currentDoc, updated);
     write(updated);
   };
-  const setDrilldown = (objectId: string, path: string | null): void => {
+  const clear = (objectId: string): void => {
     commit((current) => ({
       ...current,
-      objects: current.objects.map((o) => {
-        if (o.id !== objectId) return o;
-        if (path === null) return omit(o, 'drilldown');
-        return { ...o, drilldown: { kind: 'linked', path } };
-      }),
-    }), path === null ? 'Clear decomposition' : 'Set decomposition');
+      objects: current.objects.map((o) => (o.id === objectId ? omit(o, 'drilldown') : o)),
+    }), 'Remove sub-diagram');
   };
   const setSource = (objectId: string, value: SourceBlock | null): void => {
     commit((current) => ({
@@ -375,10 +288,9 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
     dismissNotice: () => setNotice(null),
     primary,
     targetOf,
-    candidates,
     drill,
     goTo,
-    setDrilldown,
     setSource,
+    clear,
   };
 }

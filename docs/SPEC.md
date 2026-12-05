@@ -360,23 +360,24 @@ Single static binary, no runtime deps, all assets embedded (`go:embed`).
 An element may own a subordinate diagram, so a C4 model is navigable instead of
 flat. Grammar and diagnostics: [FILE-FORMAT.md](FILE-FORMAT.md) §3.2, §3.3, §10.
 
-* **Ownership** — `drilldown "<workspace path>"` on a `system`, `system_ext`
-  or `container` declares that this element decomposes into the given `.pcd` file.
-  Named views were removed (ADR 0007); a `view` suffix is a parse error. The IR v12
-  relation is discriminated into a linked path or an embedded recursive document.
-  It is authored on the parent only; the child never declares a backlink, so there
-  is one source of truth per edge.
-* **Allowed transitions** follow the C4 zoom levels: system/system_ext →
-  `level container`, container → `level component` or `level deployment`. A child
-  that declares no `level` is accepted; a mismatching one, a kind that cannot
-  decompose (person, datastore, queue, note, group), a duplicated target, a cyclic
-  chain, a missing file and an escaping or non-`.pcd` path are reported as
-  diagnostics (P211–P220, P222) instead of being silently repaired.
-* **Navigation** — a drill-down is opened from a visible, keyboard-reachable affordance on
-  the entity (properties panel plus canvas context action). The child opens in its
-  own tab with breadcrumbs back through the trail, and a parent-context boundary
-  that names the parent element and file — visually distinct from imported ghosts
-  and never a duplicate of the parent object.
+* **Ownership** — `drilldown embedded "<logical path>" { … }` on any element
+  carries that element's sub-diagram inside the same document. There is no second
+  form: a bare `drilldown "<path>"` (a child in a file of its own) is a parse error
+  whose message shows the embedded syntax, because two files that must agree can
+  drift apart. Named views were removed (ADR 0007); a `view` suffix is a parse
+  error. The relation is authored on the owner only; the child never declares a
+  backlink, so there is one source of truth per edge.
+* **Any kind owns one.** There is no allowed-transition table: what an element
+  holds is an authoring choice, not a level in a fixed ladder. A child that
+  declares `level` still describes its own drawing. A duplicated target, a cycle, a
+  path that escapes the workspace or is not `.pcd`, and the nesting limits are
+  reported as diagnostics (P211, P213, P217–P220) instead of being silently
+  repaired.
+* **Navigation** — a sub-diagram is opened from a visible, keyboard-reachable
+  affordance on the element (properties panel plus canvas context action). The
+  child opens in place with breadcrumbs back through the trail and a
+  parent-context line that names the owning element — visually distinct from
+  imported ghosts and never a duplicate of the owner object.
 * **Embedded source** — `source { language "…" ; text "…" … }` embeds a short piece of source
   text in the document (one `text` line per source line, 64 KiB / 4096 lines per
   object). It is data: shown in a local read/edit viewer, never executed, never

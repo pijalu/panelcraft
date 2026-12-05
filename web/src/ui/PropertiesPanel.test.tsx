@@ -15,9 +15,8 @@ afterEach(cleanup);
 const section = (id: string): HTMLElement | null => document.querySelector(`[data-testid="section-${id}"]`);
 const hierarchy = (): HierarchyProps => ({
   target: null,
-  candidates: [],
-  onSet: () => {},
   onOpen: () => {},
+  onRemove: () => {},
   hasSource: false,
   onOpenSource: () => {},
 });

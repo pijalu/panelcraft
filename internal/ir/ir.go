@@ -12,7 +12,7 @@ import (
 )
 
 // IRVersion is the schema version (bump on any change; forward-only).
-const IRVersion = 16
+const IRVersion = 17
 
 // Pos is a 1-based source position (line, col).
 type Pos struct {
@@ -81,13 +81,13 @@ type ObjSize struct {
 	H float64 `json:"h"`
 }
 
-// Drilldown is a discriminated C4 decomposition relation (IR v12,
-// FILE-FORMAT §3.2). Kind is `linked` for a workspace path or `embedded` for
-// a logical path plus its recursive Doc; Doc is present only in the latter.
+// Drilldown is a sub-diagram owned by an element (IR v17, FILE-FORMAT §3.2):
+// Path is the child's logical workspace path and Doc is the child document
+// carried inside the owner. A child never lives in a file of its own, so the
+// two ends cannot disagree.
 type Drilldown struct {
-	Kind string `json:"kind"`
 	Path string `json:"path"`
-	Doc  *Doc   `json:"doc,omitempty"`
+	Doc  *Doc   `json:"doc"`
 }
 
 // SourceBlock is embedded source text (IR v10, FILE-FORMAT §3.3): `language`
