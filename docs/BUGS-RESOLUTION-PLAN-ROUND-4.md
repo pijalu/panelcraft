@@ -1,9 +1,10 @@
 # Fix plan — drawing usability round 4
 
-Status: **implemented, awaiting the visual review.** Items 1–5 are done; item 6 is a
-recorded todo with no schedule. Item 1 landed as a Files *view* of the Diagrams home and the
-removal of the `sidebar` panel from the editor shell, so the worktree typechecks and the unit
-and browser suites are green.
+Status: **done.** Items 1–5 are done and their visual review is recorded at the end of this
+plan (capture names, what was checked, and the four defects the review found and fixed); item
+6 is a recorded todo with no schedule. Item 1 landed as a Files *view* of the Diagrams home and
+the removal of the `sidebar` panel from the editor shell, so the worktree typechecks and the
+unit and browser suites are green.
 
 Six issues were reported against the drawing in one round, from a real attempt to build a
 C4 model with containers:
