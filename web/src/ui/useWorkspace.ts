@@ -7,9 +7,7 @@ import type { GridSettings } from '../engine/render/grid';
 import { CanvasController, type Snapshot } from './CanvasController';
 import type { Kind } from '../engine/model/types';
 import { stateToPcd, WorkspaceManager } from '../workspace/workspace';
-import { parsePDL } from '../engine/format/parser';
-import { printDoc } from '../engine/format/printer';
-import { writePositions } from '../engine/layout/apply';
+import { useGeometryCommit } from './useGeometryCommit';
 import { createAppStorage, type AppStorage, type NativeDirectoryCandidate } from '../workspace/store/selection';
 import type { CommitDoc, DocumentSource } from './useDocumentSource';
 
@@ -138,41 +136,6 @@ function useEventCallback<T extends (...args: never[]) => void>(
   const ref = useRef<T | undefined>(fn);
   ref.current = fn;
   return ref;
-}
-
-/**
- * Persist drag/resize geometry into the top-level layout (debounced 250
- * ms). Only the ids that moved are written; other layout lines, flows, styles
- * and imports are untouched (writePositions replaces just those ids). Never
- * called for open/switch — only for interaction end.
- */
-function useGeometryCommit(
-  manager: WorkspaceManager,
-  commitDocRef: { current: CommitDoc | null },
-  source?: DocumentSource,
-): (positions: Record<string, { x: number; y: number }>) => void {
-  const geometryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingGeometry = useRef<Record<string, { x: number; y: number }>>({});
-  return (positions: Record<string, { x: number; y: number }>): void => {
-    pendingGeometry.current = { ...pendingGeometry.current, ...positions };
-    if (geometryTimer.current !== null) clearTimeout(geometryTimer.current);
-    geometryTimer.current = setTimeout(() => {
-      geometryTimer.current = null;
-      const moved = pendingGeometry.current;
-      pendingGeometry.current = {};
-      const path = source?.root ?? manager.activePath;
-      if (path === null) return;
-      const { doc } = parsePDL(source?.text ?? manager.text(path));
-      if (doc === null) return;
-      const { doc: updated, written } = writePositions(doc, moved);
-      if (written.length === 0) return;
-      // F-14: go through the sync machine so the code view shows the commit
-      // immediately (a bare file write would leave the buffer stale).
-      const commitDoc = commitDocRef.current;
-      if (commitDoc) commitDoc(updated);
-      else manager.saveText(path, printDoc(updated));
-    }, 250);
-  };
 }
 
 interface CanvasLoadArgs {
