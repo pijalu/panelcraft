@@ -163,6 +163,8 @@ test('a fresh no-file session saves mouse-drawn objects and their link to a new 
   // the only way to reach an editor with no file loaded is no longer a startup
   // state, it is a choice.
   await page.getByTestId('diagrams-new').click();
+  // The template is chosen before the file exists, not after opening it.
+  await page.getByTestId('new-template-blank').click();
   await expect(page.getByTestId('tab-diagram.pcd')).toBeVisible();
   await expect(page.getByTestId('empty-state')).toBeVisible();
   await openWorkspacePanels(page, ['code', 'palette']);

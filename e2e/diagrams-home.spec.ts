@@ -127,6 +127,9 @@ test.describe('Diagrams home', () => {
     await openEditor(page);
     await back(page).click();
     await page.getByTestId('diagrams-new').click();
+    // Picking the starting point is part of creating the file.
+    await expect(page.getByTestId('new-diagram-dialog')).toBeVisible();
+    await page.getByTestId('new-template-blank').click();
     await expect(home(page)).toHaveCount(0);
     await expect(canvas(page)).toBeVisible();
     // A fresh drawing is an empty canvas, so the gallery answers the first step.

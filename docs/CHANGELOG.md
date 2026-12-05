@@ -4,6 +4,14 @@ All notable changes to PanelCraft. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versioning is SemVer-ish with
 milestone-aligned minors. Dates are UTC.
 
+## Unreleased — a new drawing starts from a chosen template
+
+- **New asks how to start.** *New diagram* on the Diagrams home now opens the template
+  chooser — *Blank diagram*, *C4 context*, *Flow*, *From mermaid* — and creates the file with
+  that text already in it, then opens it. Before, New wrote a blank file, opened the editor
+  and left the author to find the in-editor gallery; the choice is part of creating the file,
+  so it comes first and the empty intermediate state is gone.
+
 ## Unreleased — a container holds what is inside it
 
 - **Container, component and group can own members.** Before, only a `group` could carry a

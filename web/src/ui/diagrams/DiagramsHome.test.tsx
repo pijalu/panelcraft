@@ -195,9 +195,14 @@ describe('DiagramsHome', () => {
   it('offers New, Open and Import', async () => {
     const { handlers } = mount({ entries: catalogOf({ 'a.pcd': DOC }) });
     fireEvent.click(screen.getByTestId('diagrams-new'));
+    // New asks which template first: no file is created until one is chosen.
+    expect(handlers.onNew).not.toHaveBeenCalled();
+    expect(screen.getByTestId('new-diagram-dialog')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('new-diagram-cancel'));
+    expect(screen.queryByTestId('new-diagram-dialog')).toBeNull();
+    expect(handlers.onNew).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('diagrams-open'));
     fireEvent.click(screen.getByTestId('diagrams-import'));
-    expect(handlers.onNew).toHaveBeenCalled();
     // The visible buttons drive the hidden file inputs; a click alone cannot
     // open a file dialog in a test, so the inputs are asserted by their labels.
     expect(screen.getByLabelText('Open a diagram file')).toBeTruthy();
@@ -223,6 +228,29 @@ describe('DiagramsHome', () => {
     expect(document.activeElement).toBe(card('c.pcd'));
   });
 
+});
+
+describe('DiagramsHome new diagram', () => {
+  it('creates the file from the chosen template, blank included', async () => {
+    const { handlers } = mount({ entries: catalogOf({ 'a.pcd': DOC }) });
+    fireEvent.click(screen.getByTestId('diagrams-new'));
+    // Every starting point is one press away: blank and the three examples.
+    for (const id of ['blank', 'c4', 'flow', 'mermaid']) {
+      expect(screen.getByTestId(`new-template-${id}`)).toBeTruthy();
+    }
+    fireEvent.click(screen.getByTestId('new-template-c4'));
+    expect(handlers.onNew).toHaveBeenCalledTimes(1);
+    const text = handlers.onNew.mock.calls[0]?.[0] as string;
+    expect(text).toContain('person user "Customer"');
+    expect(screen.queryByTestId('new-diagram-dialog')).toBeNull();
+  });
+
+  it('starts a fresh file on the blank choice', async () => {
+    const { handlers } = mount({ entries: catalogOf({ 'a.pcd': DOC }) });
+    fireEvent.click(screen.getByTestId('diagrams-new'));
+    fireEvent.click(screen.getByTestId('new-template-blank'));
+    expect(handlers.onNew).toHaveBeenCalledWith('pcd 1.0\n');
+  });
 });
 
 describe('DiagramsHome focus', () => {

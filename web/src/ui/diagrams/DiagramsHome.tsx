@@ -17,6 +17,7 @@ import type { ComponentChildren } from 'preact';
 import type { DiagramEntry } from './catalog';
 import { filterCatalog } from './catalog';
 import { PreviewCard } from './PreviewCard';
+import { NewDiagramDialog } from './NewDiagramDialog';
 import type { DiagramPreviewStore, PreviewRequest } from './previewStore';
 import { s } from '../strings';
 import type { PreviewTheme } from '../../engine/preview/documentPreview';
@@ -36,7 +37,7 @@ export interface DiagramsHomeProps {
   /** The drawing the editor holds, marked as current. */
   activePath: string | null;
   onOpen(path: string): void;
-  onNew(): void;
+  onNew(text: string): void;
   onImport(files: FileList | null): void;
   onOpenFile(files: FileList | null): void;
 }
@@ -117,8 +118,74 @@ function useCardKeyboard(
   };
 }
 
+/** Search, New, Open and Import — the row that starts a visit to the home. */
+function HomeActions(props: {
+  query: string;
+  onQuery(value: string): void;
+  searchRef: { current: HTMLInputElement | null };
+  fileRef: { current: HTMLInputElement | null };
+  importRef: { current: HTMLInputElement | null };
+  onNew(): void;
+  onOpenFile(files: FileList | null): void;
+  onImport(files: FileList | null): void;
+}): ComponentChildren {
+  return (
+    <div class="diagrams-actions" role="group" aria-label={s('Diagram actions')}>
+      <input
+        type="search"
+        class="diagrams-search"
+        data-testid="diagrams-search"
+        ref={props.searchRef}
+        value={props.query}
+        placeholder={s('Search diagrams')}
+        aria-label={s('Search diagrams')}
+        onInput={(event) => props.onQuery((event.currentTarget as HTMLInputElement).value)}
+      />
+      <button type="button" class="diagrams-action primary" data-testid="diagrams-new" onClick={props.onNew}>
+        {s('New diagram')}
+      </button>
+      <button
+        type="button"
+        class="diagrams-action"
+        data-testid="diagrams-open"
+        onClick={() => props.fileRef.current?.click()}
+      >
+        {s('Open')}
+      </button>
+      <button
+        type="button"
+        class="diagrams-action"
+        data-testid="diagrams-import"
+        onClick={() => props.importRef.current?.click()}
+      >
+        {s('Import')}
+      </button>
+      <input
+        type="file"
+        class="visually-hidden"
+        ref={props.fileRef}
+        accept=".pcd,.mmd,.mermaid,.txt"
+        aria-label={s('Open a diagram file')}
+        data-testid="diagrams-open-input"
+        onChange={(event) => props.onOpenFile((event.currentTarget as HTMLInputElement).files)}
+      />
+      <input
+        type="file"
+        class="visually-hidden"
+        ref={props.importRef}
+        accept=".pcd,.mmd,.mermaid,.txt,.zip"
+        multiple
+        aria-label={s('Import diagram files')}
+        data-testid="diagrams-import-input"
+        onChange={(event) => props.onImport((event.currentTarget as HTMLInputElement).files)}
+      />
+    </div>
+  );
+}
+
 export function DiagramsHome(props: DiagramsHomeProps): ComponentChildren {
   const [query, setQuery] = useState('');
+  const [newOpen, setNewOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const cards = useRef(new Map<string, HTMLButtonElement>());
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -162,56 +229,16 @@ export function DiagramsHome(props: DiagramsHomeProps): ComponentChildren {
               : s('Reading the workspace…')}
           </p>
         </header>
-        <div class="diagrams-actions" role="group" aria-label={s('Diagram actions')}>
-          <input
-            type="search"
-            class="diagrams-search"
-            data-testid="diagrams-search"
-            ref={searchRef}
-            value={query}
-            placeholder={s('Search diagrams')}
-            aria-label={s('Search diagrams')}
-            onInput={(event) => setQuery((event.currentTarget as HTMLInputElement).value)}
-          />
-          <button type="button" class="diagrams-action primary" data-testid="diagrams-new" onClick={props.onNew}>
-            {s('New diagram')}
-          </button>
-          <button
-            type="button"
-            class="diagrams-action"
-            data-testid="diagrams-open"
-            onClick={() => fileRef.current?.click()}
-          >
-            {s('Open')}
-          </button>
-          <button
-            type="button"
-            class="diagrams-action"
-            data-testid="diagrams-import"
-            onClick={() => importRef.current?.click()}
-          >
-            {s('Import')}
-          </button>
-          <input
-            type="file"
-            class="visually-hidden"
-            ref={fileRef}
-            accept=".pcd,.mmd,.mermaid,.txt"
-            aria-label={s('Open a diagram file')}
-            data-testid="diagrams-open-input"
-            onChange={(event) => props.onOpenFile((event.currentTarget as HTMLInputElement).files)}
-          />
-          <input
-            type="file"
-            class="visually-hidden"
-            ref={importRef}
-            accept=".pcd,.mmd,.mermaid,.txt,.zip"
-            multiple
-            aria-label={s('Import diagram files')}
-            data-testid="diagrams-import-input"
-            onChange={(event) => props.onImport((event.currentTarget as HTMLInputElement).files)}
-          />
-        </div>
+        <HomeActions
+          query={query}
+          onQuery={(value) => setQuery(value)}
+          searchRef={searchRef}
+          fileRef={fileRef}
+          importRef={importRef}
+          onNew={() => setNewOpen(true)}
+          onOpenFile={props.onOpenFile}
+          onImport={props.onImport}
+        />
         {shown.length === 0 ? (
           <p class="diagrams-empty" data-testid="diagrams-empty" role="status">
             {total === 0 ? s('No diagrams yet. Create one, or import files.') : s('No diagram matches “{query}”.', { query })}
@@ -240,6 +267,15 @@ export function DiagramsHome(props: DiagramsHomeProps): ComponentChildren {
           </ul>
         )}
       </div>
+      {newOpen ? (
+        <NewDiagramDialog
+          onCreate={(text) => {
+            setNewOpen(false);
+            props.onNew(text);
+          }}
+          onCancel={() => setNewOpen(false)}
+        />
+      ) : null}
     </section>
   );
 }

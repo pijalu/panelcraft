@@ -17,6 +17,9 @@ and the CLI's `--theme` option.
   from your device) and **Import** (several files, or a workspace ZIP) sit next to it. A
   file that cannot be drawn still gets a card, so it stays visible and fixable instead of
   missing; an empty drawing says it is empty.
+- **New** asks how to start before it writes anything: *Blank diagram*, *C4 context*, *Flow*
+  or *From mermaid*. The file is created with that text already in it, so there is no empty
+  drawing to open and then fill in.
 - **Back to diagrams** in the header (also in the application menu) returns to that grid.
   Reopening a drawing keeps the session exactly as you left it — selection, viewport, open
   tabs, the code caret and both undo histories — because the editor is never torn down to

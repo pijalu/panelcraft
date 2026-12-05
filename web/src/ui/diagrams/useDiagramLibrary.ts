@@ -14,7 +14,6 @@ import type { PreviewTheme } from '../../engine/preview/documentPreview';
 import type { WorkspaceManager } from '../../workspace/workspace';
 import type { DocumentSource } from '../useDocumentSource';
 import { readFileAsBytes, readFileAsText } from '../download';
-import { BLANK_TEXT } from '../EmptyState';
 import { buildCatalog, type CatalogSources, type DiagramEntry } from './catalog';
 import { DiagramPreviewStore } from './previewStore';
 import { initialView, type AppView } from './viewRoute';
@@ -53,7 +52,8 @@ export interface DiagramLibrary {
   focusPath: string | null;
   open(path: string): void;
   back(): void;
-  create(): void;
+  /** Create a file from `text` (a template, or the blank document) and open it. */
+  create(text: string): void;
   /** Import files (or a workspace ZIP) and stay on the home. */
   importFiles(files: FileList | null): void;
   /** Open one drawing file and go straight to the editor. */
@@ -104,9 +104,9 @@ export function useDiagramLibrary(args: DiagramLibraryArgs): DiagramLibrary {
 
   const back = (): void => setView('diagrams');
 
-  const create = (): void => {
+  const create = (text: string): void => {
     const path = freeDiagramPath(args.manager);
-    args.manager.createFileAt(path, BLANK_TEXT);
+    args.manager.createFileAt(path, text);
     open(path);
   };
 
