@@ -843,6 +843,27 @@ describe('keyboard object navigation (F-22)', () => {
     expect(ctrl.snapshot.selection.objects).toEqual(['o1']);
   });
 
+  it('an inert surface takes no keyboard input: the home never edits the hidden drawing', () => {
+    // The Diagrams home keeps the editor mounted inside an inert wrapper.
+    window.dispatchEvent(key('keydown', { key: 'Tab' }));
+    expect(ctrl.snapshot.selection.objects).toEqual(['o1']);
+    const host = document.createElement('div');
+    host.setAttribute('inert', '');
+    document.body.appendChild(host);
+    host.appendChild(svg);
+    window.dispatchEvent(key('keydown', { key: 'Delete' }));
+    window.dispatchEvent(key('keydown', { key: '1' }));
+    window.dispatchEvent(key('keydown', { key: 'Tab' }));
+    expect(ctrl.snapshot.objects.map((o) => o.id)).toEqual(['o1', 'o2', 'o3']);
+    expect(ctrl.snapshot.selection.objects).toEqual(['o1']);
+    expect(ctrl.undo.canUndo).toBe(false);
+    // Leaving the inert surface hands the keyboard straight back.
+    host.removeAttribute('inert');
+    window.dispatchEvent(key('keydown', { key: 'Tab' }));
+    expect(ctrl.snapshot.selection.objects).toEqual(['o2']);
+    host.remove();
+  });
+
   it('arrow keys pick the nearest object in that direction', () => {
     ctrl.focusObject('o1');
     window.dispatchEvent(key('keydown', { key: 'ArrowRight' }));

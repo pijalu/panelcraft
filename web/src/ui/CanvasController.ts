@@ -1938,6 +1938,18 @@ export class CanvasController {
   }
 
   /**
+   * Key events this controller must leave alone: a surface it is not part of, or
+   * a text field. The Diagrams home keeps the editor mounted but inert; `inert`
+   * blocks focus and pointer events inside the subtree, not a window-level
+   * listener, so a Delete or a number key pressed on a home card would otherwise
+   * edit the hidden drawing, and the Tab handling below would strand focus on the
+   * card. A surface that is not interactive takes no keyboard input.
+   */
+  private ignoresKeys(e: KeyboardEvent): boolean {
+    return this.svg.closest('[inert]') !== null || this.inTextEntry(e.target);
+  }
+
+  /**
    * UX08-WP12: a focused control (button, link, disclosure) owns Enter/Space
    * itself. The window-level handler used to swallow Enter for the canvas roving
    * focus even when the key came from another panel, which broke keyboard
@@ -1952,7 +1964,7 @@ export class CanvasController {
   }
 
   private onKeyDown(e: KeyboardEvent): void {
-    if (this.inTextEntry(e.target)) return;
+    if (this.ignoresKeys(e)) return;
     if (this.ownsActivationKey(e)) return;
     if (this.handleClipboardKeys(e)) return;
     if (e.key === ' ') {

@@ -249,6 +249,28 @@ test.describe('Diagrams home keyboard and focus', () => {
     await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
   });
 
+  test('canvas shortcuts never reach the hidden editor from the home', async ({ page }) => {
+    await openEditor(page);
+    await seedCode(page, DOC);
+    const before = await codeText(page);
+    // Leave an object selected in the editor: Delete, the number keys and undo
+    // would all act on the hidden drawing if the home let the canvas hear them.
+    await canvas(page).locator('g.pc-obj[data-id]').first().click();
+    await back(page).click();
+    await expect(home(page)).toBeVisible();
+    await expect.poll(() => focused(page)).toBe('diagram-card-untitled.pcd');
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('1');
+    await page.keyboard.press('ControlOrMeta+z');
+    // Tab moves on through the home instead of being pulled into the inert canvas.
+    await page.keyboard.press('Tab');
+    await expect.poll(() => focused(page)).not.toBe('diagram-card-untitled.pcd');
+    await card(page, 'untitled.pcd').click();
+    await expect(canvas(page)).toBeVisible();
+    // The code view repaints after the surface is shown again, so poll for it.
+    await expect.poll(() => codeText(page)).toBe(before);
+  });
+
 });
 
 test.describe('Diagrams home keeps the session', () => {

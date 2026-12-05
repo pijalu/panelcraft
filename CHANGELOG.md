@@ -5,8 +5,18 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
-### Fixed — an external `xlink:href` is refused like a bare `href`
+### Fixed — the Diagrams home no longer edits the drawing behind it, and an external `xlink:href` is refused
 
+- **Keys pressed on the home stay on the home.** The editor is kept mounted but hidden and
+  inert while the Diagrams home is shown, so a round trip costs nothing — but `inert` does not
+  stop the shell's own window-level listeners, nor the browser's editing commands. `Delete`, a
+  number key or undo pressed with a card focused edited the hidden drawing (its selected object
+  vanished, a person appeared, the code buffer emptied behind the home and the file came back as
+  `missing pcd magic line`), and `Tab` was swallowed, so keyboard users could not leave the card
+  grid. The canvas controller now ignores every key while its surface is inert, and the home
+  layer refuses native `beforeinput` events aimed at the hidden code editor (Chromium delivers
+  Undo to the *last* editing host even when that host is inert and unfocused). Covered by a
+  unit test on each surface and an end-to-end round trip that presses the chords on a card.
 - **An external link through the `xlink` prefix is `P209`, like a bare `href`.** The SVG safety
   classifier stripped namespace prefixes before looking for `href`/`src`, except for the one
   prefix every exported SVG uses, so `<use xlink:href="https://…"/>` validated and drew while the

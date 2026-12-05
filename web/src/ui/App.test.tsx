@@ -16,8 +16,9 @@ describe('App shell + palette (WP9)', () => {
 
   afterEach(cleanup);
 
-  function mount() {
+  async function mount() {
     const { container } = render(<App />);
+    await openEditorFromHome();
     fireEvent.click(screen.getByTestId('expand-props'));
     fireEvent.click(screen.getByTestId('expand-palette'));
     // UX08-WP03: the chrome carries inline SVG icons now, so the canvas must be
@@ -42,8 +43,8 @@ describe('App shell + palette (WP9)', () => {
     expect(screen.getByTestId('dock-right').querySelectorAll('.panel-rail-group')).toHaveLength(1);
   });
 
-  it('renders palette with all 9 C4 kinds + properties panel', () => {
-    mount();
+  it('renders palette with all 9 C4 kinds + properties panel', async () => {
+    await mount();
     for (const kind of [
       'person',
       'system',
@@ -60,16 +61,16 @@ describe('App shell + palette (WP9)', () => {
     expect(screen.getByTestId('properties')).not.toBeNull();
   });
 
-  it('click-to-place adds an object to the scene', () => {
-    const { svg } = mount();
+  it('click-to-place adds an object to the scene', async () => {
+    const { svg } = await mount();
     fireEvent.click(screen.getByTestId('palette-system'));
     expect(svg.querySelectorAll('g.pc-obj')).toHaveLength(1);
     const label = svg.querySelector('g.pc-obj text');
     expect(label?.textContent).toContain('System');
   });
 
-  it('drag-drop from palette places shape at drop point', () => {
-    const { svg } = mount();
+  it('drag-drop from palette places shape at drop point', async () => {
+    const { svg } = await mount();
     const item = screen.getByTestId('palette-person');
     // pointerdown on palette item, move, drop over canvas
     fireEvent.pointerDown(item, { clientX: 60, clientY: 60, button: 0 });
@@ -81,8 +82,8 @@ describe('App shell + palette (WP9)', () => {
     expect(g?.getAttribute('transform')).toBe('translate(200 124)');
   });
 
-  it('canvas click selects → properties shows name field', () => {
-    const { svg } = mount();
+  it('canvas click selects → properties shows name field', async () => {
+    const { svg } = await mount();
     fireEvent.click(screen.getByTestId('palette-system'));
     const g = svg.querySelector('g.pc-obj');
     const x = Number(g?.getAttribute('transform')?.split(' ')[0]?.replace('translate(', ''));
@@ -105,16 +106,17 @@ describe('properties panel edits (WP7)', () => {
 
   afterEach(cleanup);
 
-  function mountAndSelect() {
-    const svg = (() => {
+  async function mountAndSelect() {
+    const svg = (await (async () => {
       render(<App />);
+      await openEditorFromHome();
       fireEvent.click(screen.getByTestId('expand-props'));
       fireEvent.click(screen.getByTestId('expand-palette'));
       const s = screen.getByTestId('canvas') as unknown as SVGSVGElement;
       s.getBoundingClientRect = () =>
         ({ x: 0, y: 0, left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600, toJSON: () => ({}) }) as DOMRect;
       return { svg: s };
-    })().svg;
+    })()).svg;
     // place + select a system via click-to-place then canvas click
     fireEvent.click(screen.getByTestId('palette-system'));
     const g = svg.querySelector('g.pc-obj');
@@ -127,7 +129,7 @@ describe('properties panel edits (WP7)', () => {
   }
 
   it('name edit updates DOM label + undo reverts label and input', async () => {
-    const { svg } = mountAndSelect();
+    const { svg } = await mountAndSelect();
     const name = screen.getByTestId('prop-name') as HTMLInputElement;
     const original = name.value;
     fireEvent.input(name, { target: { value: 'Checkout System' } });
@@ -139,7 +141,7 @@ describe('properties panel edits (WP7)', () => {
   });
 
   it('tags input parses comma-separated values + undo reverts', async () => {
-    mountAndSelect();
+    await mountAndSelect();
     const tags = screen.getByTestId('prop-tags') as HTMLInputElement;
     fireEvent.input(tags, { target: { value: 'core, billing, v2' } });
     await act(async () => {}); // flush typing rerender
@@ -159,6 +161,7 @@ async function mountReady() {
   await act(async () => {
     await new Promise((r) => setTimeout(r, 0)); // storage fallback macrotask → setReady
   });
+  await openEditorFromHome();
   for (const panel of ['palette', 'code', 'props']) {
     const expand = screen.queryByTestId(`expand-${panel}`);
     if (expand) fireEvent.click(expand);
@@ -178,6 +181,19 @@ function openFilesView(): void {
   const back = screen.queryByTestId('back-to-diagrams');
   if (back !== null) fireEvent.click(back);
   fireEvent.click(screen.getByTestId('diagrams-view-files'));
+}
+
+/**
+ * Leave the home the way a reader does, so the editor is the surface being
+ * tested: wait for the workspace's first card, then open it. The home keeps the
+ * editor mounted but inert; jsdom does not enforce `inert`, so synthetic events
+ * would otherwise reach a canvas that is not shown — and its keyboard shortcuts
+ * (undo) are rightly ignored there.
+ */
+async function openEditorFromHome(): Promise<void> {
+  const card = await waitFor(() => screen.getByTestId('diagram-card-untitled.pcd'));
+  fireEvent.click(card);
+  await waitFor(() => expect(screen.queryByTestId('diagrams-home')).toBeNull());
 }
 
 /** The code view's EditorView (single instance in the App shell). */
@@ -555,7 +571,8 @@ describe('where the workspace files live', () => {
     expect(screen.queryByTestId('rail-sidebar')).toBeNull();
     expect(screen.queryByTestId('expand-sidebar')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('diagrams-view-files'));
+    // The tree is a view of the home: go back to it, then open the view.
+    openFilesView();
     const pane = screen.getByTestId('files-pane');
     expect(pane.className).toBe('files-page');
     expect(screen.getByTestId('diagrams-home')).not.toBeNull();
