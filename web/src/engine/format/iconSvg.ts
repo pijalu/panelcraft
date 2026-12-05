@@ -206,9 +206,8 @@ interface Tag {
   close: boolean;
 }
 
-/** Namespace prefixes an author may use on allowed attributes. */
-const stripPrefix = (name: string): string =>
-  name.startsWith('xlink:') ? name : name.includes(':') ? name.slice(name.indexOf(':') + 1) : name;
+/** Local name of an attribute: `xlink:href` is `href`, whatever the prefix. */
+const stripPrefix = (name: string): string => (name.includes(':') ? name.slice(name.indexOf(':') + 1) : name);
 
 /** Index just past the comment starting at `i`, or `null` when unterminated. */
 function endOfComment(text: string, i: number): number | null {

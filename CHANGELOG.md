@@ -5,6 +5,14 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Fixed — an external `xlink:href` is refused like a bare `href`
+
+- **An external link through the `xlink` prefix is `P209`, like a bare `href`.** The SVG safety
+  classifier stripped namespace prefixes before looking for `href`/`src`, except for the one
+  prefix every exported SVG uses, so `<use xlink:href="https://…"/>` validated and drew while the
+  format promises "no external `href`". Fixed in both engines; the shared fixture now expects
+  `external-ref` for that payload and a same-document `xlink:href="#id"` still passes.
+
 ### Added - fold resource payloads, copy the structure without them
 
 - The code view folds every complete `icon` block behind one line that names what is hidden

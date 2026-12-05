@@ -205,10 +205,9 @@ type iconTag struct {
 	attrs [][2]string
 }
 
+// stripIconPrefix returns the local name of an attribute: `xlink:href` is
+// `href`, whatever the prefix (mirrors the TS classifier).
 func stripIconPrefix(name string) string {
-	if strings.HasPrefix(name, "xlink:") {
-		return name
-	}
 	if i := strings.Index(name, ":"); i >= 0 {
 		return name[i+1:]
 	}

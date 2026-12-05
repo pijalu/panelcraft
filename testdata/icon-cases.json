@@ -126,6 +126,13 @@
     {
       "name": "external-href",
       "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0h1v1z\" xlink:href=\"https://example.com/x.svg\"/></svg>",
+      "issues": [
+        "external-ref"
+      ]
+    },
+    {
+      "name": "xlink-fragment-href-ok",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><defs><path id=\"p\" d=\"M0 0h1v1z\"/></defs><use xlink:href=\"#p\"/></svg>",
       "issues": []
     },
     {

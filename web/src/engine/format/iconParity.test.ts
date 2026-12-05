@@ -48,6 +48,12 @@ const SVG_CASES: { name: string; svg: string }[] = [
     svg: '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1z" xlink:href="https://example.com/x.svg"/></svg>',
   },
   {
+    // The xlink prefix is the way every exported SVG writes a `<use>`; a
+    // same-document fragment through it must stay drawable.
+    name: 'xlink-fragment-href-ok',
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><path id="p" d="M0 0h1v1z"/></defs><use xlink:href="#p"/></svg>',
+  },
+  {
     name: 'fragment-href-ok',
     svg: '<svg xmlns="http://www.w3.org/2000/svg"><defs><path id="p" d="M0 0h1v1z"/></defs><use href="#p"/></svg>',
   },
@@ -118,6 +124,13 @@ describe('icon payload classifier', () => {
     const evil = '<svg onload="x()" href="http://e/x"><script>s</script><image href="http://e"/></svg>';
     expect(svgIssues(evil)).toEqual(['script', 'event-handler', 'external-ref', 'unknown-element']);
     for (const svg of SVG_CASES.map((c) => c.svg)) expect(() => svgIssues(svg)).not.toThrow();
+  });
+
+  it('refuses an external link through the xlink prefix, as through a bare href (FILE-FORMAT §3.1: no external href)', () => {
+    const remote = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="https://example.com/x.svg#g"/></svg>';
+    expect(svgIssues(remote)).toEqual(['external-ref']);
+    const local = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="#g"/></svg>';
+    expect(svgIssues(local)).toEqual([]);
   });
 
   it('rejects non-canonical Base64 and decodes canonical payloads as UTF-8', () => {
