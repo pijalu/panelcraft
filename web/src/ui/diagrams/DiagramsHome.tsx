@@ -270,17 +270,22 @@ export function DiagramsHome(props: DiagramsHomeProps): ComponentChildren {
 
   // Arrival focus: the card that was open, else the search field.
   useEffect(() => {
-    const focusArrival = (): void => {
+    const arrivalFocus = (): HTMLElement | null => {
       const target = props.focusPath === null ? undefined : cards.current.get(props.focusPath);
-      if (target !== undefined) target.focus();
-      else searchRef.current?.focus();
+      return target ?? searchRef.current ?? null;
     };
-    focusArrival();
+    arrivalFocus()?.focus();
     // The Back button that was pressed is unmounted by this very render, and a
     // removed focused element sends focus to <body> after the commit. One frame
-    // later the arrival focus is the last word, which is the contract: Back
-    // lands on the card, or on the search field when that card is gone.
-    const frame = requestAnimationFrame(focusArrival);
+    // later, restore the arrival focus — but only when that is what happened:
+    // an unconditional re-focus swallows anything the reader did in between
+    // (a Tab, a click on the Files switch), and the next Enter then lands on a
+    // card and opens a drawing instead of the view they aimed at.
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active !== null && active !== document.body) return;
+      arrivalFocus()?.focus();
+    });
     return () => cancelAnimationFrame(frame);
     // Only on arrival: re-focusing on every re-render would steal focus back from
     // the field the reader is typing in, so the dependency list is deliberately

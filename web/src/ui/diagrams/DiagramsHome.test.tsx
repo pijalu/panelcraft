@@ -337,4 +337,29 @@ describe('DiagramsHome focus', () => {
     await flush();
     expect(document.activeElement).toBe(screen.getByLabelText('Search diagrams'));
   });
+
+  it('leaves a focus taken during the arrival frame alone', async () => {
+    mount({ entries: catalogOf({ 'a.pcd': DOC }), focusPath: 'a.pcd' });
+    // The reader aims at something else before the frame that restores arrival
+    // focus runs: the restore exists for a focus that fell on <body>, not to
+    // overrule a press the reader already made.
+    const elsewhere = document.createElement('button');
+    document.body.appendChild(elsewhere);
+    elsewhere.focus();
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it('restores the arrival focus when the pressed button left focus on the body', async () => {
+    mount({ entries: catalogOf({ 'a.pcd': DOC }), focusPath: 'a.pcd' });
+    // What the unmounting Back button leaves behind.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(document.activeElement).toBe(screen.getByTestId('diagram-card-a.pcd'));
+  });
 });
