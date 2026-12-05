@@ -31,12 +31,24 @@ shopper -> shop : "browse"
 shop -> cache : "assets"
 `;
 
+/**
+ * The context drawing owns its container drawing: the child travels inside it, so
+ * the drill-down reads the element's own block rather than another workspace file.
+ */
 const CONTEXT = `pcd 1.0
 title "Shop context"
 level context
 person shopper "Shopper"
 system shop "Webshop" {
-  drilldown "shop.pcd"
+  drilldown embedded "shop.pcd" {
+    pcd 1.0
+    title "Shop containers"
+    level container
+    layout auto LR
+    container api "Checkout API"
+    datastore db "Orders DB"
+    api -> db
+  }
   source {
     language "ts"
     text "export function charge(total: number) {"
@@ -46,15 +58,6 @@ system shop "Webshop" {
 }
 system_ext psp "Payment provider"
 shopper -> shop : "browses"
-`;
-
-const CONTAINERS = `pcd 1.0
-title "Shop containers"
-level container
-layout auto LR
-container api "Checkout API"
-datastore db "Orders DB"
-api -> db
 `;
 
 /** Create a workspace file at the root and give it `text`. */
@@ -94,7 +97,6 @@ test.describe('item 16 — drill-down on the hosted build', () => {
     await openApp(page);
     await openWorkspacePanels(page, ['props']);
     await seedFile(page, 'context.pcd', CONTEXT);
-    await seedFile(page, 'shop.pcd', CONTAINERS);
 
     await page.getByTestId('tab-context.pcd').click();
     await expect(page.getByTestId('tab-context.pcd')).toHaveAttribute('data-active', 'true');
