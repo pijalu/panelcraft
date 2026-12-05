@@ -38,18 +38,38 @@ export async function servedBuildInfo(page: Page): Promise<BuildInfo> {
 }
 
 /**
- * Open the deployed app and reach the editor. The app opens on the Diagrams
- * home, so this is the reader's own path: land, then open the restored drawing.
- * A hosted run that skipped the home would not be exercising the shipped startup.
+ * From a booted shell, take the reader's own path into the editor: land on the
+ * Diagrams home, then open the drawing that is there (or start one when the
+ * workspace is empty). Every hosted spec that needs the canvas comes through
+ * here, so none of them assumes a drawing is already open.
  */
-export async function openApp(page: Page): Promise<void> {
-  await page.goto(HOSTED_URL);
+export async function enterEditor(page: Page): Promise<void> {
   await expect(page.getByTestId('diagrams-home')).toBeVisible();
-  const active = page.locator('[data-testid^="diagram-card-"][data-active="true"]');
-  if (await active.count() > 0) await active.first().click();
+  const cards = page.locator('[data-testid^="diagram-card-"]');
+  if (await cards.count() > 0) await cards.first().click();
   else await page.getByTestId('diagrams-new').click();
   await expect(page.getByTestId('canvas')).toBeVisible();
   await expect(page.getByTestId('diagrams-home')).toHaveCount(0);
+}
+
+/**
+ * Open the deployed app and reach the editor. A fresh load always lands on the
+ * Diagrams home — the shell never reopens a drawing by itself — so this is the
+ * reader's path and not a shortcut: a hosted run that skipped the home would not
+ * be exercising the shipped startup.
+ */
+export async function openApp(page: Page): Promise<void> {
+  await page.goto(HOSTED_URL);
+  await enterEditor(page);
+}
+
+/**
+ * The shell has booted: the Diagrams home is on screen. Specs that only need to
+ * know a navigation produced a working shell wait for this, never for a tab — a
+ * reload lands on the home, with or without a drawing in the workspace.
+ */
+export async function expectShellBooted(page: Page): Promise<void> {
+  await expect(page.getByTestId('diagrams-home')).toBeVisible();
 }
 
 /**

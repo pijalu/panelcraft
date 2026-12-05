@@ -10,8 +10,10 @@ const LONG = 'extremely-long-unbroken-filename-that-would-overflow-any-panel.pcd
 
 test.describe('item 8 — long file names on the hosted build', () => {
   test('the name wraps and every file action stays reachable', async ({ page }) => {
-    // A narrow window squeezes the panel: the reported case.
-    await page.setViewportSize({ width: 760, height: 720 });
+    // Files is a full-width view of the home now, so the squeeze comes from the
+    // window itself: at this width the name has to wrap instead of pushing the
+    // actions out.
+    await page.setViewportSize({ width: 480, height: 720 });
     await openApp(page);
     await openFilesView(page);
     await page.getByTestId('tree-new-file').click();
@@ -24,8 +26,13 @@ test.describe('item 8 — long file names on the hosted build', () => {
     const geometry = await row.evaluate((el) => {
       const name = el.querySelector('.tree-name') as HTMLElement;
       const tree = el.closest('.tree-rows') as HTMLElement;
+      // Count line boxes, not pixels of height: a height/dividend guess breaks on
+      // a machine whose line-height rounds differently.
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const lines = [...range.getClientRects()].filter((r) => r.width > 0).length;
       return {
-        lines: Math.round(name.getBoundingClientRect().height / 18),
+        lines,
         title: name.getAttribute('title'),
         overflow: tree.scrollWidth - tree.clientWidth,
       };

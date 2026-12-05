@@ -3,7 +3,7 @@
 // nothing from another origin. This is the evidence that a hosted run is a
 // statement about the revision the release job published.
 import { expect, test } from '@playwright/test';
-import { HOSTED_URL, expectServedIdentity, openApp, setDocument, shoot, watchOrigins } from './lib/hosted';
+import { HOSTED_URL, enterEditor, expectServedIdentity, openApp, setDocument, shoot, watchOrigins } from './lib/hosted';
 import { openWorkspacePanels } from '../e2e/lib/panels';
 
 test.describe('hosted boot and provenance', () => {
@@ -30,7 +30,9 @@ test.describe('hosted boot and provenance', () => {
     await openApp(page);
     const before = await expectServedIdentity(page);
     await page.reload();
-    await expect(page.getByTestId('tab-untitled.pcd')).toBeVisible();
+    // A reload lands on the Diagrams home, so the shell is proved usable by
+    // walking back into the drawing rather than by expecting a tab to survive.
+    await enterEditor(page);
     const after = await expectServedIdentity(page);
     expect(after.sha).toBe(before.sha);
     expect(after.assets['index.html']).toBe(before.assets['index.html']);
