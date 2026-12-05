@@ -87,31 +87,54 @@ async function boxOf(page: Page, id: string): Promise<{ x: number; y: number; w:
   }, id);
 }
 
-/** The travel keyframes of one connector's first spark, as world points. */
-async function sparkRoute(page: Page, linkId: string): Promise<{ x: number; y: number }[]> {
-  return canvas(page).evaluate((svg, id) => {
-    const spark = svg.querySelector(`.pc-emph-link[data-link="${id}"] [data-role="spark"]`);
-    if (spark === null) return [];
-    const anims = (spark as Element).getAnimations();
-    const effect = anims[0]?.effect as KeyframeEffect | undefined;
-    if (effect === undefined) return [];
-    return effect
-      .getKeyframes()
-      .flatMap((frame) => {
-        const t = (frame as { transform?: string }).transform;
-        const m = t === undefined ? null : /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(t);
-        return m === null ? [] : [{ x: Number(m[1]), y: Number(m[2]) }];
-      });
-  }, linkId);
+/** One connector's live spark: its travel keyframes and its duration. */
+interface SparkSample {
+  route: { x: number; y: number }[];
+  duration: number;
 }
 
-/** Duration (ms) of the first spark's animation for one connector. */
-async function sparkDuration(page: Page, linkId: string): Promise<number> {
-  return canvas(page).evaluate((svg, id) => {
-    const spark = svg.querySelector(`.pc-emph-link[data-link="${id}"] [data-role="spark"]`);
-    const effect = (spark as Element | null)?.getAnimations()[0]?.effect as KeyframeEffect | null;
-    return Number(effect?.getTiming().duration ?? 0);
-  }, linkId);
+/** A pass is worth measuring only when it carries a route and a duration. */
+const isLivePass = (sample: Record<string, SparkSample>, id: string): boolean =>
+  (sample[id]?.route.length ?? 0) > 2 && (sample[id]?.duration ?? 0) > 0;
+
+/**
+ * Every requested connector's spark, read in one instant.
+ *
+ * The emphasis loops: a pass paints the sparks, then the container rests empty for
+ * a moment before the next turn. Reading one connector per call therefore raced
+ * the gap — a sample that landed in it saw no spark at all, and the geometry
+ * assertions failed on an empty route. Here one evaluate reads all of them, and
+ * the poll keeps the sample that demonstrably came from a live pass.
+ */
+async function sparks(page: Page, ids: readonly string[]): Promise<Record<string, SparkSample>> {
+  const read = (): Promise<Record<string, SparkSample>> =>
+    canvas(page).evaluate((svg, linkIds) => {
+      const out: Record<string, SparkSample> = {};
+      for (const id of linkIds) {
+        const spark = svg.querySelector(`.pc-emph-link[data-link="${id}"] [data-role="spark"]`);
+        const effect = (spark?.getAnimations()[0]?.effect ?? null) as KeyframeEffect | null;
+        out[id] = {
+          duration: Number(effect?.getTiming().duration ?? 0),
+          route: (effect?.getKeyframes() ?? []).flatMap((frame) => {
+            const t = (frame as { transform?: string }).transform;
+            const m = t === undefined ? null : /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(t);
+            return m === null ? [] : [{ x: Number(m[1]), y: Number(m[2]) }];
+          }),
+        };
+      }
+      return out;
+    }, ids);
+  let sample = await read();
+  await expect
+    .poll(
+      async () => {
+        sample = await read();
+        return ids.every((id) => isLivePass(sample, id));
+      },
+      { message: 'every connector carries a live spark pass', timeout: 15_000 },
+    )
+    .toBe(true);
+  return sample;
 }
 
 /** Every emphasis connector's spark animation state, sampled in one instant. */
@@ -188,7 +211,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(canvas(page).locator('.pc-emph-link[data-link="L2"] [data-role="spark"]')).toHaveCount(1);
     await expect(canvas(page).locator('.pc-emph-link[data-link="L3"] [data-role="spark"]')).toHaveCount(1);
     await expect(canvas(page).locator('.pc-emph-link[data-link="L5"] [data-role="spark"]')).toHaveCount(1);
-    const [slow, fast] = [await sparkDuration(page, 'L2'), await sparkDuration(page, 'L5')];
+    const pass = await sparks(page, ['L1', 'L2', 'L3', 'L5']);
+    const [slow, fast] = [pass.L2!.duration, pass.L5!.duration];
     expect(fast, 'speed 2 travels in less time than speed 1').toBeLessThan(slow);
 
     // Direction: each connector travels the way the document writes it. An
@@ -200,11 +224,7 @@ for (const theme of ['light', 'dark'] as const) {
       await boxOf(page, 'shop'),
       await boxOf(page, 'erp'),
     ];
-    const [l1, l2, l3] = [
-      await sparkRoute(page, 'L1'),
-      await sparkRoute(page, 'L2'),
-      await sparkRoute(page, 'L3'),
-    ];
+    const [l1, l2, l3] = [pass.L1!.route, pass.L2!.route, pass.L3!.route];
     for (const route of [l1, l2, l3]) expect(route.length).toBeGreaterThan(2);
 
     const first = (r: { x: number; y: number }[]): { x: number; y: number } => r[0]!;
