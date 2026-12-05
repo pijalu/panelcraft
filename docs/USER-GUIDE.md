@@ -233,18 +233,22 @@ entering it; it does not silently copy work between browser, server and director
   objects, and the mini-map, SVG/PNG exports and `panelcraft render` use the same
   order.
 - **Context menu** (right-click): **Properties** (a single selected object or link;
-  disabled for larger selections), **Duplicate**, **Copy**, **Paste** and **Delete**
-  are direct entries, followed by the **Arrange** group. Arrange holds the alignment
-  commands — **Align left**, **Align centre (horizontal)**, **Align right**, **Align top**,
-  **Align middle (vertical)**, **Align bottom** — plus **Distribute horizontally**,
-  **Distribute vertically**, **Equal size** and the four ordering commands **Bring to
-  front**, **Bring forward**, **Send backward** and **Send to back**; the group stays
-  reachable and its entries explain themselves when the selection is too small, and an
-  ordering command with no neighbour to cross is disabled. Arrow keys, Home/End and Enter
-  work in the menu exactly as in the application menu, and closing returns focus to the
-  canvas without changing the selection. The four ordering commands live only in Arrange and
-  in Properties, so the top-level menu grows no entries; the numeric **Stacking order** field
-  in properties → Advanced still takes an exact `z` value.
+  disabled for larger selections), **Duplicate**, **New sub-diagram** (one selected
+  element that owns no drawing yet: it starts one and opens it), **Copy**, **Paste**
+  and **Delete** are direct entries, followed by the **Arrange** group. Arrange holds
+  the alignment commands — **Align left**, **Align centre (horizontal)**,
+  **Align right**, **Align top**, **Align middle (vertical)**, **Align bottom** —
+  plus **Distribute horizontally**, **Distribute vertically**, **Equal size** and the
+  four ordering commands **Bring to front**, **Bring forward**, **Send backward** and
+  **Send to back**; the group stays reachable and its entries explain themselves when
+  the selection is too small, and an ordering command with no neighbour to cross is
+  disabled. Arrow keys, Home/End and Enter work in the menu exactly as in the
+  application menu, and closing returns focus to the canvas without changing the
+  selection. The four ordering commands live only in Arrange and in Properties, so
+  they add no top-level entries; the one entry the menu gained for sub-diagram
+  authoring changes a document rather than a drawing, which is why it sits beside
+  Duplicate instead of inside a group. The numeric **Stacking order** field in
+  properties → Advanced still takes an exact `z` value.
 - **History**: Ctrl/Cmd+Z / Shift-Ctrl/Cmd+Z act on the surface that has focus;
   the header's `⟲ History` lists the last actions across canvas and code with
   routed Undo/Redo.
@@ -396,11 +400,17 @@ system shop "Webshop" {
   its own file — is refused with a message showing the embedded form to write. An
   embedded child keeps its logical path as its identity, which is what breadcrumbs,
   the workspace tree and diagnostics use; no such file exists on disk.
-- **Opening a child**: select the element and press **Open … diagram**. The child
-  opens in place — the same canvas, code, properties and flow editors — and the
-  breadcrumb bar walks back up. Edits save once into the root file and undo in one
-  step. Embedded children also appear as expandable, italic rows under their root in
-  the workspace tree.
+- **Starting one**: select the element and choose **New sub-diagram** — in the
+  canvas context menu, or under **Decomposition** in Properties. It writes a blank
+  child owned by that element, inside the same file, as one undoable change, and
+  opens it. The child's logical path comes from the element's id (`api.pcd`); if
+  that path (or the file's own path) is already taken, a counter steps aside
+  (`api-2.pcd`).
+- **Opening a child**: select the element and press **Open … diagram**, or the small
+  `+` on the element itself. The child opens in place — the same canvas, code,
+  properties and flow editors — and the breadcrumb bar walks back up. Edits save
+  once into the root file and undo in one step. Embedded children also appear as
+  expandable, italic rows under their root in the workspace tree.
 - **Any kind may own one.** There is no permitted-transition table: a `person` or a
   `datastore` may hold a sub-diagram just like a `system`. A child that declares
   `level` still says what the drawing is about; nothing rejects a combination.

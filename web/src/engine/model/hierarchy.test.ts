@@ -10,7 +10,7 @@ import type { Doc } from './types';
 import { validateDoc, type ImportSource } from './validate';
 import {
   EMBED_MAX_DEPTH, EMBED_MAX_NODES, SOURCE_MAX_DOC_BYTES, SOURCE_MAX_OBJECT_LINES,
-  resolveDrilldown,
+  blankSubdiagram, freeSubdiagramPath, resolveDrilldown,
 } from './hierarchy';
 
 const parse = (src: string): Doc => {
@@ -210,5 +210,71 @@ describe('source limits (P217)', () => {
     const hit = validateDoc(doc).filter((d) => d.code === 'P217' && d.message.includes('per document'));
     expect(hit).toHaveLength(1);
     expect(SOURCE_MAX_DOC_BYTES).toBe(262144);
+  });
+});
+
+describe('authoring a new sub-diagram', () => {
+  it('derives the logical path from the owner id', () => {
+    const doc = parse('container api "API"\ncontainer db "DB"');
+    expect(freeSubdiagramPath(doc, 'systems/shop.pcd', 'api')).toBe('api.pcd');
+    expect(resolveDrilldown('systems/shop.pcd', 'api.pcd'))
+      .toEqual({ ok: true, path: 'systems/api.pcd' });
+  });
+
+  it('steps aside from a path a sibling already claims', () => {
+    const doc = parse(`container api "API" {
+  drilldown embedded "api.pcd" {
+    pcd 1.0
+  }
+}
+container other "Other"`);
+    expect(freeSubdiagramPath(doc, 'shop.pcd', 'api')).toBe('api-2.pcd');
+  });
+
+  it('steps aside from a path taken deeper in the tree', () => {
+    // The nested child resolves `api.pcd` next to the root, so a second owner of
+    // the same name would make the document report itself (P219).
+    const doc = parse(`system front "Front" {
+  drilldown embedded "front.pcd" {
+    pcd 1.0
+    container api "API" {
+      drilldown embedded "api.pcd" {
+        pcd 1.0
+      }
+    }
+  }
+}
+container api "API"`);
+    expect(freeSubdiagramPath(doc, 'shop.pcd', 'api')).toBe('api-2.pcd');
+  });
+
+  it('steps aside from the path of the file that would hold it', () => {
+    // A step in the breadcrumb trail is identified by its path, so a child named
+    // like the file it lives in could not be walked back to.
+    const doc = parse('system shop "Webshop"');
+    expect(freeSubdiagramPath(doc, 'shop.pcd', 'shop')).toBe('shop-2.pcd');
+    // The same holds when the file sits in a folder: the resolved path is what counts.
+    expect(freeSubdiagramPath(doc, 'sales/shop.pcd', 'shop')).toBe('shop-2.pcd');
+  });
+
+  it('starts a child from a blank document that validates and round-trips', () => {
+    const doc = parse('container api "Checkout API"');
+    const owner = doc.objects[0]!;
+    const child = blankSubdiagram(owner);
+    expect(child.objects).toEqual([]);
+    expect(child.title).toBe('Checkout API');
+    // The block the owner carries prints and parses back to the same drawing.
+    const withChild: Doc = {
+      ...doc,
+      objects: [{ ...owner, drilldown: { path: 'api.pcd', doc: child } }],
+    };
+    const written = parsePDL(printDoc(withChild)).doc;
+    if (written === null) throw new Error('round-trip failed');
+    const carried = written.objects[0]?.drilldown?.doc;
+    expect(carried?.title).toBe('Checkout API');
+    expect(carried?.objects).toEqual([]);
+    // A child nobody has drawn in yet reports no hierarchy problem, and the
+    // owner keeps every kind — a container is where the rule was doubted.
+    expect(subDiagramCodes(validateDoc(written, { file: 'shop.pcd', imports: noFiles }))).toEqual([]);
   });
 });

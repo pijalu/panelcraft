@@ -16,8 +16,7 @@ import { useAppCanvas } from './useAppCanvas';
 import { useCodeSync } from './useCodeSync';
 import { useProjectIcons, type ProjectIconsHandle } from './useProjectIcons';
 import { useEffect, useMemo, useRef } from 'preact/hooks';
-import type { Doc } from '../engine/model/types';
-import type { DocumentSource } from './useDocumentSource';
+import type { CommitDoc, DocumentSource } from './useDocumentSource';
 import { iconResourcesOf } from '../engine/render/resourceResolver';
 import type { DrawingStyleRegistry } from '../engine/render/drawingStyle';
 
@@ -42,7 +41,7 @@ export function useDocumentPipeline(p: {
   onUserPointer?: () => void;
 }): DocumentPipeline {
   const { ws, activePath } = p;
-  const commitDocRef = useRef<((doc: Doc) => void) | null>(null);
+  const commitDocRef = useRef<CommitDoc | null>(null);
   const { canvas, inspect } = useAppCanvas({
     ws,
     ui: p.ui,

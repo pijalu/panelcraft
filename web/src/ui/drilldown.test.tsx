@@ -13,6 +13,8 @@ import { DrillBar } from './DrillBar';
 import { SourceViewer } from './SourceViewer';
 import { useDrillLayer } from './useDrilldown';
 import { useActiveDocument } from './useDocumentSource';
+import type { CanvasController } from './CanvasController';
+import { freeSubdiagramPath } from '../engine/model/hierarchy';
 
 const SHOP = `pcd 1.0
 title "Shop"
@@ -145,6 +147,115 @@ describe('drill-down navigation', () => {
     const manager = makeManager(SHOP.replace('embedded "containers/shop.pcd"', 'embedded "notes.md"'));
     render(<Harness manager={manager} objectId="shop" />);
     expect(screen.getByTestId('target-json').textContent).toContain('"code":"not-pcd"');
+  });
+});
+
+describe('new sub-diagram command', () => {
+  /** The command layer the hook pushes its one undoable step into. */
+  function fakeCtrl() {
+    const labels: string[] = [];
+    const ctrl = {
+      pushDocCommand: (label: string) => { labels.push(label); },
+    } as unknown as CanvasController;
+    return { ctrl, labels };
+  }
+
+  function CreateHarness(props: {
+    manager: WorkspaceManager;
+    objectId: string;
+    ctrl: CanvasController;
+    /** Bumped to re-resolve the document, the way a workspace write does. */
+    version?: number;
+  }) {
+    const version = props.version ?? 1;
+    const { source, setRef } = useActiveDocument(props.manager, props.manager.activePath, version);
+    const layer = useDrillLayer({
+      activePath: props.manager.activePath,
+      manager: props.manager,
+      version,
+      revision: version,
+      ctrlRef: { current: props.ctrl },
+      commitDoc: (doc: Doc) => source.writeDoc(doc),
+      openFile: (path) => props.manager.openFile(path),
+      source,
+      setRef,
+    });
+    return (
+      <div>
+        <DrillBar drill={layer.drill} />
+        <pre data-testid="doc-title">{source.doc?.title ?? ''}</pre>
+        <pre data-testid="doc-objects">{String(source.doc?.objects.length ?? -1)}</pre>
+        <button
+          type="button"
+          data-testid="create"
+          onClick={() => layer.drill.create(props.objectId)}
+        >
+          create
+        </button>
+      </div>
+    );
+  }
+
+  it('creates one blank child inside the same file, then opens it', async () => {
+    const manager = makeManager('pcd 1.0\nsystem plain "Plain"\n');
+    const { ctrl, labels } = fakeCtrl();
+    render(<CreateHarness manager={manager} objectId="plain" ctrl={ctrl} />);
+    fireEvent.click(screen.getByTestId('create'));
+    await act(async () => {});
+    // One file, one write: the child travels inside the owner, named after its id.
+    expect(manager.files().map((f) => f.path)).toEqual(['shop.pcd']);
+    expect(manager.text('shop.pcd')).toContain('drilldown embedded "plain.pcd" {');
+    // A single undoable step, labelled in the words the menu uses.
+    expect(labels).toEqual(['New sub-diagram']);
+    // The command ends where it says: the reader is in the blank child.
+    expect(screen.getByTestId('doc-title').textContent).toBe('Plain');
+    expect(screen.getByTestId('doc-objects').textContent).toBe('0');
+    expect(screen.getByTestId('drill-crumbs').textContent).toContain('Back to shop.pcd');
+    expect(screen.getByTestId('parent-context').textContent).toContain('Plain');
+  });
+
+  it('leaves an element that already owns a sub-diagram alone', async () => {
+    const manager = makeManager(SHOP);
+    const { ctrl, labels } = fakeCtrl();
+    const before = manager.text('shop.pcd');
+    render(<CreateHarness manager={manager} objectId="shop" ctrl={ctrl} />);
+    fireEvent.click(screen.getByTestId('create'));
+    await act(async () => {});
+    // Replacing the drawing the author already made would lose it without a word.
+    expect(labels).toEqual([]);
+    expect(manager.text('shop.pcd')).toBe(before);
+  });
+
+  it('steps the derived path aside when the tree already claims it', async () => {
+    const manager = makeManager('pcd 1.0\nsystem plain "Plain"\n');
+    const { ctrl, labels } = fakeCtrl();
+    render(<CreateHarness manager={manager} objectId="plain" ctrl={ctrl} />);
+    fireEvent.click(screen.getByTestId('create'));
+    await act(async () => {});
+    expect(labels).toEqual(['New sub-diagram']);
+    expect(manager.text('shop.pcd')).toContain('drilldown embedded "plain.pcd" {');
+    // The next child of that id gets a path nothing in the tree claims yet.
+    const doc = parsePDL(manager.text('shop.pcd')).doc;
+    if (doc === null) throw new Error('expected the written file to parse');
+    expect(freeSubdiagramPath(doc, 'shop.pcd', 'plain')).toBe('plain-2.pcd');
+  });
+
+  it('walks back to the file when the child is undone away', async () => {
+    const manager = makeManager('pcd 1.0\nsystem plain "Plain"\n');
+    const { ctrl } = fakeCtrl();
+    const view = render(<CreateHarness manager={manager} objectId="plain" ctrl={ctrl} />);
+    fireEvent.click(screen.getByTestId('create'));
+    await act(async () => {});
+    expect(screen.getByTestId('doc-objects').textContent).toBe('0');
+    // Undo is the same write the command made, in reverse: the child disappears
+    // while the reader stands in it, so the shell must not leave them in a
+    // document that no longer exists.
+    manager.saveText('shop.pcd', 'pcd 1.0\nsystem plain "Plain"\n');
+    view.rerender(<CreateHarness manager={manager} objectId="plain" ctrl={ctrl} version={2} />);
+    await act(async () => {});
+    await act(async () => {});
+    expect(screen.queryByTestId('drill-crumbs')).toBeNull();
+    expect(screen.getByTestId('drill-notice').textContent).toContain('is no longer in');
   });
 });
 

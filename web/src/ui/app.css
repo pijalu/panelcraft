@@ -1077,6 +1077,12 @@ body {
   flex-wrap: wrap;
 }
 
+/* The decomposition empty state ends on its button: the field below keeps its
+   usual 8 px gap from a sibling that carries margins of its own. */
+.prop-drill-empty + .prop-action {
+  margin-bottom: 8px;
+}
+
 /* Collapsible shell chrome — panel headers, rails, splitters.
    The collapse chevron sits in .panel-host-header next to the title, so panel
    bodies start with their content and need no chrome row of their own. */
@@ -1495,6 +1501,40 @@ body {
   stroke: var(--pc-accent);
   stroke-width: 1.5;
   cursor: nwse-resize;
+}
+
+/* "This element owns a sub-diagram": a small `+` inside its bottom-right
+   corner. Sized in canvas units, so it stays put while the camera moves. */
+.pc-subdiagram-badge {
+  cursor: pointer;
+}
+
+/* Invisible press target: transparent rather than none, which would not hit-test. */
+.pc-subdiagram-badge-hit {
+  fill: transparent;
+}
+
+.pc-subdiagram-badge-disc {
+  fill: var(--pc-bg);
+  stroke: var(--pc-accent);
+  stroke-width: 1.5;
+}
+
+.pc-subdiagram-badge-plus {
+  fill: none;
+  stroke: var(--pc-accent);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+
+.pc-subdiagram-badge:hover .pc-subdiagram-badge-disc,
+.pc-subdiagram-badge:focus-visible .pc-subdiagram-badge-disc {
+  fill: var(--pc-accent);
+}
+
+.pc-subdiagram-badge:hover .pc-subdiagram-badge-plus,
+.pc-subdiagram-badge:focus-visible .pc-subdiagram-badge-plus {
+  stroke: var(--pc-bg);
 }
 
 .pc-resize-cue {

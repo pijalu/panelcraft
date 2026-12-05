@@ -8,7 +8,7 @@
 // travels inside its owner, no rule needs to read another file.
 import { diag, type Diagnostic } from '../format/diagnostics';
 import { printDoc } from '../format/printer';
-import type { Doc, Obj } from './types';
+import { FORMAT_VERSION, IR_VERSION, type Doc, type Obj } from './types';
 
 /** `source` limits (§3.3): per object and per document, in bytes and lines. */
 export const SOURCE_MAX_OBJECT_BYTES = 65536;
@@ -75,6 +75,64 @@ export function decomposingObject(doc: Doc): Obj | undefined {
 /** All objects of `doc` that own a sub-diagram, in document order. */
 export function decomposers(doc: Doc): Obj[] {
   return doc.objects.filter((o) => o.drilldown !== undefined);
+}
+
+// --- authoring ---------------------------------------------------------------
+
+/**
+ * The blank drawing a new sub-diagram starts from: no objects, no links, and the
+ * owner's own name as its title, so the explorer tree and the breadcrumbs read a
+ * name instead of a file name the author never chose. Everything else is what
+ * every document carries, which is what makes the block valid the moment it is
+ * written.
+ */
+export function blankSubdiagram(owner: Obj): Doc {
+  return {
+    irVersion: IR_VERSION,
+    formatVersion: FORMAT_VERSION,
+    title: owner.name ?? owner.id,
+    imports: [],
+    icons: [],
+    objects: [],
+    links: [],
+    flows: [],
+  };
+}
+
+/**
+ * Every logical path this document tree already claims, keyed as resolved from
+ * its own file. A repeated path stops the walk: the document already reports the
+ * cycle, and a second visit would say nothing new.
+ */
+function claimedPaths(doc: Doc, declaring: string, out: Set<string>): void {
+  for (const obj of decomposers(doc)) {
+    const child = obj.drilldown;
+    if (child === undefined) continue;
+    const target = resolveDrilldown(declaring, child.path);
+    if (!target.ok || out.has(target.path)) continue;
+    out.add(target.path);
+    claimedPaths(child.doc, target.path, out);
+  }
+}
+
+/**
+ * A logical path no sub-diagram of this tree claims yet, derived from the owner's
+ * id (`api.pcd`). Two owners can never resolve to one child (P211) and two files
+ * can never embed the same path (P219), so a derived path that is already taken
+ * gains a counter instead of producing a document that reports itself.
+ */
+export function freeSubdiagramPath(doc: Doc, file: string | undefined, objectId: string): string {
+  const claimed = new Set<string>();
+  // The file's own path is already spoken for: a breadcrumb step is identified by
+  // its path, so a child named exactly like the file that holds it could not be
+  // told apart from the file itself.
+  claimed.add(joinPosix('', file ?? ''));
+  claimedPaths(doc, file ?? '', claimed);
+  for (let n = 1; ; n += 1) {
+    const candidate = n === 1 ? `${objectId}.pcd` : `${objectId}-${n}.pcd`;
+    const resolved = resolveDrilldown(file ?? '', candidate);
+    if (resolved.ok && !claimed.has(resolved.path)) return candidate;
+  }
 }
 
 // --- validation -------------------------------------------------------------

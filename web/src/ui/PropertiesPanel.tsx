@@ -42,6 +42,8 @@ export interface HierarchyProps {
   target: DrillTarget | null;
   onOpen: () => void;
   onRemove: () => void;
+  /** Start a sub-diagram this element owns; the shell opens it at once. */
+  onCreate: () => void;
   hasSource: boolean;
   language?: string;
   onOpenSource: () => void;
@@ -428,6 +430,7 @@ function ObjectFields(props: {
             target={hierarchy.target}
             onOpen={hierarchy.onOpen}
             onRemove={hierarchy.onRemove}
+            onCreate={hierarchy.onCreate}
             hasSource={hierarchy.hasSource}
             language={hierarchy.language}
             onOpenSource={hierarchy.onOpenSource}

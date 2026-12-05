@@ -4,7 +4,7 @@
 // around the SVG, never inside it); the WorkspaceManager owns the virtual FS,
 // tabs and autosave; chrome re-renders via manager.subscribe(). Lifecycle and
 // sync wiring live in useWorkspace.ts; panels below are presentational.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { labelFor, CanvasController, type DiagramLink, type Snapshot } from './CanvasController';
 import { FileTree } from './FileTree';
@@ -36,7 +36,7 @@ import { PanelRail } from './PanelChrome';
 import { storageExplanation, type PanelInfo } from './WorkspacePanels';
 import { CanvasMenu } from './CanvasMenu';
 import { useDiagramCommands } from './useDiagramCommands';
-import type { CommandSelection } from './commandPolicy';
+import { subdiagramOwner, type CommandSelection } from './commandPolicy';
 import { MiniMap } from './MiniMap';
 import { s } from './strings';
 import { isBoundaryKind } from '../engine/model/types';
@@ -476,6 +476,7 @@ function hierarchyFor(p: Parameters<typeof propsSlot>[0], selected: ReturnType<t
     target: p.drill.targetOf(selected.id),
     onOpen: () => p.drill?.drill(selected.id),
     onRemove: () => p.drill?.clear(selected.id),
+    onCreate: () => p.drill?.create(selected.id),
     hasSource: stored?.source !== undefined,
     language: stored?.source?.language,
     onOpenSource: () => p.onSourceOpen?.(selected.id),
@@ -804,6 +805,7 @@ function AppBody(p: {
     if (flowChoice !== '' && ui.layout.panels.props === 'collapsed') ui.openPanel('props');
   }, [flowChoice]);
   const gallery = useGalleryPrompt();
+  useSubdiagramAffordance(canvas, p.drill, p.doc);
   const content = bodyPanels({ ...p, flowEdit }, ctrl);
   const docked = (dock: DockId) => dockedPanels(dock, ui, content, {});
   return (
@@ -847,6 +849,11 @@ function AppBody(p: {
           selectionCount={canvas.snap?.selection.objects.length ?? 0}
           linkCount={canvas.snap?.selection.links.length ?? 0}
           selection={p.selection}
+          canCreateSubdiagram={subdiagramOwner(p.doc, p.selection) !== null}
+          onNewSubdiagram={() => {
+            const owner = subdiagramOwner(p.doc, p.selection);
+            if (owner !== null) p.drill.create(owner);
+          }}
           onResetDiagramLayout={p.onResetDiagramLayout}
           onClose={() => {
             setMenu(null);
@@ -979,6 +986,35 @@ function usePresentationCanvasChrome(
     // follow the presentation camera. FlowAnimator owns a separate SVG layer.
     canvas.ctrlRef.current?.setEditingChromeVisible(!presenting);
   }, [canvas.ctrlRef, presenting]);
+}
+
+/**
+ * The `+` affordance on a selected element (bugs.md item 3): the canvas paints it
+ * for the elements this document says own a sub-diagram, and a press on it opens
+ * that drawing through the same drill-down the breadcrumbs walk.
+ *
+ * The handler reads the drill-down through a ref because the canvas controller is
+ * built before the layer exists; the badge is installed with the first loaded
+ * document, which is the earliest moment a `drilldown` line can be on screen.
+ */
+function useSubdiagramAffordance(
+  canvas: ReturnType<typeof useCanvasController>,
+  drill: DrilldownHandle,
+  doc: Doc | null,
+): void {
+  const drillRef = useRef(drill);
+  drillRef.current = drill;
+  const loaded = canvas.snap !== null;
+  useEffect(() => {
+    canvas.ctrlRef.current?.setOpenSubdiagram(loaded ? (id) => drillRef.current.drill(id) : null);
+  }, [canvas.ctrlRef, loaded]);
+  const owners = useMemo(
+    () => (doc?.objects ?? []).filter((o) => o.drilldown !== undefined).map((o) => o.id),
+    [doc],
+  );
+  useEffect(() => {
+    canvas.ctrlRef.current?.setSubdiagramOwners(owners);
+  }, [canvas.ctrlRef, owners, loaded]);
 }
 
 /**

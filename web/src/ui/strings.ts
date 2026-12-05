@@ -646,6 +646,8 @@ const EN = {
   "Remove sub-diagram": "Remove sub-diagram",
   "Open {label} diagram": "Open {label} diagram",
   "No subordinate diagram yet": "No subordinate diagram yet",
+  "New sub-diagram": "New sub-diagram",
+  "Open sub-diagram of {label}": "Open sub-diagram of {label}",
   "Embedded source": "Embedded source",
   "Add source": "Add source",
   "View source": "View source",

@@ -8,14 +8,14 @@ import type { WorkspaceManager } from '../workspace/workspace';
 import type { Diagnostic } from '../engine/format/diagnostics';
 import type { Doc, Obj, SourceBlock } from '../engine/model/types';
 import { parsePDL } from '../engine/format/parser';
-import { resolveDrilldown } from '../engine/model/hierarchy';
+import { resolveDrilldown, blankSubdiagram, freeSubdiagramPath } from '../engine/model/hierarchy';
 import { auditHierarchy } from './hierarchyAudit';
 import {
   crumbs as crumbsOf, emptyTrail, noSubdiagram, parentOfTrail, popTo, pushEntry,
   type Crumb, type Trail, type TrailEntry, type TrailProblem,
 } from './drillTrail';
 import { embeddedTree, rootRef, type DocumentNode, type DocumentRef } from '../workspace/documents';
-import type { DocumentSource } from './useDocumentSource';
+import type { CommitDoc, DocumentSource } from './useDocumentSource';
 
 export type DrillTarget =
   | { path: string; raw: string; label: string }
@@ -32,6 +32,11 @@ export interface DrilldownHandle {
   targetOf(objectId: string | null): DrillTarget | null;
   /** Remove the sub-diagram this object owns (one undo restores it). */
   clear(objectId: string): void;
+  /**
+   * Give this object a blank sub-diagram inside the same file and open it:
+   * one undoable document change, then the reader lands in the child.
+   */
+  create(objectId: string): void;
   drill(objectId: string): void;
   goTo(index: number): void;
   setSource(objectId: string, source: SourceBlock | null): void;
@@ -43,7 +48,7 @@ export interface DrilldownDeps {
   version: number;
   revision: unknown;
   ctrlRef: { current: CanvasController | null };
-  commitDoc: (doc: Doc) => void;
+  commitDoc: CommitDoc;
   openFile: (path: string) => void;
   /** Current document; an embedded child still writes through its root. */
   source?: DocumentSource;
@@ -51,6 +56,10 @@ export interface DrilldownDeps {
 }
 
 const parseText = (text: string | null): Doc | null => (text === null ? null : parsePDL(text).doc);
+
+/** The document the shell is editing: the parsed source, else the file on disk. */
+const currentDocOf = (deps: DrilldownDeps): Doc | null => deps.source?.doc
+  ?? (deps.activePath === null ? null : parseText(deps.manager.text(deps.activePath)));
 
 const labelOf = (obj: Obj): string => obj.name ?? obj.id;
 
@@ -145,6 +154,83 @@ export interface DrillLayer {
   doc: Doc | null;
 }
 
+interface CreateDeps {
+  ctrl: CanvasController;
+  current: Doc;
+  /** The file that holds the owner — undo and redo must write there, not into the child. */
+  ref: DocumentRef;
+  declaring: string;
+  root: string;
+  trail: Trail;
+  objectId: string;
+  commitDoc: CommitDoc;
+  manager: WorkspaceManager;
+  setNotice(message: string | null): void;
+  setTrail(trail: Trail): void;
+  setRef?: (ref: DocumentRef | null) => void;
+}
+
+/**
+ * A child that no longer resolves — its owner was reverted by an undo, or the
+ * `drilldown` line was deleted — cannot be read. Walk back to the file that does
+ * exist instead of leaving a blank canvas behind a breadcrumb pointing nowhere.
+ */
+function useMissingChildFallback(
+  deps: DrilldownDeps,
+  root: string | null,
+  declaring: string,
+  setTrail: (trail: Trail) => void,
+  setNotice: (message: string | null) => void,
+): void {
+  const source = deps.source;
+  const missing = source !== undefined && source.ref.segments.length > 0 && source.doc === null;
+  const setRef = deps.setRef;
+  useEffect(() => {
+    if (!missing || root === null) return;
+    setNotice(`"${declaring}" is no longer in "${root}" — back to the file that holds it`);
+    setRef?.(rootRef(root));
+    setTrail([{ path: root }]);
+  }, [missing, root, declaring, setNotice, setRef, setTrail]);
+}
+
+/**
+ * "New sub-diagram": one undoable document change that gives the element a blank
+ * child inside the same file, then the same navigation a drill-down takes. The
+ * write and the navigation read one freshly built document, because the fact this
+ * gesture created is the one the reader is about to look at — the previous
+ * render's document still says the element owns nothing.
+ */
+function createSubdiagram(d: CreateDeps): void {
+  const owner = d.current.objects.find((o) => o.id === d.objectId);
+  // One child per element: a second run would replace the drawing the author
+  // already made in the first one.
+  if (owner === undefined || owner.drilldown !== undefined) return;
+  const raw = freeSubdiagramPath(d.current, d.declaring, d.objectId);
+  const resolved = resolveDrilldown(d.declaring, raw);
+  if (!resolved.ok) return;
+  const updated: Doc = {
+    ...d.current,
+    objects: d.current.objects.map((o) => (o.id === d.objectId
+      ? { ...o, drilldown: { path: raw, doc: blankSubdiagram(o) } }
+      : o)),
+  };
+  const write = (doc: Doc): void => d.commitDoc(doc, d.ref);
+  d.ctrl.pushDocCommand('New sub-diagram', write, d.current, updated);
+  write(updated);
+  d.setNotice(null);
+  navigate({
+    root: d.root,
+    manager: d.manager,
+    declaring: d.declaring,
+    info: { raw, path: resolved.path },
+    trail: d.trail,
+    obj: updated.objects.find((o) => o.id === d.objectId),
+    setNotice: d.setNotice,
+    setTrail: d.setTrail,
+    setRef: d.setRef,
+  });
+}
+
 export function useDrillLayer(deps: DrilldownDeps): DrillLayer {
   const drill = useDrilldown(deps);
   const [sourceId, setSourceId] = useState<string | null>(null);
@@ -184,11 +270,12 @@ function useDocumentFacts(deps: DrilldownDeps) {
 }
 
 export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
-  const { activePath, ctrlRef, commitDoc, source, setRef } = deps;
+  const { ctrlRef, commitDoc, setRef } = deps;
   const [trail, setTrail] = useState<Trail>(emptyTrail);
   const [notice, setNotice] = useState<string | null>(null);
   const { root, declaring, doc, issues, primary } = useDocumentFacts(deps);
   const { manager } = deps;
+  useMissingChildFallback(deps, root, declaring, setTrail, setNotice);
   useEffect(() => {
     if (root === null) {
       setTrail(emptyTrail);
@@ -255,7 +342,7 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
   };
   const commit = (next: (current: Doc) => Doc, label: string): void => {
     const ctrl = ctrlRef.current;
-    const currentDoc = source?.doc ?? (activePath === null ? null : parseText(manager.text(activePath)));
+    const currentDoc = currentDocOf(deps);
     if (ctrl === null || currentDoc === null) return;
     // Route every hierarchical edit through the code-sync writer: it updates
     // the buffer and, when the ref is nested, writes back through the root.
@@ -269,6 +356,20 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
       ...current,
       objects: current.objects.map((o) => (o.id === objectId ? omit(o, 'drilldown') : o)),
     }), 'Remove sub-diagram');
+  };
+  /**
+   * "New sub-diagram": the owner gains a blank child that travels inside it, and
+   * the command then opens that child.
+   */
+  const create = (objectId: string): void => {
+    const ctrl = ctrlRef.current;
+    const current = currentDocOf(deps);
+    if (ctrl === null || current === null || root === null) return;
+    createSubdiagram({
+      ctrl, current, declaring, root, trail, objectId, commitDoc, manager,
+      ref: deps.source?.ref ?? rootRef(root),
+      setNotice, setTrail, setRef,
+    });
   };
   const setSource = (objectId: string, value: SourceBlock | null): void => {
     commit((current) => ({
@@ -292,5 +393,6 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
     goTo,
     setSource,
     clear,
+    create,
   };
 }

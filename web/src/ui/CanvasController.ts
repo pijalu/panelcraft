@@ -72,6 +72,7 @@ import {
   drawGhostLink,
   drawHalos,
   drawResizeHandle,
+  drawSubdiagramBadge,
   drawResizeCues,
   drawSizeHints,
   drawEndpointHandles,
@@ -486,6 +487,12 @@ const DRAW_MIN = 8;
 const KEY_STEP = 8;
 const FINE_KEY_STEP = 1;
 
+/** "New sub-diagram" affordance under the pointer, if any (`+` badge). */
+function subdiagramBadgeTarget(e: Event): string | null {
+  const el = (e.target as Element | null)?.closest('.pc-subdiagram-badge');
+  return el?.getAttribute('data-id') ?? null;
+}
+
 function haloTarget(e: Event): { id: string; side: HaloSide } | null {
   const el = (e.target as Element | null)?.closest('.pc-halo');
   if (!el) return null;
@@ -618,6 +625,14 @@ export class CanvasController {
   private spaceDown = false;
   /** The shape the armed draw tool will place, or `null` when nothing is armed. */
   private armed: Kind | null = null;
+  /**
+   * Elements of the open document that own a sub-diagram. The canvas draws the
+   * `+` affordance for these only — a decomposition the element does not have is
+   * offered by the menus — and the shell keeps the set in step with the document.
+   */
+  private subdiagramOwners = new Set<string>();
+  /** What a press on the `+` badge does; installed by the shell's drill-down. */
+  private openSubdiagram: ((id: string) => void) | null = null;
 
   /**
    * Repeated presses at one spot walk down through everything stacked there:
@@ -722,6 +737,25 @@ export class CanvasController {
   setEditingChromeVisible(visible: boolean): void {
     if (this.editingChromeVisible === visible) return;
     this.editingChromeVisible = visible;
+    this.render();
+  }
+
+  /**
+   * The elements of the open document that own a sub-diagram (FILE-FORMAT §3.2).
+   * Repeated with the same ids is a no-op, so the shell can publish on every
+   * document change without repainting for nothing.
+   */
+  setSubdiagramOwners(ids: Iterable<string>): void {
+    const next = new Set(ids);
+    if (next.size === this.subdiagramOwners.size
+      && [...next].every((id) => this.subdiagramOwners.has(id))) return;
+    this.subdiagramOwners = next;
+    this.render();
+  }
+
+  /** What the `+` badge opens. No handler means no badge: nothing would happen. */
+  setOpenSubdiagram(handler: ((id: string) => void) | null): void {
+    this.openSubdiagram = handler;
     this.render();
   }
 
@@ -1822,6 +1856,17 @@ export class CanvasController {
     if (obj) {
       drawHalos(this.renderer.overlay, obj, obj.id);
       drawResizeHandle(this.renderer.overlay, obj, obj.id);
+      // "This element owns a sub-diagram": the press opens that drawing. Offered
+      // only when the element has one to open, so the badge never promises a
+      // command — that lives in the context menu and in Properties.
+      if (this.openSubdiagram !== null && this.subdiagramOwners.has(obj.id)) {
+        drawSubdiagramBadge(
+          this.renderer.overlay,
+          obj,
+          obj.id,
+          s('Open sub-diagram of {label}', { label: obj.name ?? obj.id }),
+        );
+      }
       return;
     }
     // UX08-WP06: a multi-selection still exposes one resize overlay per selected
@@ -2313,6 +2358,13 @@ export class CanvasController {
       return true;
     }
     if (e.button !== 0) return false;
+    const badge = subdiagramBadgeTarget(e);
+    if (badge !== null) {
+      // The `+` is a destination, not a selection: opening the child replaces the
+      // drawing, so no press gesture starts here.
+      this.openSubdiagram?.(badge);
+      return true;
+    }
     const halo = haloTarget(e);
     if (halo) {
       this.mode = { t: 'link', fromId: halo.id, fromSide: halo.side };

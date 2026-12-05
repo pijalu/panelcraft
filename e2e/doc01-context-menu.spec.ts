@@ -38,7 +38,9 @@ position c (500, 60)
 const DOCUMENTED_SINGLE = [
   // UX08-WP08: the inspector entry leads the menu for a single object/link.
   'Properties',
-  'Duplicate', 'Copy', 'Paste', 'Delete',
+  // bugs.md item 3: authoring a sub-diagram is a document change, so it sits with
+  // the direct commands, disabled unless one element that owns nothing is selected.
+  'Duplicate', 'New sub-diagram', 'Copy', 'Paste', 'Delete',
 ];
 
 /** Alignment, distribution and the four ordering commands live in Arrange. */

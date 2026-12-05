@@ -230,10 +230,39 @@ Status — the format half has landed on `feat/subdiagram-embedded-only`.
   failure is the separately recorded `ux03-files` keyboard flake, which passes
   alone), and the rewritten `item16-c4-drilldown` + `embedded-decomposition`
   browser journeys.
-- Remaining for this item: the **New sub-diagram** command with its entry points
-  (canvas context menu and properties), the `+` affordance on an owning element,
-  presentation drill-down and back, and a flow authored in a sub-diagram usable by
-  the owner's steps. The breadcrumb walk-back already exists and is covered.
+- Remaining for this item: presentation drill-down and back, and a flow authored
+  in a sub-diagram usable by the owner's steps.
+
+Status — the authoring half has landed, on top of that.
+
+- **New sub-diagram** exists in both entry points: the canvas context menu (one
+  selected element that owns nothing yet) and the **Decomposition** section of
+  Properties. It writes a blank child inside the same file — one `pushDocCommand`,
+  so one undo takes the whole child back — and then opens it, which is what the
+  breadcrumb walk-back already supported.
+- The child's logical path is derived from the element id (`api.pcd`) and steps
+  aside when the tree already claims it, including when it would collide with the
+  path of the file that holds it (`shop` in `shop.pcd` becomes `shop-2.pcd`): a
+  breadcrumb step is identified by its path, so that name is spoken for.
+- A selected element that owns a sub-diagram draws a small `+` in its bottom-right
+  corner (26 px press target around a 16 px glyph), `role="button"` with the label
+  **Open sub-diagram of …**; pressing it opens the child and starts no drag.
+- Undo and redo of this command write the *owner's* document, not the buffer the
+  reader is standing in: the gesture leaves them inside the child, so a write
+  through the current ref would have put the parent document into the child slot.
+  Reproduced, fixed, and covered by the browser journey. If a child does vanish
+  under a reader (undo, or the `drilldown` line deleted), the shell walks back to
+  the file that holds the owner with a notice instead of showing a blank canvas
+  behind a breadcrumb pointing nowhere.
+- Evidence: `npm run check`, `npx vitest run` (2347 tests), `npm run test:perf`,
+  `go test -count=1 -race -cover ./...`, `bash scripts/check-docs.sh`,
+  `bash scripts/check-jargon.sh main`, the full `npm run e2e` (403 passed), and the
+  `subdiagram-authoring` browser journey (context menu → create → open → one undo;
+  Properties → create → `+` reopens; a system whose id names the file), which
+  captures the empty child, the Decomposition empty state and the `+` in both
+  themes. The guide/menu parity spec was updated with the entry the menu gained.
+- Still open in this item: presentation drill-down and back, and a flow authored in
+  a sub-diagram usable by the owner's steps.
 
 ### The Files view does not offer row actions on hover
 
