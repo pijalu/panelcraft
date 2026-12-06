@@ -61,8 +61,11 @@ test('F-14: dragging commits positions; a reload reproduces them exactly', async
   await dragObject(page, 'b', -32, 40);
   await dragObject(page, 'c', 56, -16);
 
-  // debounced commit (250 ms) writes `position` lines into the active view
-  await expect(page.locator('.cm-content')).toContainText('position a (');
+  // The commit is debounced, so the wait has to name the *last* gesture: it used
+  // to wait for `position a (`, which the first drag had already written, so the
+  // reload raced the third drag's pending write and lost it (the object came back
+  // at its old place on the next load, one test out of many).
+  await expect(page.locator('.cm-content')).toContainText('position c (');
   const moved = await transforms(page);
 
   await reloadEditor(page);
