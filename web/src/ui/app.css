@@ -508,6 +508,13 @@ body {
   caret-color: transparent;
 }
 
+/* Fullscreen is asked for on the shell rather than the canvas: the shell is what
+   carries the transport too, so the dock stays reachable with the screen. A
+   transparent fullscreen element would be painted on the browser's black. */
+.app-shell:fullscreen {
+  background: var(--pc-bg);
+}
+
 .app-shell.presenting .app-header,
 .app-shell.presenting .banners,
 .app-shell.presenting .tab-strip,
@@ -613,6 +620,32 @@ body {
   font-size: var(--pc-text-sm);
   color: var(--pc-fg);
   min-height: 18px;
+}
+
+/* A control that could not do its job says so in the dock, next to the control:
+   the presentation never stops working because the screen was not given. */
+.present-notice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--pc-text-sm);
+  color: var(--pc-fg);
+}
+
+.present-notice-dismiss {
+  padding: 2px 8px;
+  font-size: var(--pc-text-sm);
+  color: var(--pc-button-fg);
+  background: var(--pc-button-bg);
+  border: 1px solid var(--pc-input-border);
+  border-radius: var(--pc-radius-sm);
+  cursor: pointer;
+}
+
+.present-notice-dismiss:hover {
+  background: var(--pc-button-hover-bg);
+  border-color: var(--pc-focus-ring);
 }
 
 /* UX08-WP13: the step's one-line prose, quieter than the narration title. */

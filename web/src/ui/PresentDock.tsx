@@ -8,8 +8,9 @@ import { flowNotesVisible, stepExplanationVisible } from './flows/flowController
 import { parseSafeMarkdown } from '../engine/format/safeMarkdown';
 import { NOTES_LABEL, SafeMarkdown } from './flows/SafeMarkdown';
 import { progressDots } from './present';
-import { CloseIcon, PauseIcon, PlayIcon, RestartIcon, StepBackIcon, StepForwardIcon } from './icons';
+import { CloseIcon, FullscreenIcon, PauseIcon, PlayIcon, RestartIcon, StepBackIcon, StepForwardIcon } from './icons';
 import { s } from './strings';
+import { usePresentFullscreen, fullscreenHostOf, type FullscreenNotice, type PresentFullscreenHandle } from './usePresentFullscreen';
 
 export interface PresentDockProps {
   player: FlowPlayerApi;
@@ -33,6 +34,22 @@ function FlowNotesAside({ text }: { text: string }) {
   );
 }
 
+/**
+ * Why the screen was not given: said in the dock, in the presenter's own line of
+ * sight, because a silent control reads as a broken one. The presentation keeps
+ * working either way.
+ */
+function FullscreenNoticeLine(props: { notice: Exclude<FullscreenNotice, null>; onDismiss(): void }) {
+  const text = props.notice === 'unsupported'
+    ? s('This browser has no fullscreen mode — the presentation still works.')
+    : s('Fullscreen was refused — the presentation still works.');
+  return (
+    <p class="present-notice" role="status" data-testid="present-notice" data-reason={props.notice}>
+      <span>{text}</span>
+      <button type="button" class="present-notice-dismiss" onClick={props.onDismiss}>{s('Dismiss')}</button>
+    </p>
+  );
+}
 
 /**
  * The framing explanation: the introduction or conclusion prose, rendered with
@@ -234,6 +251,65 @@ function FramingArea(props: {
   return <FramingPopover framing={props.framing} anchor={props.anchor} onClose={props.onClose} />;
 }
 
+/**
+ * The transport: back / play-pause / next, the step counter, restart, the screen
+ * and the way out. One row, so the dock keeps only its measuring and notes work.
+ */
+function TransportRow(props: {
+  player: FlowPlayerApi;
+  fullscreen: PresentFullscreenHandle;
+  index: number;
+}) {
+  const { player: p, index } = props;
+  const playing = p.state.status === 'playing';
+  return (
+    <div class="present-row">
+      <button
+        type="button"
+        data-testid="present-back"
+        aria-label={s('Previous step')}
+        onClick={() => p.stepTo(Math.max(1, index - 1))}
+      >
+        <StepBackIcon />
+      </button>
+      <button
+        type="button"
+        data-testid="present-toggle"
+        aria-label={s(playing ? 'Pause' : 'Play')}
+        onClick={() => (playing ? p.pause() : p.replay())}
+      >
+        {playing ? <PauseIcon /> : <PlayIcon />}
+      </button>
+      <button
+        type="button"
+        data-testid="present-next"
+        aria-label={s('Next step')}
+        onClick={() => p.stepTo(index + 1)}
+      >
+        <StepForwardIcon />
+      </button>
+      <span class="present-counter" data-testid="present-counter">
+        {index} {s("/")}{' '}{p.state.progress?.total ?? 0}
+      </span>
+      <button type="button" data-testid="present-restart" aria-label={s('Restart')} onClick={() => p.restart()}>
+        <RestartIcon />
+      </button>
+      <button
+        type="button"
+        data-testid="present-fullscreen"
+        aria-label={s(props.fullscreen.active ? 'Exit fullscreen' : 'Fullscreen')}
+        aria-pressed={props.fullscreen.active}
+        onClick={() => props.fullscreen.toggle()}
+      >
+        <FullscreenIcon />
+      </button>
+      <button type="button" data-testid="present-exit" aria-label={s('Exit presentation')} onClick={() => p.exit()}>
+        <CloseIcon />
+      </button>
+    </div>
+  );
+}
+
 /** Bottom dock shown while presenting (or paused inside a flow). */
 export function PresentDock({ player: p }: PresentDockProps) {
   const st = p.state;
@@ -270,6 +346,7 @@ export function PresentDock({ player: p }: PresentDockProps) {
       root.style.removeProperty('--present-dock-height');
     };
   }, []);
+  const fullscreen = usePresentFullscreen(() => fullscreenHostOf(dockRef.current));
   const index = st.progress?.index ?? 0;
   const total = st.progress?.total ?? 0;
   const dots = progressDots(index, total);
@@ -284,41 +361,10 @@ export function PresentDock({ player: p }: PresentDockProps) {
     <>
     <FramingArea framing={framingShown ? framing : null} anchor={card} onClose={() => setDismissedAt(index)} />
     <div ref={dockRef} class="present-dock" data-testid="present-dock" data-status={st.status}>
-      <div class="present-row">
-        <button
-          type="button"
-          data-testid="present-back"
-          aria-label={s('Previous step')}
-          onClick={() => p.stepTo(Math.max(1, index - 1))}
-        >
-          <StepBackIcon />
-        </button>
-        <button
-          type="button"
-          data-testid="present-toggle"
-          aria-label={st.status === 'playing' ? s('Pause') : s('Play')}
-          onClick={() => (st.status === 'playing' ? p.pause() : p.replay())}
-        >
-          {st.status === 'playing' ? <PauseIcon /> : <PlayIcon />}
-        </button>
-        <button
-          type="button"
-          data-testid="present-next"
-                      aria-label={s('Next step')}
-          onClick={() => p.stepTo(index + 1)}
-        >
-          <StepForwardIcon />
-        </button>
-        <span class="present-counter" data-testid="present-counter">
-          {index} {s("/")}{' '}{total}
-        </span>
-        <button type="button" data-testid="present-restart" aria-label={s('Restart')} onClick={() => p.restart()}>
-          <RestartIcon />
-        </button>
-        <button type="button" data-testid="present-exit" aria-label={s('Exit presentation')} onClick={() => p.exit()}>
-          <CloseIcon />
-        </button>
-      </div>
+    <TransportRow player={p} fullscreen={fullscreen} index={index} />
+      {fullscreen.notice !== null && (
+        <FullscreenNoticeLine notice={fullscreen.notice} onDismiss={fullscreen.dismissNotice} />
+      )}
       <div class="present-dots" data-testid="present-dots">
         {dots.map((d) => (
           <button
