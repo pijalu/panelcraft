@@ -8,6 +8,40 @@
 import { beforeEach } from 'vitest';
 import { LOCAL_WORKSPACE_KEY } from '../workspace/store/local';
 
+/**
+ * Frame callbacks, which jsdom does not provide unless it runs in visual mode.
+ *
+ * Their absence is not neutral: Preact records whether frames exist the first time it
+ * defers an effect, then calls `cancelAnimationFrame` by name from a timer. A test that
+ * stubs the pair to control timing and then unstubs it therefore leaves Preact calling a
+ * global that no longer exists — a `ReferenceError` thrown from the timer, after the test
+ * has already passed, which fails the whole run on a slower machine. Providing both for
+ * every DOM file keeps that flag honest. A test that wants frames to be absent stubs them
+ * away deliberately.
+ */
+function installFrames(): void {
+  const globals = globalThis as unknown as Record<string, unknown>;
+  if (typeof globals.requestAnimationFrame === 'function') return;
+  const timers = new Map<number, ReturnType<typeof setTimeout>>();
+  let next = 1;
+  globals.requestAnimationFrame = (callback: (time: number) => void): number => {
+    const id = next++;
+    timers.set(id, setTimeout(() => {
+      timers.delete(id);
+      callback(Date.now());
+    }, 16));
+    return id;
+  };
+  globals.cancelAnimationFrame = (id: number): void => {
+    const timer = timers.get(id);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timers.delete(id);
+  };
+}
+
+installFrames();
+
 beforeEach(() => {
   // F-10: the shell collapses the code pane below 1440 px (canvas-first). jsdom
   // reports 1024, which would hide the editor from every component test — pin
