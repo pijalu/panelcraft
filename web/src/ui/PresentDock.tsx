@@ -14,6 +14,7 @@ import type { Doc } from '../engine/model/types';
 import { CloseIcon, FullscreenIcon, PauseIcon, PlayIcon, RestartIcon, StepBackIcon, StepForwardIcon } from './icons';
 import { s } from './strings';
 import { usePresentFullscreen, fullscreenHostOf, type FullscreenNotice, type PresentFullscreenHandle } from './usePresentFullscreen';
+import { onNextFrame } from './frames';
 
 export interface PresentDockProps {
   player: FlowPlayerApi;
@@ -221,24 +222,22 @@ export function PresentLayer({ player, drill, doc }: PresentLayerProps) {
     const opened = signature !== '';
     shown.current = signature;
     if (first && !opened) return;
-    if (typeof requestAnimationFrame === 'function') {
-      const id = requestAnimationFrame(() => refit.current());
-      return () => cancelAnimationFrame(id);
-    }
-    refit.current();
-    return undefined;
+    return onNextFrame(() => refit.current());
   }, [signature]);
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    let frame = 0;
+    let stop: (() => void) | null = null;
     const onResize = (): void => {
-      if (frame !== 0) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => refit.current());
+      stop?.();
+      stop = onNextFrame(() => {
+        stop = null;
+        refit.current();
+      });
     };
     window.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('resize', onResize);
-      if (frame !== 0) cancelAnimationFrame(frame);
+      stop?.();
     };
   }, []);
   return (
@@ -347,7 +346,7 @@ export function PresentDock({ player: p }: PresentDockProps) {
     if (dock === null) return;
     const root = document.documentElement;
     let measured = 0;
-    let frame = 0;
+    let stop: (() => void) | null = null;
     const measure = (): void => {
       const height = dock.getBoundingClientRect().height;
       if (height <= 0 || height === measured) return;
@@ -355,9 +354,9 @@ export function PresentDock({ player: p }: PresentDockProps) {
       // The dock is fixed and content-sized. Its border box already includes
       // wrapped controls, dots, narration, choices and safe-area padding.
       root.style.setProperty('--present-dock-height', `${height}px`);
-      if (frame !== 0) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        frame = 0;
+      stop?.();
+      stop = onNextFrame(() => {
+        stop = null;
         refit.current();
       });
     };
@@ -368,7 +367,7 @@ export function PresentDock({ player: p }: PresentDockProps) {
     return () => {
       observer?.disconnect();
       if (observer === null) window.removeEventListener('resize', measure);
-      if (frame !== 0) cancelAnimationFrame(frame);
+      stop?.();
       root.style.removeProperty('--present-dock-height');
     };
   }, []);

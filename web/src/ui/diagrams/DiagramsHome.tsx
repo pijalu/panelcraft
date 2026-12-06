@@ -21,6 +21,7 @@ import { NewDiagramDialog } from './NewDiagramDialog';
 import type { DiagramPreviewStore, PreviewRequest } from './previewStore';
 import { s } from '../strings';
 import type { PreviewTheme } from '../../engine/preview/documentPreview';
+import { onNextFrame } from '../frames';
 
 /** Card pictures are rendered at a fixed 16:9 size and scaled by CSS. */
 export const CARD_FRAME = { width: 320, height: 180 } as const;
@@ -287,8 +288,7 @@ export function DiagramsHome(props: DiagramsHomeProps): ComponentChildren {
     // commit, and the browser clears its focus after that commit: focus can still
     // land on <body> one frame from here, so the arrival gets the same guarded
     // second chance instead of an unconditional grab.
-    const frame = requestAnimationFrame(focusArrival);
-    return () => cancelAnimationFrame(frame);
+    return onNextFrame(focusArrival);
     // Re-focusing on every render would steal focus back from the field the reader
     // is typing in, so this is an arrival intent, read once.
   }, []);
