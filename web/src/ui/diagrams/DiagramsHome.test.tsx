@@ -338,6 +338,21 @@ describe('DiagramsHome focus', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('Search diagrams'));
   });
 
+  it('never takes a focus the reader already holds', async () => {
+    // The home is re-created when the shell re-renders, so the arrival focus runs
+    // more than once for one arrival. The reader may already have reached the view
+    // switch by then, and a mount-time grab is what put a card under their next
+    // Enter — the Files view never opened.
+    const switchButton = document.createElement('button');
+    switchButton.textContent = 'Files';
+    document.body.appendChild(switchButton);
+    switchButton.focus();
+    mount({ entries: catalogOf({ 'a.pcd': DOC }), focusPath: 'a.pcd' });
+    await flush();
+    expect(document.activeElement).toBe(switchButton);
+    switchButton.remove();
+  });
+
   it('leaves a focus taken during the arrival frame alone', async () => {
     mount({ entries: catalogOf({ 'a.pcd': DOC }), focusPath: 'a.pcd' });
     // The reader aims at something else before the frame that restores arrival

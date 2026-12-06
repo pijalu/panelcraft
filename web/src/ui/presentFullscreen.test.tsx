@@ -64,7 +64,8 @@ function fakePlayer() {
   return {
     state: { ...FRESH, status: 'paused', progress: { index: 2, total: 5 } },
     start: vi.fn(), exit: vi.fn(), pause: vi.fn(), replay: vi.fn(), resume: vi.fn(),
-    restart: vi.fn(), stepTo: vi.fn(), playFrom: vi.fn(), choose: vi.fn(), refit: vi.fn(),
+    restart: vi.fn(), next: vi.fn(), stepTo: vi.fn(), playFrom: vi.fn(), choose: vi.fn(),
+    refit: vi.fn(),
     setRectProvider: vi.fn(),
   } as unknown as FlowPlayerApi;
 }
@@ -159,7 +160,7 @@ describe('the fullscreen control in the presentation dock', () => {
     // The presentation is untouched: same counter, and Next still steps.
     expect(screen.getByTestId('present-counter').textContent).toContain('2 / 5');
     fireEvent.click(screen.getByTestId('present-next'));
-    expect(p.stepTo).toHaveBeenCalledWith(3);
+    expect(p.next).toHaveBeenCalledOnce();
     // The message is dismissable, so it never becomes permanent chrome.
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByTestId('present-notice')).toBeNull();

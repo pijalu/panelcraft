@@ -276,8 +276,17 @@ describe('useFlowPlayer transport (M5-WP5)', () => {
     expect(h.result.current.state.status).toBe('playing');
     expect(h.clk.pending()).toBe(1);
   });
+});
 
-  // Replay cases live in the focused suite below.
+// A goto leaves the document it visited when its sub-plan ends: the resumed step
+// narrates the drawing it was written for. Same harness as above; split out to
+// keep each suite reviewable.
+describe('useFlowPlayer goto frames', () => {
+  let h: ReturnType<typeof setup>;
+  beforeEach(() => {
+    h = setup();
+  });
+
   it('goto pushes a cross-file frame: opens the file, plays sub-plan, returns', () => {
     const files = h.files;
     files.set(
@@ -308,6 +317,9 @@ describe('useFlowPlayer transport (M5-WP5)', () => {
     expect(h.result.current.state.breadcrumb).toEqual([]);
     expect(h.result.current.state.narration).toBe('done');
     expect(h.result.current.state.progress).toEqual({ index: 6, total: 6 });
+    // ...and the document the story came from is back on screen, because the
+    // resumed step describes that drawing, not the one the goto visited.
+    expect(h.opened).toEqual(['other.pcd', 'main.pcd']);
   });
 });
 

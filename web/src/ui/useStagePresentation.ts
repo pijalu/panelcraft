@@ -17,10 +17,15 @@ export interface StagePresentation extends PresentationHandle {
 
 export interface StagePresentationDeps {
   player: FlowPlayerApi;
+  /**
+   * Address of the document the reader stands in: a workspace file, or a
+   * sub-diagram's logical path. Presenting plays *that* document's flows, so a
+   * child shows its own story rather than the owner's.
+   */
   activePath: string | null;
   /** Storage has been restored, so the active file can be resolved. */
   ready: boolean;
-  /** File text lookup (workspace adapter); null when the file is absent. */
+  /** Document text by address (a file, or a sub-diagram's logical path). */
   textOf(path: string): string | null;
 }
 

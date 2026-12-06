@@ -8,12 +8,27 @@ import { flowNotesVisible, stepExplanationVisible } from './flows/flowController
 import { parseSafeMarkdown } from '../engine/format/safeMarkdown';
 import { NOTES_LABEL, SafeMarkdown } from './flows/SafeMarkdown';
 import { progressDots } from './present';
+import { PresentHierarchy } from './PresentHierarchy';
+import type { DrilldownHandle } from './useDrilldown';
+import type { Doc } from '../engine/model/types';
 import { CloseIcon, FullscreenIcon, PauseIcon, PlayIcon, RestartIcon, StepBackIcon, StepForwardIcon } from './icons';
 import { s } from './strings';
 import { usePresentFullscreen, fullscreenHostOf, type FullscreenNotice, type PresentFullscreenHandle } from './usePresentFullscreen';
 
 export interface PresentDockProps {
   player: FlowPlayerApi;
+}
+
+/**
+ * Presentation shell props: the transport, plus the ownership chain the reader may walk
+ * while presenting (which drawing they are in, and how to step back out of it). A move
+ * pauses playback: a beat narrates the drawing it was written for, and stepping into
+ * another one while it keeps talking would describe a diagram that is no longer on
+ * screen.
+ */
+export interface PresentLayerProps extends PresentDockProps {
+  drill: DrilldownHandle;
+  doc: Doc | null;
 }
 
 /**
@@ -193,7 +208,7 @@ function StepExplanationControl({ state, index }: { state: FlowPlayerApi['state'
 }
 
 /** Advance surface + dock: the whole canvas is the "next" target (F-16). */
-export function PresentLayer({ player }: PresentDockProps) {
+export function PresentLayer({ player, drill, doc }: PresentLayerProps) {
   const visible = flowNotesVisible(player.state);
   const shown = useRef<string | null>(null);
   const refit = useRef(player.refit);
@@ -229,6 +244,13 @@ export function PresentLayer({ player }: PresentDockProps) {
   return (
     <>
       {visible && <FlowNotesAside text={player.state.flowDescription} />}
+      <PresentHierarchy
+        drill={drill}
+        doc={doc}
+        onMove={() => {
+          if (player.state.status === 'playing') player.pause();
+        }}
+      />
       <button
         type="button"
         class="present-advance"
@@ -268,6 +290,8 @@ function TransportRow(props: {
         type="button"
         data-testid="present-back"
         aria-label={s('Previous step')}
+        // Back stays inside the frame on show: a frame the story has left is gone,
+        // so stepping back never pretends to un-take a goto.
         onClick={() => p.stepTo(Math.max(1, index - 1))}
       >
         <StepBackIcon />
@@ -284,7 +308,9 @@ function TransportRow(props: {
         type="button"
         data-testid="present-next"
         aria-label={s('Next step')}
-        onClick={() => p.stepTo(index + 1)}
+        // The story, not the frame: a goto's child flow has to be able to
+        // finish and hand back to the owner, which a clamped step cannot do.
+        onClick={() => p.next()}
       >
         <StepForwardIcon />
       </button>

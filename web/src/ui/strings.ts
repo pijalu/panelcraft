@@ -92,6 +92,7 @@ const EN = {
   "Restart": "Restart",
   "Exit presentation": "Exit presentation",
   "Fullscreen": "Fullscreen",
+  "Open sub-diagram {label}": "Open sub-diagram {label}",
   "Exit fullscreen": "Exit fullscreen",
   "This browser has no fullscreen mode — the presentation still works.": "This browser has no fullscreen mode — the presentation still works.",
   "Fullscreen was refused — the presentation still works.": "Fullscreen was refused — the presentation still works.",

@@ -68,3 +68,50 @@ unit test reproduces the stolen focus deterministically by focusing a button in
 the arrival frame. A deterministic reproduction of the written hypothesis is
 stronger evidence than another passing run, so the item is closed with the fix
 rather than left open on "not reproduced".
+
+## Reopened and closed again: the guard covered only half the effect
+
+The item came back in a later full run, and the browser journey failed the same
+way — but with a sharper signal. Loading the machine made it reproducible at
+about four failures in ten:
+
+```
+npx playwright test e2e/ux03-files.spec.ts --repeat-each=10 --workers=6
+  4 failed, 36 passed
+  › UX-03: keyboard reaches the Files view and comes back with the buffer intact
+```
+
+It failed **after** the journey's own guard (`expect(diagrams-view-files)
+.toBeFocused()`) passed, so the focus was right when the test looked and wrong a
+moment later. A capture of the DOM events showed the reader's focus being taken
+away by the home itself:
+
+```
+1240 focusin  diagrams-view-files   ← the reader's switch
+1243 focusout diagrams-view-files
+1243 focusin  diagram-card-untitled.pcd   ← the home took it back
+1245 keydown  diagram-card-untitled.pcd   ← their Enter opened the drawing
+```
+
+`a6c0dd8` guarded the *second* chance — the `requestAnimationFrame` restore — and
+left the effect's **first, synchronous** `focus()` unguarded. That effect is not a
+once-per-arrival gesture: it runs again whenever the shell re-creates the home, and
+that second run focused the arrival target regardless of where the reader had
+gone. Both chances now share one predicate (only a focus that fell to the document
+itself may be taken), so re-running the arrival can no longer overrule a reader.
+
+Two experiments pinned the cause rather than guessing it:
+
+- With only the synchronous focus guarded, the journey passed 40/40 under the same
+  load; adding a `blur()` on the pressed control as well changed nothing, so that
+  was not part of the mechanism and is not in the change.
+- `DiagramsHome.test.tsx` — *never takes a focus the reader already holds* — fails
+  without the guard and passes with it.
+
+```
+npx playwright test e2e/ux03-files.spec.ts --repeat-each=12 --workers=6
+  48 passed
+
+npx vitest run web/src/ui/diagrams/DiagramsHome.test.tsx
+  ✓ 21 tests passed
+```
