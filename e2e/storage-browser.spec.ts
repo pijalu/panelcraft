@@ -8,6 +8,7 @@ import { chooseAppMenu, openAppGroup, openFilesView, returnToEditor, setAppTheme
 import { openDiagramFromHome, openEditor, reloadEditor } from './lib/startup';
 import { seedCode } from './lib/seed';
 import { capture } from './lib/screenshots';
+import { opfsWorkspaceText, readQuietly } from './lib/storage';
 
 /** Init-script surface installed by `installNativeDirectory`. */
 interface NativeTestWindow {
@@ -131,40 +132,10 @@ function opfsWorkspaceEntryNames(page: Page): Promise<string[]> {
   });
 }
 
-/**
- * Read a file the app owns without racing its own save. Those files are written by
- * swapping a temporary file into place, so a read taken while the app is saving can
- * land on the file mid-swap and the browser then reports `NotReadableError` (the
- * reference was taken before the swap) or `NotFoundError` (the read lands between the
- * two names). Both clear within a few milliseconds — a probe of 18,784 reads running
- * concurrently with autosave saw 18 of them, all of these two kinds — so the read is
- * retried. Any other error, or a file that stays unreadable, still fails the test.
- */
-async function readQuietly<T>(read: () => Promise<T>, tries = 40): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await read();
-    } catch (error) {
-      const transient = /NotReadableError|NotFoundError/.test(String(error));
-      if (!transient || attempt >= tries) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-  }
-}
-
 /** The fixture folder as the page sees it, read past a save that happens to be in flight. */
 function nativeFiles(page: Page): Promise<Record<string, string>> {
   return readQuietly(() =>
     page.evaluate(() => (window as unknown as NativeTestWindow).__nativeFiles()));
-}
-
-/** Text of a file inside the origin-private workspace directory. */
-function opfsFileText(page: Page, name: string): Promise<string> {
-  return readQuietly(() => page.evaluate(async (file) => {
-    const root = await navigator.storage.getDirectory();
-    const dir = await root.getDirectoryHandle('panelcraft-workspace');
-    return (await (await dir.getFileHandle(file)).getFile()).text();
-  }, name));
 }
 
 /** The Files view of the home, with its storage controls visible. */
@@ -210,7 +181,7 @@ test('origin-private files keep an edit across reload without any API request', 
   await expect(page.getByTestId('workspace-storage')).toHaveText('Browser files (origin-private)');
   await returnToEditor(page);
   await seedCode(page, 'pcd 1.0\nsystem opfs "Survives reload"\n');
-  await expect.poll(() => opfsFileText(page, 'untitled.pcd')).toContain('Survives reload');
+  await expect.poll(() => opfsWorkspaceText(page, 'untitled.pcd')).toContain('Survives reload');
 
   await reloadEditor(page);
   await openFiles(page);
