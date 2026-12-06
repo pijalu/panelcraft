@@ -116,6 +116,8 @@ interface Frame {
   /** Parent plan index of the goto beat that pushed this frame (-1 = root). */
   returnTo: number;
   retHere: boolean;
+  /** True when entering this frame navigated away from the parent's document. */
+  opened: boolean;
 }
 
 export interface ControllerIO {
@@ -223,7 +225,8 @@ export class FlowRunner {
       choices: this.choices,
       resolveFlow: g.file === undefined ? this.sameFileResolver(parent) : undefined,
     });
-    if (g.file !== undefined && g.file !== parent.file) this.io.openFile(g.file);
+    const navigated = g.file !== undefined && g.file !== parent.file;
+    if (navigated && g.file !== undefined) this.io.openFile(g.file);
     this.stack.push({
       plan,
       doc: found.doc,
@@ -232,6 +235,7 @@ export class FlowRunner {
       file: target,
       returnTo: parent.index,
       retHere: g.ret === 'here',
+      opened: navigated,
     });
     this.io.publish({ breadcrumb: this.breadcrumbOf() });
     this.runBeat();
@@ -283,6 +287,10 @@ export class FlowRunner {
     if (done === undefined || this.stack.length === 0) {
       this.cancelTimer();
       this.io.animator.stop();
+      // The story ends where it began, even when its last steps happened in
+      // another document: leaving the reader in a drawing the closing step does
+      // not describe would strand the presentation.
+      this.returnTo(done === undefined ? null : done, this.origin?.file ?? null);
       const total = done?.plan.beats.length ?? 0;
       this.io.publish({
         status: 'ended',
@@ -296,6 +304,9 @@ export class FlowRunner {
       return;
     }
     const parent = this.frame();
+    // A frame that navigated is undone on the way out, so the resumed step is
+    // always narrated over the drawing it was written for.
+    this.returnTo(done, parent.file);
     parent.index = done.returnTo;
     this.io.publish({ breadcrumb: this.breadcrumbOf() });
     if (done.retHere) {
@@ -306,6 +317,12 @@ export class FlowRunner {
       return;
     }
     this.advance(); // resume after the goto step
+  }
+
+  /** Undo a frame's navigation: put `to` back on screen if the frame left it. */
+  private returnTo(done: Frame | null, to: string | null): void {
+    if (done === null || !done.opened || to === null || to === done.file) return;
+    this.io.openFile(to);
   }
 
   /** Re-apply the current beat's camera to the CURRENT viewport (UX08-WP13).
@@ -360,6 +377,7 @@ export class FlowRunner {
       file,
       returnTo: -1,
       retHere: false,
+      opened: false,
     });
     this.io.publish({ ...FRESH, status: 'playing', flowId: authoredId, ...notesOf(found.flow) });
     this.runBeat();

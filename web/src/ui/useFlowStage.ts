@@ -22,6 +22,14 @@ export interface FlowStageDeps {
   activePath: string | null;
   /** F-17: illustration style for playback ('auto' = per beat kind). */
   illustration?: IllustrationId | 'auto';
+  /**
+   * Document text by address: a workspace file, else a sub-diagram's logical path.
+   * A flow step may name either, so playback asks the shell rather than assuming
+   * every target is a file.
+   */
+  textOf?(path: string): string | null;
+  /** Navigate to an address: open the file, or walk into the sub-diagram. */
+  openAt?(path: string): void;
 }
 
 /** Painted world transform, including a camera glide that has not committed yet. */
@@ -115,18 +123,30 @@ export function useFlowStage(deps: FlowStageDeps): FlowPlayerApi {
 
   const textOf = useMemo(
     () => (path: string): string | null => {
+      if (deps.textOf !== undefined) return deps.textOf(path);
       try {
         return manager.text(path);
       } catch {
         return null;
       }
     },
-    [manager],
+    [manager, deps.textOf],
+  );
+
+  const openAt = useMemo(
+    () => (path: string): void => {
+      if (deps.openAt !== undefined) {
+        deps.openAt(path);
+        return;
+      }
+      manager.openFile(path);
+    },
+    [manager, deps.openAt],
   );
 
   const player = useFlowPlayer({
     textOf,
-    openFile: (path) => manager.openFile(path),
+    openFile: openAt,
     animator: stage === null ? noopBeat : stage.animator,
     camera: stage === null ? noopCam : stage.camera,
     clock: systemClock,

@@ -4,7 +4,7 @@
 // around the SVG, never inside it); the WorkspaceManager owns the virtual FS,
 // tabs and autosave; chrome re-renders via manager.subscribe(). Lifecycle and
 // sync wiring live in useWorkspace.ts; panels below are presentational.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { labelFor, CanvasController, type DiagramLink, type Snapshot } from './CanvasController';
 import { FileTree } from './FileTree';
@@ -44,6 +44,7 @@ import type { Doc, IconDecl, Obj } from '../engine/model/types';
 import { DrillBar } from './DrillBar';
 import { SourceViewer } from './SourceViewer';
 import { useDrillLayer, type DrillLayer, type DrilldownHandle } from './useDrilldown';
+import { addressText, rootDocOf } from './documentAddress';
 import { useDocumentPipeline } from './useDocumentPipeline';
 import { useActiveDocument, useEmbeddedTree } from './useDocumentSource';
 import type { DocumentRef } from '../workspace/documents';
@@ -436,6 +437,8 @@ function flowsSlot(
     canvas: ReturnType<typeof useCanvasController>;
     code: CodeSyncHandle;
     activePath: string | null;
+    /** Address of the document on screen: the file, or a child's logical path. */
+    docPath: string | null;
     source?: DocumentSource;
     sel: ReturnType<typeof selections>;
     flowSelection: FlowSelection | null;
@@ -456,9 +459,9 @@ function flowsSlot(
       session={p.session}
       doc={p.doc}
       onPlay={(flowKey) => {
-        if (p.activePath !== null) p.player.start(p.activePath, flowKey);
+        if (p.docPath !== null) p.player.start(p.docPath, flowKey);
       }}
-      onPlayFrom={(flowKey, index) => playFrom(p.player, p.activePath, flowKey, index)}
+      onPlayFrom={(flowKey, index) => playFrom(p.player, p.docPath, flowKey, index)}
       dirty={p.code.snapshot.divergedFromSaved}
       selection={p.flowSelection}
       onSelection={p.onFlowSelection}
@@ -653,6 +656,7 @@ function bodyPanels(
       canvas,
       code,
       activePath,
+      docPath: p.docPath,
       source,
       sel: p.sel,
       flowSelection: p.flowSelection,
@@ -714,7 +718,7 @@ function bodyPanels(
         illustration: p.illustration,
         onIllustration: p.onIllustration,
         onPlay: (flowKey) => {
-          if (activePath !== null) player.start(activePath, flowKey);
+          if (p.docPath !== null) player.start(p.docPath, flowKey);
         },
         onSelect: p.flowEdit.selectFlow,
         ...(p.flowEdit.framingFocus === undefined ? {} : { focusField: p.flowEdit.framingFocus }),
@@ -756,6 +760,12 @@ function AppBody(p: {
   ui: ReturnType<typeof useUiLayout>;
   player: FlowPlayerApi;
   activePath: string | null;
+  /**
+   * Address of the document on screen: the file, or a sub-diagram's logical path.
+   * A flow belongs to the drawing the reader stands in, so playing one starts it
+   * there rather than in the file that happens to carry it.
+   */
+  docPath: string | null;
   source: DocumentSource;
   embedded: ReturnType<typeof useEmbeddedTree>;
   onOpenRef: (ref: DocumentRef) => void;
@@ -954,16 +964,74 @@ function useShellLayout(
 function useFlowPresentation(
   manager: WorkspaceManager,
   canvas: ReturnType<typeof useCanvasController>,
+  source: DocumentSource,
   activePath: string | null,
+  drill: DrilldownHandle,
   illustration: IllustrationId | 'auto',
   ready: boolean,
 ) {
-  const player = useFlowStage({ manager, canvas, activePath, illustration });
+  const addresses = useDocumentAddresses(manager, activePath, source, drill);
+  const player = useFlowStage({
+    manager, canvas, activePath: addresses.docPath, illustration,
+    textOf: addresses.textOf, openAt: addresses.openAt,
+  });
   const pres = useStagePresentation({
-    player, activePath, ready, textOf: (path) => manager.text(path),
+    player, activePath: addresses.docPath, ready, textOf: addresses.textOf,
   });
   usePresentationCanvasChrome(canvas, pres.presenting);
-  return { player, pres };
+  return { player, pres, addresses };
+}
+
+/**
+ * How the shell resolves a document address for playback: a workspace file, or a
+ * sub-diagram's logical path. A flow step may name either, and a sub-diagram's own
+ * flow has to play where it lives, so one pair of ports serves the player, the
+ * launcher and the editor's transport.
+ */
+export interface DocumentAddresses {
+  /** Current document's address: the file, or the child's logical path. */
+  docPath: string | null;
+  textOf(path: string): string | null;
+  openAt(path: string): void;
+}
+
+function useDocumentAddresses(
+  manager: WorkspaceManager,
+  activePath: string | null,
+  source: DocumentSource,
+  drill: DrilldownHandle,
+): DocumentAddresses {
+  const drillRef = useRef(drill);
+  drillRef.current = drill;
+  const root = source.root ?? activePath;
+  const rootOf = useCallback(
+    () => rootDocOf(root === null ? null : manager.text(root)),
+    [manager, root],
+  );
+  const textOf = useCallback(
+    (path: string): string | null => {
+      if (manager.hasFile(path)) return manager.text(path);
+      return root === null ? null : addressText(root, rootOf(), path);
+    },
+    [manager, root, rootOf],
+  );
+  const openAt = useCallback(
+    (path: string): void => {
+      // The root file is already the file being edited, so asking for it means
+      // stepping back out of a child — not re-opening a file that is on screen.
+      // A real file wins otherwise: `textOf` reads it the same way.
+      if (path === root || !manager.hasFile(path)) {
+        drillRef.current.openByPath(path);
+        return;
+      }
+      manager.openFile(path);
+    },
+    [manager, root],
+  );
+  // The reader's own document wins: standing inside a child means that child's
+  // flows are the ones on offer.
+  const docPath = source.label !== '' ? source.label : activePath;
+  return { docPath, textOf, openAt };
 }
 
 function useHistoryAndReveal(
@@ -1107,7 +1175,7 @@ export function App() {
   const { history, revealRef } = useHistoryAndReveal(canvas, code.snapshot, setFlash);
   const storage = useShellStorage(ws, manager, canvas, code, setFlash);
   const { selection: commandSelection, resetRoutes: onResetRoutes, resetDiagramLayout: onResetDiagramLayout } = useDiagramCommands(canvas, manager);
-  const { player, pres } = useFlowPresentation(manager, canvas, activePath, illustration, ws.ready);
+  const { player, pres, addresses } = useFlowPresentation(manager, canvas, source, activePath, layer.drill, illustration, ws.ready);
   const library = useDiagramLibrary({
     manager, ready: ws.ready, version: ws.version, activePath, source,
     canvasRef: canvas.svgRef, onFlash: setFlash, themeDependency: appTheme.preference,
@@ -1160,7 +1228,7 @@ return (
         code={code}
         ui={ui}
         player={player}
-        activePath={activePath} source={source}
+        activePath={activePath} source={source} docPath={addresses.docPath}
         embedded={embedded}
         onOpenRef={setDocRef} onPresent={pres.start}
         sel={selections(canvas.snap)}
@@ -1230,6 +1298,8 @@ function EditorOverlays(p: {
         hover={p.hover}
         presenting={p.pres.presenting}
         player={p.player}
+        drill={p.layer.drill}
+        doc={p.layer.doc}
         launcher={p.pres.launcher}
         renameTarget={target}
         onRenameCommit={(name) => {

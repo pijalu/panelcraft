@@ -5,6 +5,7 @@
 import { cleanup, render, screen } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PresentLayer } from './PresentDock';
+import { inertDrill } from '../test/inertDrill';
 import { FRESH, type FlowPlayerState } from './flows/flowController';
 import type { FlowPlayerApi } from './flows/useFlowPlayer';
 
@@ -31,16 +32,16 @@ describe('presentation notes aside', () => {
       status: 'playing',
       flowDescription: '# Notes\n**bold**',
       showFlowNotes: true,
-    }))} />);
+    }))} drill={inertDrill} doc={null} />);
     const aside = screen.getByRole('complementary');
     expect(aside.getAttribute('aria-label')).toBe('Flow notes');
     expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Notes');
     expect(container.querySelector('strong')?.textContent).toBe('bold');
     expect(aside.querySelector('[role="dialog"]')).toBeNull();
 
-    rerender(<PresentLayer player={player(state({ status: 'playing', flowDescription: '# Notes', showFlowNotes: false }))} />);
+    rerender(<PresentLayer player={player(state({ status: 'playing', flowDescription: '# Notes', showFlowNotes: false }))} drill={inertDrill} doc={null} />);
     expect(screen.queryByRole('complementary')).toBeNull();
-    rerender(<PresentLayer player={player(state({ status: 'playing', flowDescription: '   ', showFlowNotes: true }))} />);
+    rerender(<PresentLayer player={player(state({ status: 'playing', flowDescription: '   ', showFlowNotes: true }))} drill={inertDrill} doc={null} />);
     expect(screen.queryByRole('complementary')).toBeNull();
   });
 
@@ -50,7 +51,7 @@ describe('presentation notes aside', () => {
       description: 'current step narration',
       flowDescription: 'flow-level notes',
       showFlowNotes: true,
-    }))} />);
+    }))} drill={inertDrill} doc={null} />);
     // The step's own prose lives in its floating popup, not in the transport
     // narration and not in the flow notes aside.
     expect(screen.getByTestId('step-explanation').textContent).toContain('current step narration');
@@ -65,10 +66,10 @@ describe('presentation notes aside', () => {
     document.body.append(focused);
     focused.focus();
     const p = player(state({ status: 'playing', flowDescription: 'notes', showFlowNotes: true }), refit);
-    const { rerender, unmount } = render(<PresentLayer player={p} />);
+    const { rerender, unmount } = render(<PresentLayer player={p} drill={inertDrill} doc={null} />);
     expect(document.activeElement).toBe(focused);
     await vi.waitFor(() => expect(refit).toHaveBeenCalledTimes(1));
-    rerender(<PresentLayer player={player(state({ status: 'playing', flowDescription: 'notes', showFlowNotes: false }), refit)} />);
+    rerender(<PresentLayer player={player(state({ status: 'playing', flowDescription: 'notes', showFlowNotes: false }), refit)} drill={inertDrill} doc={null} />);
     await vi.waitFor(() => expect(refit).toHaveBeenCalledTimes(2));
     expect(document.activeElement).toBe(focused);
     unmount();

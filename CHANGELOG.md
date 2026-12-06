@@ -5,6 +5,42 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Added — the presentation can take the screen, and step into a sub-diagram
+
+- **Ask for the screen and the presentation gets it.** Presenting now offers a fullscreen
+  control in the transport. The app shell itself goes fullscreen rather than the document,
+  so the transport and the step counter travel onto the screen with the drawing instead of
+  staying behind in the window. Pressing the control again gives the screen back, and so
+  does Escape — which also ends the presentation, so both happen. A presentation that took
+  the screen hands it back when it ends; a fullscreen the viewer entered themselves is
+  never taken away.
+- **A refusal is a sentence, not a broken presentation.** A browser that declines the
+  request, or has no fullscreen mode at all, is told apart from one that granted it and
+  named in the dock with a **Dismiss** button; the drawing, the counter and the transport
+  keep working either way. What the browser actually did is mirrored back from its own
+  `fullscreenchange` event, so a viewer who leaves with the browser's control does not
+  leave the button claiming the screen.
+- **The presentation walks into a sub-diagram.** An `embedded` sub-diagram drawn on the
+  canvas can now be opened while presenting, and crumb buttons walk back out to the owner.
+  The move pauses a playing flow and keeps its step place, so the counter still means what
+  it said. **Next** now advances the story rather than the frame: a frame the story has
+  already left no longer holds the presentation at its last beat.
+
+### Fixed — a flow plays in the drawing you are looking at, and the Diagrams home keeps your focus
+
+- **A flow that lives in a sub-diagram plays there.** A flow authored inside an `embedded`
+  child resolved its steps against the file the workspace had open instead of the document
+  on screen, so its beats highlighted nothing. Playback and the step notes now resolve
+  against the document being shown; a `goto "file.pcd#flow"` is read as a file plus a flow,
+  and leaving a child for another file — then coming back to the one the story started in
+  — restores the drawing along with the plan position.
+- **The Diagrams home no longer takes a focus the reader already has.** Coming back to the
+  home re-ran the effect that puts focus on your last diagram, and its immediate (not
+  deferred) focus could land between two keystrokes — the second Enter then opened a
+  drawing the reader had not chosen. A focus may now be restored only when it has fallen to
+  the page itself, and the same guard covers both chances the effect has: the one it takes
+  as it runs and the one it takes on the next frame.
+
 ### Fixed — a container heads itself, and its name has the room beside its icon
 
 - **A container's icon and name are one heading on its own top edge.** The icon used to be

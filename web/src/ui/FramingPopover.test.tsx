@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PresentLayer } from './PresentDock';
 import { FRESH, type FlowPlayerState } from './flows/flowController';
 import type { FlowPlayerApi } from './flows/useFlowPlayer';
+import { inertDrill } from '../test/inertDrill';
 
 const state = (patch: Partial<FlowPlayerState>): FlowPlayerState => ({ ...FRESH, ...patch });
 
@@ -32,7 +33,7 @@ describe('framing explanation popover', () => {
   });
 
   it('renders the framing prose as Markdown, not plain narration', () => {
-    render(<PresentLayer player={player(intro())} />);
+    render(<PresentLayer player={player(intro())} drill={inertDrill} doc={null} />);
     const pop = screen.getByTestId('framing-popover');
     expect(pop.getAttribute('data-kind')).toBe('intro');
     expect(pop.querySelector('h3')?.textContent).toBe('Before we start');
@@ -47,20 +48,20 @@ describe('framing explanation popover', () => {
       status: 'playing',
       narration: 'order',
       framing: null,
-    }))} />);
+    }))} drill={inertDrill} doc={null} />);
     expect(screen.queryByTestId('framing-popover')).toBeNull();
     expect(screen.queryByTestId('framing-popover-open')).toBeNull();
   });
 
   it('closes on the close button', () => {
-    render(<PresentLayer player={player(intro())} />);
+    render(<PresentLayer player={player(intro())} drill={inertDrill} doc={null} />);
     expect(screen.getByTestId('framing-popover')).not.toBeNull();
     fireEvent.click(screen.getByTestId('framing-popover-close'));
     expect(screen.queryByTestId('framing-popover')).toBeNull();
   });
 
   it('leaves Escape to the presentation exit shortcut', () => {
-    render(<PresentLayer player={player(intro())} />);
+    render(<PresentLayer player={player(intro())} drill={inertDrill} doc={null} />);
     // Escape exits the presentation, so the popover must not swallow it. The
     // keyboard dismissal is the close button instead.
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
@@ -72,19 +73,19 @@ describe('framing explanation popover', () => {
   });
 
   it('closes on a pointer press elsewhere in the page', () => {
-    render(<PresentLayer player={player(intro())} />);
+    render(<PresentLayer player={player(intro())} drill={inertDrill} doc={null} />);
     fireEvent.pointerDown(document.body);
     expect(screen.queryByTestId('framing-popover')).toBeNull();
   });
 
   it('stays open when the press lands inside the popover', () => {
-    render(<PresentLayer player={player(intro())} />);
+    render(<PresentLayer player={player(intro())} drill={inertDrill} doc={null} />);
     fireEvent.pointerDown(screen.getByTestId('framing-popover'));
     expect(screen.getByTestId('framing-popover')).not.toBeNull();
   });
 
   it('reopens from the dock after dismissal', () => {
-    render(<PresentLayer player={player(intro())} />);
+    render(<PresentLayer player={player(intro())} drill={inertDrill} doc={null} />);
     const toggle = screen.getByTestId('framing-popover-open');
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(toggle);
@@ -102,7 +103,7 @@ describe('framing explanation popover', () => {
       flowDescription: 'flow-level notes',
       showFlowNotes: true,
       description: 'step description',
-    }))} />);
+    }))} drill={inertDrill} doc={null} />);
     expect(screen.getByTestId('framing-popover').textContent).toContain('framing prose');
     const notes = screen.getByTestId('flow-notes-panel').textContent ?? '';
     expect(notes).toContain('flow-level notes');
@@ -116,7 +117,7 @@ describe('framing explanation popover', () => {
       status: 'playing',
       narration: 'Done',
       framing: { kind: 'conclusion', text: 'That is all.' },
-    }))} />);
+    }))} drill={inertDrill} doc={null} />);
     const pop = screen.getByTestId('framing-popover');
     expect(pop.getAttribute('data-kind')).toBe('conclusion');
     expect(pop.getAttribute('aria-label')).toBe('Conclusion');

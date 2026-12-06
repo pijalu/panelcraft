@@ -8,6 +8,7 @@ import { capture } from './lib/screenshots';
 import { openEditor, reloadEditor } from './lib/startup';
 import { openAppGroup, openFilesView, openWorkspacePanels, returnToEditor } from './lib/panels';
 import { seedCode } from './lib/seed';
+import { opfsWorkspaceText } from './lib/storage';
 
 const DOC = `pcd 1.0
 
@@ -65,7 +66,12 @@ test('F-14: dragging commits positions; a reload reproduces them exactly', async
   // to wait for `position a (`, which the first drag had already written, so the
   // reload raced the third drag's pending write and lost it (the object came back
   // at its old place on the next load, one test out of many).
-  await expect(page.locator('.cm-content')).toContainText('position c (');
+  //
+  // The code view showing the line proves the buffer has it, not that the store
+  // does: on a slow machine the write is still in flight when the reload starts,
+  // and a reload aborts it. So the wait is on the stored file — the very thing the
+  // reload will read.
+  await expect.poll(() => opfsWorkspaceText(page, 'untitled.pcd')).toContain('position c (');
   const moved = await transforms(page);
 
   await reloadEditor(page);

@@ -15,6 +15,7 @@ import {
   type Crumb, type Trail, type TrailEntry, type TrailProblem,
 } from './drillTrail';
 import { embeddedTree, rootRef, type DocumentNode, type DocumentRef } from '../workspace/documents';
+import { childAt, ownerAt } from './documentAddress';
 import type { CommitDoc, DocumentSource } from './useDocumentSource';
 
 export type DrillTarget =
@@ -38,6 +39,13 @@ export interface DrilldownHandle {
    */
   create(objectId: string): void;
   drill(objectId: string): void;
+  /**
+   * Open the document a logical path names — the same address a `drilldown` line
+   * writes and a `goto` step can name. The root file returns to itself; a child
+   * is opened from the element that owns it, so the breadcrumb reads like the one
+   * a press on that element produces.
+   */
+  openByPath(address: string): void;
   goTo(index: number): void;
   setSource(objectId: string, source: SourceBlock | null): void;
 }
@@ -144,6 +152,55 @@ function navigate(d: NavigateDeps): void {
   }
   d.setRef?.(node.ref);
   d.setTrail(next.trail);
+}
+
+/**
+ * A flow step (or any other address) asking for a document by path. The address
+ * is resolved against the root file's ownership tree, which is what makes a child
+ * reachable without pretending it is a workspace file. An address already open in
+ * the trail is walked back to instead of appended, so the breadcrumb never lists
+ * one document twice.
+ */
+function openAddress(d: OpenAddressDeps, address: string): void {
+  const open = d.trail.findIndex((entry) => entry.path === address);
+  if (open >= 0) {
+    d.goTo(open);
+    return;
+  }
+  if (address === d.root) {
+    d.setNotice(null);
+    d.setRef?.(d.root === null ? null : rootRef(d.root));
+    if (d.root !== null) d.setTrail([{ path: d.root }]);
+    return;
+  }
+  if (d.root === null) return;
+  const rootDoc = parseText(d.manager.text(d.root));
+  const node = childAt(d.root, rootDoc, address);
+  const owner = ownerAt(d.root, rootDoc, address);
+  if (node === null || owner === null) {
+    d.setNotice(`"${address}" is not a document in "${d.root}"`);
+    return;
+  }
+  d.setNotice(null);
+  const next = pushEntry(d.trail, address, {
+    path: owner.declaring, objectId: owner.objectId, label: owner.label,
+  });
+  if (next.problem !== undefined) {
+    d.setNotice(next.problem.message);
+    return;
+  }
+  d.setRef?.(node.ref);
+  d.setTrail(next.trail);
+}
+
+interface OpenAddressDeps {
+  root: string | null;
+  manager: WorkspaceManager;
+  trail: Trail;
+  setRef?: (ref: DocumentRef | null) => void;
+  setTrail(trail: Trail): void;
+  setNotice(message: string | null): void;
+  goTo(index: number): void;
 }
 
 export interface DrillLayer {
@@ -324,6 +381,8 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
       setRef,
     });
   };
+  const openByPath = (address: string): void =>
+    openAddress({ root, manager, trail, setRef, setTrail, setNotice, goTo }, address);
   const goTo = (index: number): void => {
     const entry = trail[index];
     if (entry === undefined) return;
@@ -390,6 +449,7 @@ export function useDrilldown(deps: DrilldownDeps): DrilldownHandle {
     primary,
     targetOf,
     drill,
+    openByPath,
     goTo,
     setSource,
     clear,

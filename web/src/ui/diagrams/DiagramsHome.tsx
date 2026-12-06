@@ -21,6 +21,7 @@ import { NewDiagramDialog } from './NewDiagramDialog';
 import type { DiagramPreviewStore, PreviewRequest } from './previewStore';
 import { s } from '../strings';
 import type { PreviewTheme } from '../../engine/preview/documentPreview';
+import { onNextFrame } from '../frames';
 
 /** Card pictures are rendered at a fixed 16:9 size and scaled by CSS. */
 export const CARD_FRAME = { width: 320, height: 180 } as const;
@@ -270,26 +271,26 @@ export function DiagramsHome(props: DiagramsHomeProps): ComponentChildren {
 
   // Arrival focus: the card that was open, else the search field.
   useEffect(() => {
-    const arrivalFocus = (): HTMLElement | null => {
-      const target = props.focusPath === null ? undefined : cards.current.get(props.focusPath);
-      return target ?? searchRef.current ?? null;
-    };
-    arrivalFocus()?.focus();
-    // The Back button that was pressed is unmounted by this very render, and a
-    // removed focused element sends focus to <body> after the commit. One frame
-    // later, restore the arrival focus — but only when that is what happened:
-    // an unconditional re-focus swallows anything the reader did in between
-    // (a Tab, a click on the Files switch), and the next Enter then lands on a
-    // card and opens a drawing instead of the view they aimed at.
-    const frame = requestAnimationFrame(() => {
+    const focusArrival = (): void => {
+      // The reader's own focus always wins. Arriving is not one gesture the home
+      // is guaranteed to see once: this effect runs again when the shell
+      // re-creates the home, and an unconditional focus took the switch a reader
+      // had just reached — the next Enter then activated the card underneath
+      // instead of the view they aimed at. Only a focus that fell to the document
+      // itself is free to take.
       const active = document.activeElement;
       if (active !== null && active !== document.body) return;
-      arrivalFocus()?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
-    // Only on arrival: re-focusing on every re-render would steal focus back from
-    // the field the reader is typing in, so the dependency list is deliberately
-    // empty — the arrival intent is read once.
+      const target = props.focusPath === null ? undefined : cards.current.get(props.focusPath);
+      (target ?? searchRef.current)?.focus();
+    };
+    focusArrival();
+    // The pressed Back button belongs to a subtree that turns inert in the same
+    // commit, and the browser clears its focus after that commit: focus can still
+    // land on <body> one frame from here, so the arrival gets the same guarded
+    // second chance instead of an unconditional grab.
+    return onNextFrame(focusArrival);
+    // Re-focusing on every render would steal focus back from the field the reader
+    // is typing in, so this is an arrival intent, read once.
   }, []);
 
   const onKeyDown = useCardKeyboard(

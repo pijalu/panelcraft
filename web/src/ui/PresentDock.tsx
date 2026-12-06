@@ -8,11 +8,28 @@ import { flowNotesVisible, stepExplanationVisible } from './flows/flowController
 import { parseSafeMarkdown } from '../engine/format/safeMarkdown';
 import { NOTES_LABEL, SafeMarkdown } from './flows/SafeMarkdown';
 import { progressDots } from './present';
-import { CloseIcon, PauseIcon, PlayIcon, RestartIcon, StepBackIcon, StepForwardIcon } from './icons';
+import { PresentHierarchy } from './PresentHierarchy';
+import type { DrilldownHandle } from './useDrilldown';
+import type { Doc } from '../engine/model/types';
+import { CloseIcon, FullscreenIcon, PauseIcon, PlayIcon, RestartIcon, StepBackIcon, StepForwardIcon } from './icons';
 import { s } from './strings';
+import { usePresentFullscreen, fullscreenHostOf, type FullscreenNotice, type PresentFullscreenHandle } from './usePresentFullscreen';
+import { onNextFrame } from './frames';
 
 export interface PresentDockProps {
   player: FlowPlayerApi;
+}
+
+/**
+ * Presentation shell props: the transport, plus the ownership chain the reader may walk
+ * while presenting (which drawing they are in, and how to step back out of it). A move
+ * pauses playback: a beat narrates the drawing it was written for, and stepping into
+ * another one while it keeps talking would describe a diagram that is no longer on
+ * screen.
+ */
+export interface PresentLayerProps extends PresentDockProps {
+  drill: DrilldownHandle;
+  doc: Doc | null;
 }
 
 /**
@@ -33,6 +50,22 @@ function FlowNotesAside({ text }: { text: string }) {
   );
 }
 
+/**
+ * Why the screen was not given: said in the dock, in the presenter's own line of
+ * sight, because a silent control reads as a broken one. The presentation keeps
+ * working either way.
+ */
+function FullscreenNoticeLine(props: { notice: Exclude<FullscreenNotice, null>; onDismiss(): void }) {
+  const text = props.notice === 'unsupported'
+    ? s('This browser has no fullscreen mode — the presentation still works.')
+    : s('Fullscreen was refused — the presentation still works.');
+  return (
+    <p class="present-notice" role="status" data-testid="present-notice" data-reason={props.notice}>
+      <span>{text}</span>
+      <button type="button" class="present-notice-dismiss" onClick={props.onDismiss}>{s('Dismiss')}</button>
+    </p>
+  );
+}
 
 /**
  * The framing explanation: the introduction or conclusion prose, rendered with
@@ -176,7 +209,7 @@ function StepExplanationControl({ state, index }: { state: FlowPlayerApi['state'
 }
 
 /** Advance surface + dock: the whole canvas is the "next" target (F-16). */
-export function PresentLayer({ player }: PresentDockProps) {
+export function PresentLayer({ player, drill, doc }: PresentLayerProps) {
   const visible = flowNotesVisible(player.state);
   const shown = useRef<string | null>(null);
   const refit = useRef(player.refit);
@@ -189,29 +222,34 @@ export function PresentLayer({ player }: PresentDockProps) {
     const opened = signature !== '';
     shown.current = signature;
     if (first && !opened) return;
-    if (typeof requestAnimationFrame === 'function') {
-      const id = requestAnimationFrame(() => refit.current());
-      return () => cancelAnimationFrame(id);
-    }
-    refit.current();
-    return undefined;
+    return onNextFrame(() => refit.current());
   }, [signature]);
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    let frame = 0;
+    let stop: (() => void) | null = null;
     const onResize = (): void => {
-      if (frame !== 0) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => refit.current());
+      stop?.();
+      stop = onNextFrame(() => {
+        stop = null;
+        refit.current();
+      });
     };
     window.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('resize', onResize);
-      if (frame !== 0) cancelAnimationFrame(frame);
+      stop?.();
     };
   }, []);
   return (
     <>
       {visible && <FlowNotesAside text={player.state.flowDescription} />}
+      <PresentHierarchy
+        drill={drill}
+        doc={doc}
+        onMove={() => {
+          if (player.state.status === 'playing') player.pause();
+        }}
+      />
       <button
         type="button"
         class="present-advance"
@@ -234,6 +272,69 @@ function FramingArea(props: {
   return <FramingPopover framing={props.framing} anchor={props.anchor} onClose={props.onClose} />;
 }
 
+/**
+ * The transport: back / play-pause / next, the step counter, restart, the screen
+ * and the way out. One row, so the dock keeps only its measuring and notes work.
+ */
+function TransportRow(props: {
+  player: FlowPlayerApi;
+  fullscreen: PresentFullscreenHandle;
+  index: number;
+}) {
+  const { player: p, index } = props;
+  const playing = p.state.status === 'playing';
+  return (
+    <div class="present-row">
+      <button
+        type="button"
+        data-testid="present-back"
+        aria-label={s('Previous step')}
+        // Back stays inside the frame on show: a frame the story has left is gone,
+        // so stepping back never pretends to un-take a goto.
+        onClick={() => p.stepTo(Math.max(1, index - 1))}
+      >
+        <StepBackIcon />
+      </button>
+      <button
+        type="button"
+        data-testid="present-toggle"
+        aria-label={s(playing ? 'Pause' : 'Play')}
+        onClick={() => (playing ? p.pause() : p.replay())}
+      >
+        {playing ? <PauseIcon /> : <PlayIcon />}
+      </button>
+      <button
+        type="button"
+        data-testid="present-next"
+        aria-label={s('Next step')}
+        // The story, not the frame: a goto's child flow has to be able to
+        // finish and hand back to the owner, which a clamped step cannot do.
+        onClick={() => p.next()}
+      >
+        <StepForwardIcon />
+      </button>
+      <span class="present-counter" data-testid="present-counter">
+        {index} {s("/")}{' '}{p.state.progress?.total ?? 0}
+      </span>
+      <button type="button" data-testid="present-restart" aria-label={s('Restart')} onClick={() => p.restart()}>
+        <RestartIcon />
+      </button>
+      <button
+        type="button"
+        data-testid="present-fullscreen"
+        aria-label={s(props.fullscreen.active ? 'Exit fullscreen' : 'Fullscreen')}
+        aria-pressed={props.fullscreen.active}
+        onClick={() => props.fullscreen.toggle()}
+      >
+        <FullscreenIcon />
+      </button>
+      <button type="button" data-testid="present-exit" aria-label={s('Exit presentation')} onClick={() => p.exit()}>
+        <CloseIcon />
+      </button>
+    </div>
+  );
+}
+
 /** Bottom dock shown while presenting (or paused inside a flow). */
 export function PresentDock({ player: p }: PresentDockProps) {
   const st = p.state;
@@ -245,7 +346,7 @@ export function PresentDock({ player: p }: PresentDockProps) {
     if (dock === null) return;
     const root = document.documentElement;
     let measured = 0;
-    let frame = 0;
+    let stop: (() => void) | null = null;
     const measure = (): void => {
       const height = dock.getBoundingClientRect().height;
       if (height <= 0 || height === measured) return;
@@ -253,9 +354,9 @@ export function PresentDock({ player: p }: PresentDockProps) {
       // The dock is fixed and content-sized. Its border box already includes
       // wrapped controls, dots, narration, choices and safe-area padding.
       root.style.setProperty('--present-dock-height', `${height}px`);
-      if (frame !== 0) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        frame = 0;
+      stop?.();
+      stop = onNextFrame(() => {
+        stop = null;
         refit.current();
       });
     };
@@ -266,10 +367,11 @@ export function PresentDock({ player: p }: PresentDockProps) {
     return () => {
       observer?.disconnect();
       if (observer === null) window.removeEventListener('resize', measure);
-      if (frame !== 0) cancelAnimationFrame(frame);
+      stop?.();
       root.style.removeProperty('--present-dock-height');
     };
   }, []);
+  const fullscreen = usePresentFullscreen(() => fullscreenHostOf(dockRef.current));
   const index = st.progress?.index ?? 0;
   const total = st.progress?.total ?? 0;
   const dots = progressDots(index, total);
@@ -284,41 +386,10 @@ export function PresentDock({ player: p }: PresentDockProps) {
     <>
     <FramingArea framing={framingShown ? framing : null} anchor={card} onClose={() => setDismissedAt(index)} />
     <div ref={dockRef} class="present-dock" data-testid="present-dock" data-status={st.status}>
-      <div class="present-row">
-        <button
-          type="button"
-          data-testid="present-back"
-          aria-label={s('Previous step')}
-          onClick={() => p.stepTo(Math.max(1, index - 1))}
-        >
-          <StepBackIcon />
-        </button>
-        <button
-          type="button"
-          data-testid="present-toggle"
-          aria-label={st.status === 'playing' ? s('Pause') : s('Play')}
-          onClick={() => (st.status === 'playing' ? p.pause() : p.replay())}
-        >
-          {st.status === 'playing' ? <PauseIcon /> : <PlayIcon />}
-        </button>
-        <button
-          type="button"
-          data-testid="present-next"
-                      aria-label={s('Next step')}
-          onClick={() => p.stepTo(index + 1)}
-        >
-          <StepForwardIcon />
-        </button>
-        <span class="present-counter" data-testid="present-counter">
-          {index} {s("/")}{' '}{total}
-        </span>
-        <button type="button" data-testid="present-restart" aria-label={s('Restart')} onClick={() => p.restart()}>
-          <RestartIcon />
-        </button>
-        <button type="button" data-testid="present-exit" aria-label={s('Exit presentation')} onClick={() => p.exit()}>
-          <CloseIcon />
-        </button>
-      </div>
+    <TransportRow player={p} fullscreen={fullscreen} index={index} />
+      {fullscreen.notice !== null && (
+        <FullscreenNoticeLine notice={fullscreen.notice} onDismiss={fullscreen.dismissNotice} />
+      )}
       <div class="present-dots" data-testid="present-dots">
         {dots.map((d) => (
           <button
