@@ -11,7 +11,10 @@ import type { FlowPlayerApi } from './flows/useFlowPlayer';
 import { FRESH } from './flows/flowController';
 import { applyPresentAction } from './usePresentKeys';
 
-type FakePlayer = FlowPlayerApi & { replay: ReturnType<typeof vi.fn> };
+type FakePlayer = FlowPlayerApi & {
+  replay: ReturnType<typeof vi.fn>;
+  showAnimation: ReturnType<typeof vi.fn>;
+};
 
 const fakePlayer = (): FakePlayer =>
   ({
@@ -20,9 +23,11 @@ const fakePlayer = (): FakePlayer =>
     exit: vi.fn(),
     pause: vi.fn(),
     replay: vi.fn(),
+    showAnimation: vi.fn(),
     resume: vi.fn(),
     restart: vi.fn(),
     stepTo: vi.fn(),
+    next: vi.fn(),
     playFrom: vi.fn(),
     choose: vi.fn(),
     refit: vi.fn(),
@@ -64,5 +69,18 @@ describe('Play surfaces replay the parked beat', () => {
     fireEvent.click(screen.getByTestId('present-toggle'));
     expect(p.pause).toHaveBeenCalledOnce();
     expect(p.replay).not.toHaveBeenCalled();
+  });
+
+  // bugs.md item 4: Play runs the story, Show animation replays the chosen step.
+  // They are different operations, so they must not be wired to one another.
+  it('Show animation asks the runner for the current step, not for the story', () => {
+    const p = fakePlayer();
+    render(<PresentDock player={p} />);
+    const control = screen.getByTestId('present-animate');
+    expect(control.getAttribute('aria-label')).toBe('Show animation');
+    fireEvent.click(control);
+    expect(p.showAnimation).toHaveBeenCalledOnce();
+    expect(p.replay).not.toHaveBeenCalled();
+    expect(p.pause).not.toHaveBeenCalled();
   });
 });

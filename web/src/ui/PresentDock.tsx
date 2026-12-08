@@ -11,7 +11,7 @@ import { progressDots } from './present';
 import { PresentHierarchy } from './PresentHierarchy';
 import type { DrilldownHandle } from './useDrilldown';
 import type { Doc } from '../engine/model/types';
-import { CloseIcon, FullscreenIcon, PauseIcon, PlayIcon, RestartIcon, StepBackIcon, StepForwardIcon } from './icons';
+import { AnimateIcon, CloseIcon, FullscreenIcon, PauseIcon, PlayIcon, RestartIcon, StepBackIcon, StepForwardIcon } from './icons';
 import { s } from './strings';
 import { usePresentFullscreen, fullscreenHostOf, type FullscreenNotice, type PresentFullscreenHandle } from './usePresentFullscreen';
 import { onNextFrame } from './frames';
@@ -302,6 +302,18 @@ function TransportRow(props: {
         onClick={() => (playing ? p.pause() : p.replay())}
       >
         {playing ? <PauseIcon /> : <PlayIcon />}
+      </button>
+      {/* Play takes the story on; this shows the step that is already chosen.
+          Two jobs, two controls: a presenter answering "what happens here?"
+          must not have to let the flow run to the next step to answer it. */}
+      <button
+        type="button"
+        data-testid="present-animate"
+        aria-label={s('Show animation')}
+        title={s('Show animation')}
+        onClick={() => p.showAnimation()}
+      >
+        <AnimateIcon />
       </button>
       <button
         type="button"

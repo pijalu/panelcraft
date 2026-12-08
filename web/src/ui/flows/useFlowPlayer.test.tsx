@@ -201,14 +201,16 @@ describe('useFlowPlayer transport (M5-WP5)', () => {
     expect(h.result.current.state.narration).toBe('Web');
   });
 
-  it('stepTo parks anywhere (transport stepper, paused)', () => {
+  it('stepTo shows the step and parks it (transport stepper, paused)', () => {
     startAt(h, 5);
     expect(h.result.current.state.status).toBe('paused');
     expect(h.result.current.state.progress).toEqual({ index: 5, total: 5 });
     expect(h.clk.pending()).toBe(0);
-    // A parked step must not keep animating while the dock says "paused":
-    // the beat jumps to its settled state instead (item 9).
-    expect(h.animator.settles()).toBeGreaterThan(0);
+    // Choosing a step shows that step: its animation runs (bugs.md item 4). The
+    // story does not move on — no advance timer is armed — but the beat's own
+    // visuals are the step, so they are not settled away.
+    expect(h.animator.played.at(-1)).toBe(5);
+    expect(h.animator.settles()).toBe(0);
   });
 
   it('playFrom plays on from a beat instead of parking on it', () => {
@@ -617,6 +619,96 @@ describe('walking a story that already ended', () => {
     });
     expect(h.animator.played).toHaveLength(before);
     expect(h.result.current.state.status).toBe('idle');
+    expect(h.clk.pending()).toBe(0);
+  });
+});
+
+// bugs.md item 4: Play and Show animation are two jobs. Play takes the story to
+// the next step; Show animation replays the step that is already chosen and stops
+// there, so a presenter can answer "what happens here?" without leaving the step.
+describe('show animation (one step, no advance)', () => {
+  let h: ReturnType<typeof setup>;
+  beforeEach(() => {
+    h = setup();
+  });
+
+  it('replays the current beat and arms no advance', () => {
+    startAt(h, 2);
+    const before = h.animator.played.length;
+    act(() => {
+      h.result.current.showAnimation();
+    });
+    expect(h.animator.played.length).toBe(before + 1);
+    expect(h.animator.played.at(-1)).toBe(2);
+    expect(h.clk.pending()).toBe(0); // the story stays on this step
+    expect(h.result.current.state.status).toBe('paused');
+    expect(h.result.current.state.progress).toEqual({ index: 2, total: 5 });
+  });
+
+  it('stops a running story without moving it on', () => {
+    expect(h.result.current.state.status).toBe('playing');
+    act(() => {
+      h.result.current.showAnimation();
+    });
+    expect(h.result.current.state.status).toBe('paused');
+    expect(h.clk.pending()).toBe(0);
+    expect(h.result.current.state.progress).toEqual({ index: 1, total: 5 });
+  });
+
+  it('shows the step without navigating again', () => {
+    const doc = DOC_A.replace('conclusion "done"', 'goto "other.pcd#refund" return end\n  conclusion "done"');
+    const g = setup(doc);
+    // beats: 1 intro, 2 msg, 3 alt, 4 branch, 5 goto, 6 conclusion. Landing on the
+    // goto beat enters the sub-flow, so the reader is inside "Refund" afterwards.
+    act(() => {
+      g.result.current.stepTo(5);
+    });
+    expect(g.result.current.state.progress).toEqual({ index: 1, total: 2 });
+    const opened = [...g.opened];
+    const before = g.animator.played.length;
+    act(() => {
+      g.result.current.showAnimation();
+    });
+    // Showing a step is not taking it: no second navigation, same sub-frame.
+    expect(g.opened).toEqual(opened);
+    expect(g.result.current.state.progress).toEqual({ index: 1, total: 2 });
+    expect(g.result.current.state.breadcrumb).toEqual(['Main']);
+    expect(g.animator.played.length).toBe(before + 1);
+    expect(g.clk.pending()).toBe(0);
+  });
+
+  it('is inert for an unsolved chooser and after exit', () => {
+    act(() => {
+      h.result.current.stepTo(3); // the alt chooser
+    });
+    expect(h.result.current.state.awaitingChoice).not.toBeNull();
+    const before = h.animator.played.length;
+    act(() => {
+      h.result.current.showAnimation();
+    });
+    expect(h.animator.played).toHaveLength(before);
+    act(() => {
+      h.result.current.exit();
+    });
+    act(() => {
+      h.result.current.showAnimation();
+    });
+    expect(h.animator.played).toHaveLength(before);
+    expect(h.result.current.state.status).toBe('idle');
+  });
+
+  it('re-opens a finished story instead of doing nothing', () => {
+    act(() => {
+      h.result.current.start('other.pcd', 'refund');
+    });
+    fire(h);
+    fire(h);
+    expect(h.result.current.state.status).toBe('ended');
+    act(() => {
+      h.result.current.showAnimation();
+    });
+    expect(h.result.current.state.status).toBe('paused');
+    expect(h.result.current.state.progress).toEqual({ index: 1, total: 2 });
     expect(h.clk.pending()).toBe(0);
   });
 });

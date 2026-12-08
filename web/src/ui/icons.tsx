@@ -118,6 +118,16 @@ export function PauseIcon(): ComponentChildren {
   );
 }
 
+/** Show one step's own animation (a token travelling a connector). */
+export function AnimateIcon(): ComponentChildren {
+  return (
+    <Icon class="pc-icon pc-icon-animate">
+      <path d="M2.5 8h11" />
+      <circle cx="8" cy="8" r="2.4" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}
+
 /** Enter the chrome-free presentation shell. */
 export function FullscreenIcon(): ComponentChildren {
   return (

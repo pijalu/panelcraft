@@ -399,9 +399,9 @@ export class FlowRunner {
 
   /**
    * Show one 1-based beat and stay there: the beat runs (its animation, camera and
-   * emphasis), and no advance is armed. The transport reports `paused` because it
-   * is parked — the beat's visuals are the step's own presentation, not the story
-   * moving on.
+   * emphasis), and no advance is armed. The transport reports `paused` because the
+   * story does not move on — the beat's own animation is what the step looks like,
+   * not a step of the story being taken.
    */
   private parkAt(index1: number): void {
     this.cancelTimer();
@@ -409,9 +409,23 @@ export class FlowRunner {
     f.index = Math.max(0, Math.min(f.plan.beats.length - 1, index1 - 1));
     this.runBeat();
     this.cancelTimer(); // stepping parks: no auto-advance
-    // ...and it really is parked: the beat jumps to its settled state, because a
-    // dock that says "paused" while a token still travels is the wrong report.
-    this.io.animator.settle();
+    this.io.publish({ status: 'paused' });
+  }
+
+  /**
+   * Replay the current step's own animation (sparks, glow, rings) without moving
+   * to the next step: the presentation's **Show animation**. A `goto` is not
+   * re-entered — showing a step is not taking it.
+   */
+  showAnimation(): void {
+    if (this.stack.length === 0 && !this.reopenRoot()) return;
+    const f = this.frame();
+    const beat = f.plan.beats[f.index];
+    // An open chooser stays parked until a branch is picked.
+    if (beat === undefined || beat.kind === 'alt') return;
+    this.cancelTimer();
+    this.runBeat(false);
+    this.cancelTimer(); // the animation runs once; the story stays on the step
     this.io.publish({ status: 'paused' });
   }
 

@@ -90,6 +90,7 @@ const EN = {
   "Next step": "Next step",
   "Previous step": "Previous step",
   "Restart": "Restart",
+  "Show animation": "Show animation",
   "Exit presentation": "Exit presentation",
   "Fullscreen": "Fullscreen",
   "Open sub-diagram {label}": "Open sub-diagram {label}",
