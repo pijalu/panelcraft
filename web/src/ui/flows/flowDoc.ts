@@ -10,7 +10,8 @@
 // retext() owns the parse/print lifecycle.
 import { parsePDL } from '../../engine/format/parser';
 import { printDoc } from '../../engine/format/printer';
-import type { Branch, CameraSpec, Doc, Flow, FlowStep, Link } from '../../engine/model/types';
+import type { Branch, CameraSpec, Doc, Flow, FlowStep, Link, Obj } from '../../engine/model/types';
+import { isBoundaryKind } from '../../engine/model/types';
 import { resolveMsg } from '../../engine/flows/plan';
 import type { LinkRename } from '../../engine/model/linkOps';
 import { s } from '../strings';
@@ -270,6 +271,16 @@ function connectionStep(linkRef: string): FlowStep {
   return { type: 'msg', linkRef, pos: { line: 0, col: 0 } };
 }
 
+/**
+ * True for a shape that only frames other shapes: a boundary kind that lists
+ * members. It answers "what is this made of?" rather than acting in the story, so
+ * deriving a step for it would narrate a frame. A boundary that its own connector
+ * names is a participant and stays in the flow — the connector decided that.
+ */
+function isFramingOnlyObject(obj: Obj): boolean {
+  return isBoundaryKind(obj.kind) && (obj.contains?.length ?? 0) > 0;
+}
+
 /** A current, reference-only walkthrough in strict connector creation order. */
 export function diagramSteps(doc: Doc): FlowStep[] {
   const ids = new Set(doc.objects.map((obj) => obj.id));
@@ -284,7 +295,7 @@ export function diagramSteps(doc: Doc): FlowStep[] {
     represented.add(link.to);
   });
   doc.objects.forEach((obj) => {
-    if (represented.has(obj.id)) return;
+    if (represented.has(obj.id) || isFramingOnlyObject(obj)) return;
     steps.push({ type: 'process', target: obj.id, pos: { line: 0, col: 0 } });
   });
   return steps;

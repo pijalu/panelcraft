@@ -104,6 +104,55 @@ a -> b : "test"
     expect(flowsForDisplay(d).map((f) => f.title)).toEqual(['Default flow', 'Checkout']);
   });
 
+  it('does not narrate a boundary that only frames its members as a step', () => {
+    // Reported document: three connectors plus a container that holds two of
+    // their endpoints. The container is structure, so the walkthrough is the
+    // three messages — a fourth "Test" step narrated a frame instead of a
+    // participant.
+    const framed = doc(`pcd 1.0
+
+person o1 "The Guy"
+container o2 "The Container"
+person o4 "Person 2"
+person o6 "Person 3"
+container o15 "Test" {
+  contains o2 o1
+  size 488 288
+  z -1
+}
+
+o1 -> o2 as l3
+o2 -> o4 as l5
+o2 <-> o6 as l7
+`);
+    const flow = derivedFlow(framed)!;
+    expect(flow.steps).toMatchObject([
+      { type: 'msg', linkRef: 'l3' },
+      { type: 'msg', linkRef: 'l5' },
+      { type: 'msg', linkRef: 'l7' },
+    ]);
+    expect(buildPlan({ doc: framed, flow }).beats.map((beat) => beat.title)).toEqual([
+      'The Guy → The Container',
+      'The Container → Person 2',
+      'The Container → Person 3',
+    ]);
+    // A boundary a connector names is a participant: the connector decided.
+    const acted = doc(`pcd 1.0
+
+container g "Group" {
+  contains a
+}
+person a "A"
+system s "S"
+
+g -> s : "uses"
+`);
+    expect(derivedFlow(acted)?.steps).toMatchObject([
+      { type: 'msg', linkRef: '#0' },
+      { type: 'process', target: 'a' },
+    ]);
+  });
+
   it('derives process steps for unconnected elements and an empty Default for a blank diagram', () => {
     expect(derivedFlow(doc('pcd 1.0\n\nsystem a "A"\ncontainer b "B"\n'))?.steps).toMatchObject([
       { type: 'process', target: 'a' },
