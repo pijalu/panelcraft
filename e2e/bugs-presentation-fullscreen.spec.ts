@@ -240,6 +240,9 @@ test.describe('presentation navigation (bugs.md item 3)', () => {
     }
     await expect(page.getByTestId('present-dock')).toHaveAttribute('data-status', 'ended');
     const beforeSize = await canvasSize(page);
+    // A beat's camera glide outlives the pause and the end of the story: let it
+    // land, or it would re-frame the view after the resize and look like a defect.
+    await page.waitForTimeout(800);
     await settledTransform(page);
 
     // The same event a fullscreen flip produces: the canvas gets a different
@@ -248,6 +251,7 @@ test.describe('presentation navigation (bugs.md item 3)', () => {
     await page.setViewportSize({ width: 1100, height: 780 });
     await expect.poll(async () => (await canvasSize(page)).w).not.toBe(beforeSize.w);
     const size = await canvasSize(page);
+    await page.waitForTimeout(400); // the refit is deferred to the next frame
     await settledTransform(page);
     const centre = await drawnCentre(page);
     expect(centre).not.toBeNull();
