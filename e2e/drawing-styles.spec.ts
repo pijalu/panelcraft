@@ -52,8 +52,11 @@ test('Hand drawn selection is undoable and reaches canvas, presentation, SVG and
   await expect(canvas).not.toHaveAttribute('data-drawing-style');
   await page.getByTestId('general-rendering').selectOption('hand-drawn');
   await expect.poll(() => documentText(page)).toContain('drawingStyle hand-drawn');
-  const sketchedPath = await canvas.locator('.pc-obj .pc-shape').first().getAttribute('d');
-  expect(sketchedPath).not.toBe(technicalPath);
+  // The source text lands first; the canvas paints from the committed document a
+  // frame later, so compare the rendered shape itself rather than a single read.
+  const shapePath = (): Promise<string | null> =>
+    canvas.locator('.pc-obj .pc-shape').first().getAttribute('d');
+  await expect.poll(shapePath).not.toBe(technicalPath);
   await capture(page, 'drawing-style-hand-drawn-light', { golden: false });
 
   await chooseAppMenu(page, 'app-menu-present');
