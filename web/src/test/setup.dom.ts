@@ -19,25 +19,37 @@ import { LOCAL_WORKSPACE_KEY } from '../workspace/store/local';
  * every DOM file keeps that flag honest. A test that wants frames to be absent stubs them
  * away deliberately.
  */
-function installFrames(): void {
+// Frame timers, shared by every call so a frame installed by one call is still
+// cancellable by a pair restored by another.
+const frameTimers = new Map<number, ReturnType<typeof setTimeout>>();
+let nextFrame = 1;
+
+export function installFrames(): void {
   const globals = globalThis as unknown as Record<string, unknown>;
-  if (typeof globals.requestAnimationFrame === 'function') return;
-  const timers = new Map<number, ReturnType<typeof setTimeout>>();
-  let next = 1;
-  globals.requestAnimationFrame = (callback: (time: number) => void): number => {
-    const id = next++;
-    timers.set(id, setTimeout(() => {
-      timers.delete(id);
-      callback(Date.now());
-    }, 16));
-    return id;
+  // Installed one by one, and only the missing half: an environment that has
+  // `requestAnimationFrame` without `cancelAnimationFrame` is the state that makes
+  // Preact throw (it decides once, then cancels from a timer), so half a pair is
+  // never left in place.
+  const implementations = {
+    requestAnimationFrame: (callback: (time: number) => void): number => {
+      const id = nextFrame++;
+      frameTimers.set(id, setTimeout(() => {
+        frameTimers.delete(id);
+        callback(Date.now());
+      }, 16));
+      return id;
+    },
+    cancelAnimationFrame: (id: number): void => {
+      const timer = frameTimers.get(id);
+      if (timer === undefined) return;
+      clearTimeout(timer);
+      frameTimers.delete(id);
+    },
   };
-  globals.cancelAnimationFrame = (id: number): void => {
-    const timer = timers.get(id);
-    if (timer === undefined) return;
-    clearTimeout(timer);
-    timers.delete(id);
-  };
+  for (const [name, implementation] of Object.entries(implementations)) {
+    if (typeof globals[name] === 'function') continue;
+    globals[name] = implementation;
+  }
 }
 
 installFrames();

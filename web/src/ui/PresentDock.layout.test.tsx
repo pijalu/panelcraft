@@ -21,8 +21,15 @@ function player(): FlowPlayerApi {
 }
 
 describe('presentation dock measurement', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    // Preact reads `requestAnimationFrame` once and then calls
+    // `cancelAnimationFrame` by name from its own 35 ms paint timeout. The frames
+    // stubbed below never run on their own, so that timer is still armed here:
+    // give it somewhere to land while the stubs are in place. Firing after this
+    // file's environment is torn down, it throws a ReferenceError from a timer and
+    // fails the whole run — which is what happened on CI.
+    await new Promise((resolve) => setTimeout(resolve, 50));
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     document.documentElement.style.removeProperty(HEIGHT_VAR);

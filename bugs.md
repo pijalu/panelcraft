@@ -50,3 +50,46 @@ Fix plan and test approach:
 _Nothing open._ Closed items live in [docs/archive/](docs/archive/) — one
 write-up per item, with the fix plan, the root cause, and the commands that were
 run.
+
+### A stubbed animation frame leaves Preact a timer that outlives the test
+
+Observed:
+
+- CI run `48113210142`, `test-web (vitest + coverage thresholds 80/60)`: all 209
+  files and 2418 tests pass, then the run fails:
+
+  ```
+  Uncaught Exception
+  ReferenceError: cancelAnimationFrame is not defined
+   ❯ Timeout.r node_modules/preact/hooks/dist/hooks.mjs:1:2958
+   ❯ listOnTimeout node:internal/timers:685:17
+  This error originated in "web/src/ui/PresentDock.layout.test.tsx" test file.
+  ```
+
+  Locally the same suite is green, including that file, and repeating it does not
+  reproduce.
+
+Expected:
+
+- A test that controls animation frames cannot leave anything armed once it
+  finishes. Preact decides once — at module load — whether
+  `requestAnimationFrame` exists, then calls `cancelAnimationFrame` by name from
+  its own 35 ms paint timeout. A suite must be green for the same code on any
+  machine, so the hook that stubs frames has to give that timer somewhere to land
+  while its stubs are still in place, and the installer must never leave half a
+  pair behind.
+
+Fix plan and test approach:
+
+1. Reproduce from the CI log and the Preact source: `z()` in
+   `preact/hooks/dist/hooks.mjs` arms `setTimeout(r, 35)` and `r` calls
+   `cancelAnimationFrame`, decided by `k = typeof requestAnimationFrame ==
+   'function'` at module load.
+2. Regression test: a unit test that deletes `cancelAnimationFrame`, leaves
+   `requestAnimationFrame` in place, and asserts the setup installs the missing
+   half — the old installer returned early on the presence of rAF alone.
+3. Smallest fix: install each half of the pair independently, and let the
+   dock-measurement test drain Preact's paint timeout before it restores the
+   globals it stubbed.
+4. Validate: the new unit test fails against the old installer, the affected
+   files are green, and the full `npx vitest run` plus CI are green.
