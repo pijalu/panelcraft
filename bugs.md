@@ -47,52 +47,6 @@ Fix plan and test approach:
 
 # To fix
 
-### Hosted evidence calls a correct deployment a failure on a developer machine
-
-Observed:
-
-- `node scripts/hosted-evidence.mjs --url https://pijalu.github.io/panelcraft/ --dist web/dist --expect-sha 1bee011125cc7e85e514518383c1f4864c724016` on this machine, right after the
-  Pages run for that same commit reported `Assets verified byte-identical: 5/5`
-  and `Verdict: PASS`:
-
-  ```
-  - Served source SHA: 1bee011125cc7e85e514518383c1f4864c724016 (1bee011, main)
-  - Assets verified byte-identical: 4/5
-  | assets/index-CCv7XwW9.js | efa864c55d4cb6db… | -… | no |
-  **Verdict: FAIL**
-  Failures:
-  - served asset manifest differs from the built one
-  - assets/index-CCv7XwW9.js: served but not part of the built bundle
-  ```
-
-  The served site is fine: the CI job rebuilds the same commit on its own runner
-  and compares there. The local build is simply not the same bytes — a different
-  Node major (local v26, CI 24) on a different platform (macOS vs ubuntu) emits a
-  differently minified chunk, so the content-hashed name differs too.
-
-Expected:
-
-- The check separates what it can prove from what it cannot. Which revision is
-  served, and whether the served files are the ones that deployment published,
-  is decidable from any machine and must stay a hard gate. Byte-for-byte
-  equality against a second build is only decidable when both builds came from
-  the same toolchain, and the report says so in words instead of reporting the
-  deployment as broken. A deployment that serves a file its own manifest does not
-  describe, a stale or partial upload, or an unexpected revision must still fail
-  from any machine, and CI must keep the strict comparison.
-
-Fix plan and test approach:
-
-1. Reproduce: run the command above against the deployed site and record the
-   FAIL output; show the mismatching file is only the JS chunk, while the served
-   `build-info.json`, the `index.html` identity and the CSS/icons all match.
-2. Record the toolchain in `build-info.json` (`node`, `platform`, `arch`) so
-   comparability is decidable from the files themselves, not guessed.
-3. Regression test: a script self-test that serves fixture deployments locally
-   and proves (a) a differing toolchain reports a toolchain note and passes,
-   (b) a tampered or stale served asset still fails, (c) a served file missing
-   from its own manifest still fails, (d) an unexpected revision still fails,
-   (e) `--require-comparable` turns a differing toolchain back into a failure.
-   Wire it into CI next to the existing deploy-gate self-test.
-4. State the validation: the self-test, `npm run check`, `npx vitest run`, and a
-   real run against the deployed site from this machine.
+_Nothing open._ Closed items live in [docs/archive/](docs/archive/) — one
+write-up per item, with the fix plan, the root cause, and the commands that were
+run.
