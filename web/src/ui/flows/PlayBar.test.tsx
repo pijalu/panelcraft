@@ -31,7 +31,7 @@ function Harness() {
     textOf: () => DOC,
     openFile: () => {},
     animator: { play: () => {}, stop: () => {}, pause: () => {}, resume: () => {}, settle: () => {} },
-    camera: { focus: () => {}, save: () => {}, restoreSaved: () => {} },
+    camera: { focus: () => {}, save: () => {}, restoreSaved: () => {}, fitAll: () => {} },
     clock: { now: () => 0, delay: () => 0, cancel: () => {} },
     currentViewport: () => ({ x: 0, y: 0, k: 1 }),
   });
@@ -124,7 +124,7 @@ function DescHarness() {
     textOf: () => DOC_DESC,
     openFile: () => {},
     animator: { play: () => {}, stop: () => {}, pause: () => {}, resume: () => {}, settle: () => {} },
-    camera: { focus: () => {}, save: () => {}, restoreSaved: () => {} },
+    camera: { focus: () => {}, save: () => {}, restoreSaved: () => {}, fitAll: () => {} },
     clock: { now: () => 0, delay: () => 0, cancel: () => {} },
     currentViewport: () => ({ x: 0, y: 0, k: 1 }),
   });

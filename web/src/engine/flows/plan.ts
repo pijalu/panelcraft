@@ -58,6 +58,13 @@ export interface BeatCamera {
   zoom?: number;
   /** transition time in ms; absent = the player default (MOTION.cameraMs) */
   durationMs?: number;
+  /**
+   * `hold` only: keep the held drawing centred when the viewport itself changes
+   * size. A presentation asks for this because it is the mode that resizes the
+   * canvas under the drawing (its chrome, fullscreen); playback inside the editor
+   * leaves the reader's viewport exactly where they framed it.
+   */
+  keepCentred?: boolean;
 }
 
 export interface Beat {

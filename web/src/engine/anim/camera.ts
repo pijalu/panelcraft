@@ -13,6 +13,7 @@
 import {
   clampZoom,
   fitRect,
+  panBy,
   unionRects,
   type Rect,
   type Size,
@@ -30,6 +31,8 @@ export interface CameraIntent {
   y?: number;
   zoom?: number;
   durationMs?: number;
+  /** `hold` only: recentre the held drawing when the viewport changes size. */
+  keepCentred?: boolean;
 }
 
 /** Default intent: fit the participants (pre-WP13 behaviour). */
@@ -71,6 +74,9 @@ export class CameraController {
   private glide: AnimHandle | null = null;
   private destination: Transform | null = null;
   private timer: number | null = null;
+  /** The view size the last applied framing was computed for. A `hold` intent
+   *  keeps the drawing where it looks, so it needs to know what it kept. */
+  private lastView: Size | null = null;
 
   constructor(deps: CameraDeps) {
     this.deps = deps;
@@ -110,10 +116,14 @@ export class CameraController {
     return { x: view.w / 2 - x * k, y: view.h / 2 - y * k, k };
   }
 
-  /** Glide to the intent's target; instant when reduced motion, the duration is
-   * 0, or the intent holds. Empty rects for auto/overview = no-op. */
+  /** Glide to the intent's target; instant when reduced motion or the duration
+   * is 0. Empty rects for auto/overview = no-op. `hold` does not move the view —
+   * unless it asked to keep the drawing centred across a viewport change. */
   focus(rects: Rect[], current: Transform, intent: CameraIntent = AUTO): void {
-    if (intent.mode === 'hold') return;
+    if (intent.mode === 'hold') {
+      if (intent.keepCentred === true) this.keepFramed(current);
+      return;
+    }
     const to = this.intentTarget(intent, rects, current);
     if (to === null) return;
     const durationMs = intent.durationMs ?? this.motion.cameraMs;
@@ -121,7 +131,7 @@ export class CameraController {
     const from = this.painted(current);
     if (this.reduced || durationMs <= 0) {
       this.cancelGlide();
-      this.deps.apply(to);
+      this.applyView(to);
       return;
     }
     this.cancelGlide();
@@ -143,7 +153,21 @@ export class CameraController {
     const to = this.target(rects);
     if (to === null) return;
     this.cancelGlide();
-    this.deps.apply(to);
+    this.applyView(to);
+  }
+
+  /**
+   * Frame the whole scene, for when there is no step to frame: the closing card
+   * of a story. The drawing is centred in whatever viewport it has — including
+   * the wider one a fullscreen presentation just gave it.
+   */
+  fitAll(): void {
+    const el = this.deps.el as SVGGraphicsElement;
+    if (typeof el.getBBox !== 'function') return; // not a rendered scene (jsdom)
+    const box = el.getBBox();
+    if (box.width === 0 && box.height === 0) return;
+    this.cancelGlide();
+    this.applyView(fitRect({ x: box.x, y: box.y, w: box.width, h: box.height }, this.deps.view(), 48));
   }
 
   /** Remember the pre-play viewport (FR-F3 exit-restore). */
@@ -157,7 +181,7 @@ export class CameraController {
     const saved = this.saved;
     if (this.reduced) {
       this.cancelGlide();
-      this.deps.apply(saved);
+      this.applyView(saved);
       return;
     }
     const from = this.painted(current);
@@ -181,8 +205,33 @@ export class CameraController {
     this.glide = null;
     this.destination = null;
     this.timer = null;
-    this.deps.apply(to);
+    this.applyView(to);
     glide?.cancel();
+  }
+
+  /** Commit a transform through the port, remembering the view it was sized for. */
+  private applyView(to: Transform): void {
+    const view = this.deps.view();
+    // A copy: `view()` may hand back the same object it mutates in place.
+    this.lastView = { w: view.w, h: view.h };
+    this.deps.apply(to);
+  }
+
+  /**
+   * A `hold` step does not move the view, so nothing re-frames the drawing when
+   * the viewport itself changes size — a wider canvas would show it off-centre.
+   * Shifting the applied transform by half the size change keeps what the reader
+   * was looking at in the same place on screen.
+   */
+  private keepFramed(current: Transform): void {
+    const view = this.deps.view();
+    const last = this.lastView;
+    this.lastView = { w: view.w, h: view.h };
+    if (last === null) return; // nothing framed yet: the caller keeps its view
+    const dx = (view.w - last.w) / 2;
+    const dy = (view.h - last.h) / 2;
+    if (dx === 0 && dy === 0) return;
+    this.applyView(panBy(this.painted(current), dx, dy));
   }
 
   private painted(current: Transform): Transform {

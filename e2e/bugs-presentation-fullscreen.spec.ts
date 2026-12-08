@@ -130,3 +130,132 @@ test.describe('presentation fullscreen', () => {
     await capture(page, held ? 'presentation-fullscreen-after-escape' : 'presentation-fullscreen-after-escape-unheld');
   });
 });
+
+/**
+ * bugs.md item 3: entering fullscreen changed the canvas but not the framing, and
+ * the presentation's advance surface swallowed every pointer event, so a
+ * presentation could neither be re-centred nor navigated. These are the two
+ * claims a headless run can hold: the drawing is back in the middle of the view
+ * it is given, and a drag pans while the wheel zooms.
+ */
+const worldTransform = async (page: Page): Promise<{ x: number; y: number; k: number }> =>
+  page.evaluate(() => {
+    const el = document.querySelector('.pc-world');
+    if (el === null) return { x: 0, y: 0, k: 1 };
+    const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+    return { x: m.e, y: m.f, k: m.a };
+  });
+
+/**
+ * Centre of the framed scene in canvas coordinates: the world group's own box,
+ * through the transform it is painted with — what `fitAll` frames, not just the
+ * union of the object boxes (connector geometry belongs to the drawing too).
+ */
+const drawnCentre = async (page: Page): Promise<{ x: number; y: number } | null> =>
+  page.evaluate(() => {
+    const svg = document.querySelector('[data-testid="canvas"]');
+    const world = document.querySelector('.pc-world');
+    if (!(svg instanceof SVGSVGElement) || !(world instanceof SVGGraphicsElement)) return null;
+    const box = world.getBBox();
+    const ctm = world.getScreenCTM();
+    if (ctm === null) return null;
+    const centre = new DOMPoint(box.x + box.width / 2, box.y + box.height / 2).matrixTransform(ctm);
+    const view = svg.getBoundingClientRect();
+    return { x: centre.x - view.x, y: centre.y - view.y };
+  });
+
+const canvasSize = async (page: Page): Promise<{ w: number; h: number }> =>
+  page.evaluate(() => {
+    const svg = document.querySelector('[data-testid="canvas"]');
+    return { w: svg?.clientWidth ?? 0, h: svg?.clientHeight ?? 0 };
+  });
+
+/** Wait until no camera glide is in flight, then read the committed transform. */
+async function settledTransform(page: Page): Promise<{ x: number; y: number; k: number }> {
+  let last = await worldTransform(page);
+  await expect
+    .poll(
+      async () => {
+        const now = await worldTransform(page);
+        const same = now.x === last.x && now.y === last.y && now.k === last.k;
+        last = now;
+        return same;
+      },
+      { timeout: 5000, intervals: [150] },
+    )
+    .toBe(true);
+  return last;
+}
+
+test.describe('presentation navigation (bugs.md item 3)', () => {
+  test('the drawing can be dragged and zoomed while presenting', async ({ page }) => {
+    await seedPresenting(page);
+    // Stop the clock first: a running beat's camera glide would move the view
+    // under the assertions.
+    await page.getByTestId('present-toggle').click();
+    await expect(page.getByTestId('present-dock')).toHaveAttribute('data-status', 'paused');
+    // Pausing stops the beat, not its camera glide: the framing the step asked
+    // for still lands afterwards. Let it land before measuring anything.
+    await page.waitForTimeout(800);
+    const surface = page.getByTestId('present-advance');
+    const box = await surface.boundingBox();
+    expect(box).not.toBeNull();
+    const before = await settledTransform(page);
+    const startedAt = await counterIndex(page);
+
+    // Drag: the drawing follows the pointer.
+    const startX = (box?.x ?? 0) + 200;
+    const startY = (box?.y ?? 0) + 120;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 90, startY + 50, { steps: 6 });
+    await page.mouse.up();
+    const dragged = await worldTransform(page);
+    expect(Math.round(dragged.x - before.x)).toBeGreaterThan(40);
+    expect(Math.round(dragged.y - before.y)).toBeGreaterThan(20);
+    expect(dragged.k).toBeCloseTo(before.k, 2); // a pan is not a zoom
+    // The click that ends the drag is the drag's, not the story's.
+    expect(await counterIndex(page)).toBe(startedAt);
+
+    // Wheel: the view zooms where the pointer is.
+    await page.mouse.move(startX, startY);
+    await page.mouse.wheel(0, -240);
+    await expect.poll(async () => (await worldTransform(page)).k).toBeGreaterThan(dragged.k);
+    await capture(page, 'presentation-navigated');
+
+    // A clean click still advances the story — the surface kept its old job.
+    await surface.click({ position: { x: 40, y: 40 } });
+    await expect.poll(() => counterIndex(page)).toBeGreaterThan(startedAt);
+    await page.keyboard.press('Escape');
+  });
+
+  test('a resized view re-frames the drawing in its middle', async ({ page }) => {
+    await seedPresenting(page);
+    // End the story: on the closing card no step's framing is in charge, which is
+    // the case that used to leave the drawing wherever it happened to sit.
+    await page.getByTestId('present-toggle').click();
+    for (let click = 0; click < 6; click++) {
+      if ((await page.getByTestId('present-dock').getAttribute('data-status')) === 'ended') break;
+      await page.getByTestId('present-next').click();
+    }
+    await expect(page.getByTestId('present-dock')).toHaveAttribute('data-status', 'ended');
+    const beforeSize = await canvasSize(page);
+    await settledTransform(page);
+
+    // The same event a fullscreen flip produces: the canvas gets a different
+    // size, with no beat left to re-frame it (headless fullscreen does not
+    // change the layout size, so the viewport is driven directly).
+    await page.setViewportSize({ width: 1100, height: 780 });
+    await expect.poll(async () => (await canvasSize(page)).w).not.toBe(beforeSize.w);
+    const size = await canvasSize(page);
+    await settledTransform(page);
+    const centre = await drawnCentre(page);
+    expect(centre).not.toBeNull();
+    // "In the middle" is the claim: the drawing's centre sits within a few pixels
+    // of the middle of the view it now has.
+    expect(Math.abs((centre?.x ?? 0) - size.w / 2)).toBeLessThan(24);
+    expect(Math.abs((centre?.y ?? 0) - size.h / 2)).toBeLessThan(24);
+    await capture(page, 'presentation-reframed-after-resize');
+    await page.keyboard.press('Escape');
+  });
+});

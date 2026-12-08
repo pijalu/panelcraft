@@ -79,6 +79,7 @@ const mkCamera = () => {
   const intents: Array<Record<string, unknown>> = [];
   let saved = 0;
   let restored = 0;
+  let fitted = 0;
   const cam = {
     focus: (_rects: unknown[], _current: unknown, intent?: Record<string, unknown>) => {
       intents.push(intent ?? {});
@@ -90,12 +91,16 @@ const mkCamera = () => {
     restoreSaved: () => {
       restored += 1;
     },
+    fitAll: () => {
+      fitted += 1;
+    },
     snapTo: () => {},
   };
   return {
     cam: cam as unknown as CameraController,
     saved: () => saved,
     restored: () => restored,
+    fitted: () => fitted,
     intents,
   };
 };
@@ -775,5 +780,50 @@ describe('click-driven advance (browser assessment round 3)', () => {
     expect(typeof next).toBe('function');
     act(() => next!());
     expect(h.animator.played.at(-1)).toBe(2);
+  });
+});
+
+// bugs.md item 3: a presentation that has ended has no step to frame, and a
+// fullscreen flip resizes the canvas. Re-fitting has to mean something in both
+// cases instead of doing nothing.
+describe('refit with no step open (item 3)', () => {
+  it('frames the whole drawing on the closing card', () => {
+    const h = setup('other.pcd');
+    act(() => {
+      h.result.current.start('other.pcd', 'refund');
+    });
+    fire(h);
+    fire(h);
+    expect(h.result.current.state.status).toBe('ended');
+    const before = h.camera.fitted();
+    act(() => {
+      h.result.current.refit();
+    });
+    expect(h.camera.fitted()).toBe(before + 1);
+  });
+
+  it('still re-frames the current step while one is open', () => {
+    const h = setup();
+    const before = h.camera.fitted();
+    act(() => {
+      h.result.current.refit();
+    });
+    expect(h.camera.fitted()).toBe(before); // a step is open: the beat is framed
+    expect(h.camera.intents.at(-1)).toBeDefined();
+  });
+});
+
+// bugs.md item 3: only a presentation recentres a held view — it is the mode that
+// resizes the canvas under the drawing. Playback inside the editor must not move
+// the reader's viewport, so the flag is presentation-only (and a presentation's
+// own fits re-frame themselves, which is why they carry no flag either).
+describe('held framing and the presentation (item 3)', () => {
+  it('never asks the editor to recentre the view it did not frame', () => {
+    const h = setup();
+    expect(h.camera.intents[0]).toEqual({ mode: 'hold' }); // editor: hold, no recentre
+    act(() => {
+      h.result.current.enterCinematic();
+    });
+    expect(h.camera.intents.at(-1)?.keepCentred).toBeUndefined();
   });
 });

@@ -5,7 +5,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PresentDock } from './PresentDock';
+import { PresentDock, PresentLayer } from './PresentDock';
+import { inertDrill } from '../test/inertDrill';
 import { PlayBar } from './flows/PlayBar';
 import type { FlowPlayerApi } from './flows/useFlowPlayer';
 import { FRESH } from './flows/flowController';
@@ -105,5 +106,51 @@ describe('Play surfaces replay the parked beat', () => {
     const dot = screen.getByTestId('present-dot-3');
     expect(dot.getAttribute('aria-label')).toBe('Step 3');
     expect(dot.querySelector('.present-dot-tip')?.textContent).toBe('Step 3');
+  });
+});
+
+// bugs.md item 3: the advance surface covers the canvas, so it has to carry the
+// drawing's own navigation — otherwise a presentation cannot be panned or zoomed
+// at all. A clean click still advances; the click that ends a pan must not.
+describe('the advance surface navigates the drawing', () => {
+  afterEach(cleanup);
+
+  const surface = () => screen.getByTestId('present-advance');
+
+  it('a drag pans the drawing instead of advancing the story', () => {
+    const p = fakePlayer();
+    const panBy = vi.fn();
+    p.panBy = panBy;
+    render(<PresentLayer player={p} drill={inertDrill} doc={null} />);
+    fireEvent.pointerDown(surface(), { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(surface(), { clientX: 140, clientY: 120, pointerId: 1 });
+    fireEvent.pointerUp(surface(), { clientX: 140, clientY: 120, pointerId: 1 });
+    expect(panBy).toHaveBeenCalledWith(40, 20);
+    fireEvent.click(surface()); // the click that ends a pan
+    expect(p.next).not.toHaveBeenCalled();
+  });
+
+  it('a press that barely moves is still a click, and advances', () => {
+    const p = fakePlayer();
+    const panBy = vi.fn();
+    p.panBy = panBy;
+    render(<PresentLayer player={p} drill={inertDrill} doc={null} />);
+    fireEvent.pointerDown(surface(), { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(surface(), { clientX: 102, clientY: 101, pointerId: 1 });
+    fireEvent.pointerUp(surface(), { clientX: 102, clientY: 101, pointerId: 1 });
+    expect(panBy).not.toHaveBeenCalled();
+    fireEvent.click(surface());
+    expect(p.next).toHaveBeenCalledOnce();
+  });
+
+  it('the wheel zooms where the pointer is', () => {
+    const p = fakePlayer();
+    const zoomAt = vi.fn();
+    p.zoomAt = zoomAt;
+    render(<PresentLayer player={p} drill={inertDrill} doc={null} />);
+    fireEvent.wheel(surface(), { clientX: 300, clientY: 200, deltaY: -100 });
+    expect(zoomAt).toHaveBeenCalledWith(300, 200, 1.12);
+    fireEvent.wheel(surface(), { clientX: 300, clientY: 200, deltaY: 100 });
+    expect(zoomAt.mock.calls[1]?.[2]).toBeLessThan(1); // the other way out
   });
 });

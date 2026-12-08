@@ -208,6 +208,65 @@ function StepExplanationControl({ state, index }: { state: FlowPlayerApi['state'
   );
 }
 
+/** How far a press may drift and still count as a click, not a pan (px). */
+const DRAG_SLOP_PX = 4;
+/** One wheel notch of presentation zoom. */
+const WHEEL_ZOOM = 1.12;
+
+/**
+ * The canvas is the presentation's "next" target (F-16) — but it is also the
+ * drawing the reader may want to look at. A clean click advances the story, a
+ * press that moves pans the drawing, and the wheel zooms it (bugs.md item 3).
+ */
+function AdvanceSurface({ player }: { player: FlowPlayerApi }) {
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  /** The click that ends a pan is the pan's, not the story's. */
+  const suppressClick = useRef(false);
+  const endPress = (moved: boolean): void => {
+    suppressClick.current = moved;
+    drag.current = null;
+  };
+  return (
+    <button
+      type="button"
+      class="present-advance"
+      data-testid="present-advance"
+      aria-label={s('Next step')}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return; // a right click is not an advance
+        drag.current = { x: e.clientX, y: e.clientY, moved: false };
+        // Capture, so a drag that leaves the button keeps panning.
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (d === null) return;
+        const dx = e.clientX - d.x;
+        const dy = e.clientY - d.y;
+        if (!d.moved && Math.hypot(dx, dy) < DRAG_SLOP_PX) return; // still a click
+        d.moved = true;
+        d.x = e.clientX;
+        d.y = e.clientY;
+        player.panBy?.(dx, dy);
+      }}
+      onPointerUp={() => endPress(drag.current?.moved === true)}
+      onPointerCancel={() => endPress(false)}
+      onWheel={(e) => {
+        if (player.zoomAt === undefined) return;
+        e.preventDefault();
+        player.zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? WHEEL_ZOOM : 1 / WHEEL_ZOOM);
+      }}
+      onClick={() => {
+        if (suppressClick.current) {
+          suppressClick.current = false;
+          return;
+        }
+        player.next();
+      }}
+    />
+  );
+}
+
 /** Advance surface + dock: the whole canvas is the "next" target (F-16). */
 export function PresentLayer({ player, drill, doc }: PresentLayerProps) {
   const visible = flowNotesVisible(player.state);
@@ -250,13 +309,7 @@ export function PresentLayer({ player, drill, doc }: PresentLayerProps) {
           if (player.state.status === 'playing') player.pause();
         }}
       />
-      <button
-        type="button"
-        class="present-advance"
-        data-testid="present-advance"
-        aria-label={s('Next step')}
-        onClick={() => player.next()}
-      />
+      <AdvanceSurface player={player} />
       <PresentDock player={player} />
     </>
   );
@@ -384,6 +437,19 @@ export function PresentDock({ player: p }: PresentDockProps) {
     };
   }, []);
   const fullscreen = usePresentFullscreen(() => fullscreenHostOf(dockRef.current));
+  // Fullscreen resizes the canvas itself, which the dock's own box may not
+  // notice (it is fixed and content-sized). Re-frame the step for the view the
+  // reader now has — or the whole drawing, when no step is open (bugs.md item 3).
+  // Only a change refits: mounting is not a viewport change, else entering the
+  // presentation would re-frame twice.
+  const lastFullscreen = useRef<boolean | null>(null);
+  const fsActive = fullscreen.active;
+  useEffect(() => {
+    const previous = lastFullscreen.current;
+    lastFullscreen.current = fsActive;
+    if (previous === null || previous === fsActive) return;
+    return onNextFrame(() => refit.current());
+  }, [fsActive]);
   const index = st.progress?.index ?? 0;
   const total = st.progress?.total ?? 0;
   const dots = progressDots(index, total);

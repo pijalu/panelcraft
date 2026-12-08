@@ -19,6 +19,7 @@ const mkDeps = (
   view: { w: number; h: number } = { w: 800, h: 600 },
   reducedMotion = false,
   read?: () => Transform,
+  bbox?: { x: number; y: number; width: number; height: number },
 ) => {
   const calls: CamCall[] = [];
   let cancelled = 0;
@@ -55,7 +56,8 @@ const mkDeps = (
     events.push('apply');
   };
   const current = (): Transform => applied.at(-1) ?? { x: 0, y: 0, k: 1 };
-  const el = {} as Element;
+  // A rendered scene answers getBBox; the bare object is the "not a scene" case.
+  const el = (bbox === undefined ? {} : { getBBox: () => bbox }) as unknown as Element;
   const cam = new CameraController({ el, apply, view: () => view, player, clock, reducedMotion, read });
   return { cam, calls, applied, tick, events, cancelled: () => cancelled, current };
 };
@@ -299,5 +301,75 @@ describe('a camera move never shows the previous framing mid-flight', () => {
     fx.tick(MOTION.cameraMs);
     expect(fx.current()).toEqual(saved);
     expect(fx.events).toEqual(['apply', 'cancel']);
+  });
+});
+
+// bugs.md item 3: entering or leaving fullscreen resizes the canvas, and nothing
+// re-framed the drawing, so the wider view showed it off-centre. A `hold` step
+// does not move the view — but it still has to stay where the reader put it on
+// screen, and with no step open the whole drawing has to be framed.
+describe('camera recentring across a viewport change (item 3)', () => {
+  it('a hold keeps the drawing centred when the viewport grows', () => {
+    const view = { w: 800, h: 600 };
+    const fx = mkDeps(view);
+    fx.cam.focus([R_A, R_B], { x: 0, y: 0, k: 1 });
+    fx.tick(MOTION.cameraMs);
+    const framed = fx.current();
+    view.w = 1600; // fullscreen: twice as wide, one and a half times as tall
+    view.h = 900;
+    fx.cam.focus([R_A, R_B], framed, { mode: 'hold', keepCentred: true });
+    expect(fx.current()).toEqual({ x: framed.x + 400, y: framed.y + 150, k: framed.k });
+  });
+
+  it('a hold that did not ask to keep centred leaves the view alone', () => {
+    // Playback inside the editor: the canvas changes size under it, but the reader
+    // framed this view themselves, so nothing may move it.
+    const view = { w: 800, h: 600 };
+    const fx = mkDeps(view);
+    fx.cam.focus([R_A], { x: 0, y: 0, k: 1 });
+    fx.tick(MOTION.cameraMs);
+    const framed = fx.current();
+    view.w = 1600;
+    view.h = 900;
+    fx.cam.focus([R_A], framed, { mode: 'hold' });
+    expect(fx.current()).toEqual(framed);
+  });
+
+  it('a hold with an unchanged viewport is still a no-op', () => {
+    const fx = mkDeps();
+    fx.cam.focus([R_A], { x: 0, y: 0, k: 1 });
+    fx.tick(MOTION.cameraMs);
+    const before = fx.applied.length;
+    fx.cam.focus([R_A], fx.current(), { mode: 'hold', keepCentred: true });
+    expect(fx.applied).toHaveLength(before);
+  });
+
+  it('a hold with nothing framed yet keeps the caller’s view', () => {
+    const fx = mkDeps({ w: 1600, h: 900 });
+    fx.cam.focus([R_A], { x: 12, y: 34, k: 1 }, { mode: 'hold', keepCentred: true });
+    expect(fx.applied).toHaveLength(0);
+  });
+
+  it('fitAll frames the whole drawing after the viewport grew', () => {
+    const view = { w: 800, h: 600 };
+    const fx = mkDeps(view, false, undefined, { x: 0, y: 0, width: 400, height: 300 });
+    fx.cam.fitAll();
+    const before = fx.current();
+    // The scene (400×300) is centred in the 800×600 view at the padded fit.
+    expect(fx.applied).toHaveLength(1);
+    view.w = 1600;
+    view.h = 900;
+    fx.cam.fitAll();
+    const after = fx.current();
+    expect(after.k).toBeGreaterThan(before.k); // the wider view fits it larger
+    // The scene's own centre (200,150) lands on the new view's centre.
+    expect(after.x + 200 * after.k).toBeCloseTo(800, 0);
+    expect(after.y + 150 * after.k).toBeCloseTo(450, 0);
+  });
+
+  it('fitAll without a rendered scene is a no-op', () => {
+    const fx = mkDeps();
+    fx.cam.fitAll();
+    expect(fx.applied).toHaveLength(0);
   });
 });

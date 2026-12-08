@@ -54,6 +54,14 @@ export interface FlowPlayerApi {
   setRectProvider(r: FlowRects): void;
   /** F-25 (peak-end): export the current canvas as SVG from the closing card. */
   exportSvg?: () => void;
+  /**
+   * Presentation navigation: the drawing stays readable while presenting, so a
+   * drag pans it and the wheel zooms it (bugs.md item 3). Absent where there is
+   * no canvas to move (unit traps, the launcher).
+   */
+  panBy?: (dx: number, dy: number) => void;
+  /** Zoom about a client (screen) point, so the wheel zooms where it points. */
+  zoomAt?: (clientX: number, clientY: number, factor: number) => void;
 }
 
 export function useFlowPlayer(deps: FlowPlayerDeps): FlowPlayerApi {

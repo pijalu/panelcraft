@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { FlowAnimator } from '../engine/anim/engine';
 import { CameraController } from '../engine/anim/camera';
 import { waapiPlayer, systemClock } from '../engine/anim/ports';
-import { screenRectToCanvas, type Rect, type Size, type Transform } from '../engine/render/viewport';
+import { panBy, screenRectToCanvas, zoomAt, type Rect, type Size, type Transform } from '../engine/render/viewport';
 import { useFlowPlayer, type FlowPlayerApi } from './flows/useFlowPlayer';
 import type { WorkspaceManager } from '../workspace/workspace';
 import type { CanvasHandle } from './useWorkspace';
@@ -119,7 +119,10 @@ export function useFlowStage(deps: FlowStageDeps): FlowPlayerApi {
     () => ({ play: () => {}, stop: () => {}, pause: () => {}, resume: () => {}, settle: () => {} }),
     [],
   );
-  const noopCam = useMemo(() => ({ focus: () => {}, save: () => {}, restoreSaved: () => {} }), []);
+  const noopCam = useMemo(
+    () => ({ focus: () => {}, save: () => {}, restoreSaved: () => {}, fitAll: () => {} }),
+    [],
+  );
 
   const textOf = useMemo(
     () => (path: string): string | null => {
@@ -172,6 +175,21 @@ export function useFlowStage(deps: FlowStageDeps): FlowPlayerApi {
       const svg = canvas.svgRef.current;
       if (svg === null) return;
       downloadText(svgToText(svg), 'flow.svg', 'image/svg+xml');
+    },
+    // Presentation navigation (bugs.md item 3): the presentation's advance
+    // surface covers the canvas, so it forwards the reader's drag and wheel here.
+    // `applyCamera` rather than `panBy`: the camera did not change the document,
+    // so the code-sync bridge must not see a scene change.
+    panBy: (dx: number, dy: number) => {
+      const ctrl = canvas.ctrlRef.current;
+      if (ctrl !== null) ctrl.applyCamera(panBy(ctrl.viewport, dx, dy));
+    },
+    zoomAt: (clientX: number, clientY: number, factor: number) => {
+      const ctrl = canvas.ctrlRef.current;
+      const svg = canvas.svgRef.current;
+      if (ctrl === null || svg === null) return;
+      const box = svg.getBoundingClientRect();
+      ctrl.applyCamera(zoomAt(ctrl.viewport, { x: clientX - box.left, y: clientY - box.top }, factor));
     },
   };
 }

@@ -44,7 +44,7 @@ function setup(text: string, flowKey = 'checkout') {
   const animator = {
     play: (_b: Beat, _c: BeatCtx) => {}, stop: () => {}, pause: () => {}, resume: () => {}, settle: () => {},
   };
-  const camera = { focus: () => {}, save: () => {}, restoreSaved: () => {} };
+  const camera = { focus: () => {}, save: () => {}, restoreSaved: () => {}, fitAll: () => {} };
   const deps: FlowPlayerDeps = {
     textOf: (path) => (path === 'f.pcd' ? text : null),
     openFile: () => {},

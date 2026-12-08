@@ -43,6 +43,8 @@ export interface CameraCam {
   focus(rects: Rect[], current: Transform, intent?: BeatCamera): void;
   save(t: Transform): void;
   restoreSaved(current: Transform): void;
+  /** Frame the whole drawing — what a presentation shows when no step is open. */
+  fitAll(): void;
 }
 
 export interface FlowPlayerState {
@@ -82,6 +84,10 @@ export const FRESH: FlowPlayerState = {
   progress: null,
   stepTitles: [],
 };
+
+/** A beat that must not move the view (playback inside the editor, and any step
+ *  the plan resolved as a hold). */
+const HOLD: BeatCamera = { mode: 'hold' };
 
 /**
  * Flow-level notes are a distinct playback fact: they never replace the
@@ -349,12 +355,16 @@ export class FlowRunner {
 
   /** Re-apply the current beat's camera to the CURRENT viewport (UX08-WP13).
    * Entering presentation mode resizes the canvas, so the framing computed for
-   * the editor size must be recomputed or the beat drifts off-centre. Playback
+   * the editor size must be recomputed or the beat drifts off-centre. With no
+   * step open (the closing card) the whole drawing is framed instead. Playback
    * state, timer and animation are untouched. */
   refit(): void {
     const f = this.stack.at(-1);
     const beat = f?.plan.beats[f.index];
-    if (beat === undefined) return;
+    if (beat === undefined) {
+      this.io.camera.fitAll();
+      return;
+    }
     this.io.camera.focus(
       beat.cameraIds.map((id) => this.rects.rectOf(id)).filter((r): r is Rect => r !== null),
       this.io.currentViewport(),
@@ -369,8 +379,11 @@ export class FlowRunner {
    * and always runs, in both modes.
    */
   private frameIntent(beat: Beat): BeatCamera {
-    if (this.cinematic || beat.cameraAuthored === true) return beat.camera;
-    return { mode: 'hold' };
+    const intent = this.cinematic || beat.cameraAuthored === true ? beat.camera : HOLD;
+    if (intent.mode !== 'hold' || !this.cinematic) return intent;
+    // A presentation is the only mode that resizes the canvas under the drawing
+    // (its chrome, fullscreen), so it is the only one that recentres a held view.
+    return { ...intent, keepCentred: true };
   }
 
   /** Enter presentation framing for the flow already playing, and refit it. */
