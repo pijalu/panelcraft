@@ -48,7 +48,13 @@ async function source(page: Page): Promise<string> {
 }
 
 async function showInspector(page: Page): Promise<void> {
-  await page.getByTestId('insp-shared-style').scrollIntoViewIfNeeded();
+  // The inspector renders from the flow's resolved step, so a document commit can
+  // replace the node between the scroll resolving it and scrolling it — CI failed
+  // here with "Element is not attached to the DOM". Re-resolve the locator instead
+  // of holding one element.
+  await expect(async () => {
+    await page.getByTestId('insp-shared-style').scrollIntoViewIfNeeded({ timeout: 1_000 });
+  }).toPass();
 }
 
 async function axe(page: Page): Promise<void> {

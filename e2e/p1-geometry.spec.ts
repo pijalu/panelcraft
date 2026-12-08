@@ -29,6 +29,11 @@ async function seedDoc(page: Page, text: string): Promise<void> {
   await seedCode(page, text);
 }
 
+/** The stored `position <id> (x, y)` line, or an empty string when the file has none. */
+function positionOf(text: string, id: string): string {
+  return new RegExp(`position ${id} \\([^)]*\\)`).exec(text)?.[0] ?? '';
+}
+
 async function transforms(page: Page): Promise<Record<string, string>> {
   const canvas = page.getByTestId('canvas');
   const out: Record<string, string> = {};
@@ -60,6 +65,8 @@ test('F-14: dragging commits positions; a reload reproduces them exactly', async
 
   await dragObject(page, 'a', 40, 24);
   await dragObject(page, 'b', -32, 40);
+  await expect.poll(() => opfsWorkspaceText(page, 'untitled.pcd')).toContain('position b (');
+  const settled = positionOf(await opfsWorkspaceText(page, 'untitled.pcd'), 'c');
   await dragObject(page, 'c', 56, -16);
 
   // The commit is debounced, so the wait has to name the *last* gesture: it used
@@ -67,11 +74,19 @@ test('F-14: dragging commits positions; a reload reproduces them exactly', async
   // reload raced the third drag's pending write and lost it (the object came back
   // at its old place on the next load, one test out of many).
   //
+  // Naming the object is not enough either: every drag persists the whole layout,
+  // so a `position c (` line was already stored — with c where the layout had put
+  // it — before c itself moved, and a poll for the object alone passes on that
+  // line. The wait names the coordinate c had before its own drag and requires it
+  // to change.
+  //
   // The code view showing the line proves the buffer has it, not that the store
   // does: on a slow machine the write is still in flight when the reload starts,
   // and a reload aborts it. So the wait is on the stored file — the very thing the
   // reload will read.
-  await expect.poll(() => opfsWorkspaceText(page, 'untitled.pcd')).toContain('position c (');
+  await expect
+    .poll(() => opfsWorkspaceText(page, 'untitled.pcd').then((text) => positionOf(text, 'c')))
+    .not.toBe(settled);
   const moved = await transforms(page);
 
   await reloadEditor(page);
