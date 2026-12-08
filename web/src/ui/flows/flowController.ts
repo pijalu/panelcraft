@@ -268,7 +268,13 @@ export class FlowRunner {
 
   /** Presentation click: leave a click-driven beat and play the next one. */
   next(): void {
-    if (this.stack.length === 0) return;
+    if (this.stack.length === 0) {
+      // The closing card is not a dead end: Next re-opens the story on its last
+      // step, so the transport never reads as broken once the flow has ended.
+      if (!this.reopenRoot()) return;
+      this.parkAt(this.frame().plan.beats.length);
+      return;
+    }
     this.cancelTimer();
     this.advance();
   }
@@ -383,9 +389,21 @@ export class FlowRunner {
     this.runBeat();
   }
 
-  /** Transport stepper: jump to a 1-based beat and park (no auto-advance). */
+  /** Transport stepper: jump to a 1-based beat and park (no auto-advance).
+   * An ended story is re-opened first, so a finished presentation can still be
+   * walked step by step from the step list and from back/forward. */
   stepTo(index1: number): void {
-    if (this.stack.length === 0) return;
+    if (this.stack.length === 0 && !this.reopenRoot()) return;
+    this.parkAt(index1);
+  }
+
+  /**
+   * Show one 1-based beat and stay there: the beat runs (its animation, camera and
+   * emphasis), and no advance is armed. The transport reports `paused` because it
+   * is parked — the beat's visuals are the step's own presentation, not the story
+   * moving on.
+   */
+  private parkAt(index1: number): void {
     this.cancelTimer();
     const f = this.frame();
     f.index = Math.max(0, Math.min(f.plan.beats.length - 1, index1 - 1));
@@ -395,6 +413,35 @@ export class FlowRunner {
     // dock that says "paused" while a token still travels is the wrong report.
     this.io.animator.settle();
     this.io.publish({ status: 'paused' });
+  }
+
+  /**
+   * Rebuild the root frame of the story that `start` opened. `finishFrame` empties
+   * the frame stack when the story ends, which is what makes Play start over; the
+   * step list and back/forward still need a frame to open. Nothing happens after
+   * `exit` (no origin), so an exited player stays inert.
+   */
+  private reopenRoot(): boolean {
+    if (this.stack.length > 0) return true;
+    const origin = this.origin;
+    if (origin === null) return false;
+    const found = this.findFlow(this.io.textOf(origin.file), origin.flowKey);
+    if (found === null) return false;
+    // A reopened story is a fresh walk: earlier branch choices were made against
+    // a session that has finished.
+    this.choices = {};
+    this.stack.push({
+      plan: buildPlan({ doc: found.doc, flow: found.flow }),
+      doc: found.doc,
+      flow: found.flow,
+      index: 0,
+      file: origin.file,
+      returnTo: -1,
+      retHere: false,
+      opened: false,
+    });
+    this.io.publish({ status: 'paused', breadcrumb: [] });
+    return true;
   }
 
   /** Play on from a 1-based beat (the flow pane's per-step play button): the

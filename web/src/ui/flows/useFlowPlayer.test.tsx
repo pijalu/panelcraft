@@ -555,6 +555,72 @@ describe('presentation camera + description (UX08-WP13)', () => {
   });
 });
 
+// bugs.md item 1: the closing card must not turn the transport into decoration.
+// The story's frame stack is emptied when it ends (that is what makes Play start
+// over), so the step list and back/forward have to rebuild it from the origin.
+describe('walking a story that already ended', () => {
+  let h: ReturnType<typeof setup>;
+  beforeEach(() => {
+    h = setup();
+  });
+
+  /** Play the two-beat refund flow to its natural end. */
+  const endStory = (): void => {
+    act(() => {
+      h.result.current.start('other.pcd', 'refund');
+    });
+    fire(h);
+    fire(h);
+    expect(h.result.current.state.status).toBe('ended');
+  };
+
+  it('a step chosen after the end re-opens the flow at that step, paused', () => {
+    endStory();
+    const before = h.animator.played.length;
+    startAt(h, 2);
+    expect(h.result.current.state.status).toBe('paused');
+    expect(h.result.current.state.progress).toEqual({ index: 2, total: 2 });
+    // Beat 2 of the refund flow is `process u`: the narration is the shape's name.
+    expect(h.result.current.state.narration).toBe('User');
+    expect(h.animator.played.length).toBe(before + 1);
+    expect(h.animator.played.at(-1)).toBe(2);
+    expect(h.clk.pending()).toBe(0);
+  });
+
+  it('next after the end re-opens the story on its last step', () => {
+    endStory();
+    act(() => {
+      h.result.current.next();
+    });
+    expect(h.result.current.state.status).toBe('paused');
+    expect(h.result.current.state.progress).toEqual({ index: 2, total: 2 });
+    expect(h.clk.pending()).toBe(0);
+  });
+
+  it('back from the closing card lands on the step before it', () => {
+    endStory();
+    // The dock's Previous clamps to 1 and never reports past the frame.
+    startAt(h, Math.max(1, (h.result.current.state.progress?.index ?? 2) - 1));
+    expect(h.result.current.state.progress).toEqual({ index: 1, total: 2 });
+    expect(h.result.current.state.status).toBe('paused');
+  });
+
+  it('an exited player still re-opens nothing', () => {
+    endStory();
+    act(() => {
+      h.result.current.exit();
+    });
+    const before = h.animator.played.length;
+    startAt(h, 1);
+    act(() => {
+      h.result.current.next();
+    });
+    expect(h.animator.played).toHaveLength(before);
+    expect(h.result.current.state.status).toBe('idle');
+    expect(h.clk.pending()).toBe(0);
+  });
+});
+
 describe('click-driven advance (browser assessment round 3)', () => {
   it('cycles a click-driven beat until the transport advances explicitly', () => {
     const clickDoc = DOC_A.replace('intro "start"', 'intro "start" advance click');

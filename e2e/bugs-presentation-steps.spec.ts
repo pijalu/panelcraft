@@ -72,10 +72,11 @@ async function presentDefault(page: Page): Promise<void> {
   await expect(page.getByTestId('present-dock')).toBeVisible();
 }
 
-/** Present the authored flow through the editor's own play bar. */
+/** Present the authored flow of the document on screen, through the header launcher. */
 async function presentAuthored(page: Page): Promise<void> {
-  await page.getByTestId('flow-play-main').click();
-  await page.getByTestId('pb-present').click();
+  await page.getByTestId('present-open').click();
+  await expect(page.getByTestId('present-launcher')).toBeVisible();
+  await page.getByTestId('launcher-flow-main').click();
   await expect(page.getByTestId('present-dock')).toBeVisible();
 }
 
@@ -108,7 +109,7 @@ test.describe('presentation steps (bugs.md)', () => {
     await expect(counter(page)).toHaveText('1 / 4');
 
     // Walk to the end the way a presenter does: stop the clock, then step.
-    await page.keyboard.press('p');
+    await page.getByTestId('present-toggle').click();
     await expect(page.getByTestId('present-dock')).toHaveAttribute('data-status', 'paused');
     for (let step = 2; step <= 4; step++) {
       await page.getByTestId(`present-dot-${step}`).click();
