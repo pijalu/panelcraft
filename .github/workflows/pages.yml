@@ -194,7 +194,10 @@ jobs:
           cache: npm
       - run: npm ci
       # Rebuild from the same SHA: the evidence compares what is served against
-      # what this commit produces, so neither side is taken on trust.
+      # what this commit produces, so neither side is taken on trust. The
+      # comparison is byte-for-byte only when both builds record the same
+      # toolchain, which they do on one runner — `--require-comparable` makes a
+      # drift in that a failure here rather than a note.
       - name: rebuild for comparison
         run: npm run build -- --base=/${{ github.event.repository.name }}/
         env:
@@ -210,6 +213,7 @@ jobs:
             --dist web/dist \
             --expect-sha "$SHA" \
             --run "$RUN" \
+            --require-comparable \
             --out test-results/hosted | tee /tmp/deployment-evidence.md
           cat /tmp/deployment-evidence.md >> "$GITHUB_STEP_SUMMARY"
 

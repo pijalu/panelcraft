@@ -99,6 +99,14 @@ jobs:
       - name: deploy-gate self-test
         run: bash scripts/deploy-gate.test.sh
 
+      # ---- deployment-evidence self-test ----
+      # The evidence script decides whether a served bundle is the one we built;
+      # a toolchain difference (Node major, platform) makes that comparison
+      # impossible, and the difference between "cannot compare" and "wrong
+      # deployment" is what these fixtures pin down.
+      - name: deployment-evidence self-test
+        run: node --test scripts/hosted-evidence.test.mjs
+
       # ---- asset-origin scan ----
       # Nothing may load from an external origin: no CDN, no webfonts.
       - name: asset-origin scan

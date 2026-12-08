@@ -92,7 +92,12 @@ npm run e2e:hosted           # hosted smoke: items 7–16 against the DEPLOYED s
                              # (HOSTED_URL=… EXPECTED_BUILD_SHA=… ; fresh profile
                              # + a client with the service worker installed)
 node scripts/hosted-evidence.mjs --url <site> --dist web/dist \
-  --expect-sha <sha>         # deployment evidence: served SHA + asset hashes
+  --expect-sha <sha>           # deployment evidence: served SHA + asset hashes;
+                               # byte comparison needs the served build's own
+                               # toolchain (Node major, platform, arch, recorded
+                               # in build-info.json), and says so when it is not
+                               # the same — CI rebuilds on its runner, so the
+                               # strict comparison is enforced there
 npm run build                # static bundle → web/dist (also writes
                              # build-info.json + the panelcraft-build meta tag)
 
@@ -186,7 +191,7 @@ panelcraft serve --addr :8080 --open
 | `testdata/corpus` | golden .pcd + .ir.json (shared TS/Go) |
 | `e2e` | Playwright specs + curated goldens (`e2e/goldens/`) |
 | `e2e-hosted` | Hosted smoke specs: items 7–16 against the deployed site, fresh + upgrading client |
-| `scripts/hosted-evidence.mjs` | Deployment evidence: served SHA, asset hashes, provenance record |
+| `scripts/hosted-evidence.mjs` | Deployment evidence: served SHA, asset hashes, provenance record (self-test: `scripts/hosted-evidence.test.mjs`) |
 | `docs/architecture` | PDL workspace: PanelCraft's own architecture diagrams (corpus seeds) |
 | `docs` | SPEC, IMPLEMENTATION-PLAN, FILE-FORMAT, STYLE-GUIDE, milestones, adr/ |
 

@@ -105,6 +105,16 @@ function bundleFiles(dir: string): string[] {
 }
 
 /**
+ * The toolchain that produced a bundle. Minified output is not byte-identical
+ * across Node majors or platforms (the bundler ships a native binary per
+ * platform), so a second build can only be compared byte-for-byte when this
+ * matches — `scripts/hosted-evidence.mjs` reads it to decide that.
+ */
+function buildToolchain(): { node: string; platform: string; arch: string } {
+  return { node: process.version, platform: process.platform, arch: process.arch };
+}
+
+/**
  * Deployment provenance (release gate for the hosted site): stamp the built
  * bundle with the commit it came from and the hash of every emitted file, so a
  * served page can be matched against the build instead of being trusted because
@@ -123,6 +133,7 @@ function bundleFiles(dir: string): string[] {
 function buildInfo(): Plugin {
   const identity = sourceIdentity();
   const short = identity.sha.slice(0, 7);
+  const toolchain = buildToolchain();
   return {
     name: 'panelcraft-build-info',
     apply: 'build',
@@ -144,7 +155,15 @@ function buildInfo(): Plugin {
       writeFileSync(
         join(dir, 'build-info.json'),
         `${JSON.stringify(
-          { schema: 1, sha: identity.sha, shortSha: short, ref: identity.ref, builtAt: new Date().toISOString(), assets },
+          {
+            schema: 2,
+            sha: identity.sha,
+            shortSha: short,
+            ref: identity.ref,
+            builtAt: new Date().toISOString(),
+            toolchain,
+            assets,
+          },
           null,
           2,
         )}\n`,

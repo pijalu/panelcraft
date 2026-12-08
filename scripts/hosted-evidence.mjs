@@ -8,15 +8,22 @@
 //      (`--expect-sha`) and the same one the local build stamped (`--dist`);
 //   2. `index.html` carries that identity in `<meta name="panelcraft-build">`,
 //      so a browser and the hosted smoke suite can read it without extra calls;
-//   3. every asset `index.html` references is byte-identical to the built file —
-//      a deploy that uploaded an older bundle fails here even with a fresh SHA in
-//      the identity file;
+//   3. every asset `index.html` references is byte-identical to the manifest that
+//      should describe it — a deploy that uploaded an older bundle fails here even
+//      with a fresh SHA in the identity file. Which manifest depends on whether a
+//      second build can be trusted to be the same bytes: minified output differs
+//      across Node majors and platforms, so with `--dist` from another toolchain
+//      the served files are checked against the deployment's own `build-info.json`
+//      and the report says the byte comparison was skipped. CI rebuilds on its own
+//      runner, so there it stays a strict comparison; `--require-comparable` makes
+//      a differing toolchain a failure instead of a note.
 //   4. no asset resolves outside the site origin (self-containment holds on the
 //      hosted copy, not only on the local bundle).
 //
 // Usage:
 //   node scripts/hosted-evidence.mjs --url https://pijalu.github.io/panelcraft/ \
 //     --dist web/dist --expect-sha <sha> [--run 123456789] [--out test-results/hosted]
+//     [--require-comparable]
 //
 // Exit code 0 only when every check passes; the JSON + Markdown records are
 // written to `--out` so CI can keep them as release evidence.
@@ -25,13 +32,20 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** Parse `--flag value` pairs into a record. */
+/** Parse `--flag value` pairs into a record; a flag with no value is a switch. */
 function parseArgs(argv) {
   const args = {};
-  for (let i = 0; i < argv.length; i += 2) {
+  for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i];
     if (!key.startsWith('--')) throw new Error(`unexpected argument: ${key}`);
-    args[key.slice(2)] = argv[i + 1] ?? '';
+    const value = argv[i + 1];
+    // `--require-comparable` is a switch: the next token, if any, starts another flag.
+    if (value === undefined || value.startsWith('--')) {
+      args[key.slice(2)] = '';
+      continue;
+    }
+    args[key.slice(2)] = value;
+    i += 1;
   }
   return args;
 }
@@ -67,20 +81,53 @@ function insideScope(path, siteUrl) {
   return path.startsWith(new URL(siteUrl).pathname);
 }
 
-/** Compare one served asset against the built copy and report the verdict. */
-async function compareAsset(site, base, entry, buildInfo, failures) {
+/** The toolchain that built a bundle, or null when its record predates the field. */
+function toolchainOf(info) {
+  const toolchain = info?.toolchain;
+  if (toolchain === null || typeof toolchain !== 'object') return null;
+  const { node, platform, arch } = toolchain;
+  if (typeof node !== 'string' || typeof platform !== 'string' || typeof arch !== 'string') return null;
+  return { node, platform, arch };
+}
+
+/**
+ * Could these two bundles be expected to contain the same bytes? The bundler
+ * ships a native binary per platform, and its output tracks the Node major it
+ * runs under — a patch release is not expected to change it.
+ */
+function sameToolchain(a, b) {
+  const major = (version) => version.split('.')[0];
+  return major(a.node) === major(b.node) && a.platform === b.platform && a.arch === b.arch;
+}
+
+/** `node v24.11.0 on linux/x64` — the words the report gives the reader. */
+function describeToolchain(toolchain) {
+  return toolchain === null ? 'an unrecorded toolchain' : `node ${toolchain.node} on ${toolchain.platform}/${toolchain.arch}`;
+}
+
+/** Compare one served asset against the manifest entry that should describe it. */
+async function compareAsset(site, base, entry, manifest, label, failures) {
   const url = new URL(entry, base).href;
   if (!insideScope(new URL(url).pathname, site)) return null;
   const served = await fetchFresh(url);
   const path = new URL(served.url).pathname.replace(new URL(site).pathname, '');
-  const built = buildInfo.assets[path];
+  const expected = manifest.assets[path];
   const hash = sha256(served.body);
-  if (built === undefined) {
-    failures.push(`${path}: served but not part of the built bundle`);
-    return { path, hash, built: null, match: false };
+  if (expected === undefined) {
+    failures.push(`${path}: served but not part of the ${label}`);
+    return { path, hash, expected: null, match: false };
   }
-  if (built !== hash) failures.push(`${path}: served hash ${hash.slice(0, 12)} ≠ built ${built.slice(0, 12)}`);
-  return { path, hash, built, match: built === hash };
+  if (expected !== hash) failures.push(`${path}: served hash ${hash.slice(0, 12)} ≠ ${label} ${expected.slice(0, 12)}`);
+  return { path, hash, expected, match: expected === hash };
+}
+
+/**
+ * Where a served file should be checked against: the local build when that build
+ * can be compared, else the deployment's own record of what it published.
+ */
+function manifestChoice(built, servedInfo, strict) {
+  if (built !== null && strict) return { manifest: built, label: 'built bundle' };
+  return { manifest: servedInfo, label: 'served manifest' };
 }
 
 /** The whole check, kept linear so a failure names its own reason. */
@@ -90,6 +137,7 @@ async function main() {
   if (site === undefined) throw new Error('--url is required');
   const base = site.endsWith('/') ? site : `${site}/`;
   const failures = [];
+  const notes = [];
 
   const servedInfo = JSON.parse((await fetchFresh(new URL('build-info.json', base).href)).body.toString('utf8'));
   if (args['expect-sha'] !== undefined && servedInfo.sha !== args['expect-sha']) {
@@ -97,10 +145,25 @@ async function main() {
   }
 
   const built = args.dist === undefined ? null : JSON.parse(readFileSync(join(args.dist, 'build-info.json'), 'utf8'));
-  if (built !== null && built.sha !== servedInfo.sha) {
+  const servedToolchain = toolchainOf(servedInfo);
+  const builtToolchain = built === null ? null : toolchainOf(built);
+  const sameBuild = builtToolchain !== null && servedToolchain !== null && sameToolchain(builtToolchain, servedToolchain);
+  // `strict` is "the comparison is against the second build", so a run without
+  // `--dist` reports the deployment's own manifest as what it checked.
+  const strict = built !== null && sameBuild;
+
+  if (built === null) {
+    notes.push(`no --dist given: served files were checked against the deployment's own build-info.json`);
+  } else if (!strict) {
+    const sentence = `served bundle was built on ${describeToolchain(servedToolchain)}, the local build on ${describeToolchain(builtToolchain)}: byte comparison skipped`;
+    if (args['require-comparable'] !== undefined) failures.push(sentence);
+    else notes.push(`${sentence}; served files were checked against the deployment's own build-info.json`);
+  }
+
+  if (built !== null && strict && built.sha !== servedInfo.sha) {
     failures.push(`served build sha ${servedInfo.sha} ≠ built ${built.sha} (${args.dist})`);
   }
-  if (built !== null && JSON.stringify(built.assets) !== JSON.stringify(servedInfo.assets)) {
+  if (built !== null && strict && JSON.stringify(built.assets) !== JSON.stringify(servedInfo.assets)) {
     failures.push('served asset manifest differs from the built one');
   }
 
@@ -112,15 +175,16 @@ async function main() {
     failures.push(`index.html reports build ${stamped} but build-info.json names ${servedInfo.sha}`);
   }
 
+  const { manifest, label } = manifestChoice(built, servedInfo, strict);
   const assets = [];
   for (const entry of referencedAssets(html, index.url)) {
-    const compared = await compareAsset(site, index.url, entry, built ?? servedInfo, failures);
+    const compared = await compareAsset(site, index.url, entry, manifest, label, failures);
     if (compared !== null) assets.push(compared);
   }
   if (assets.length === 0) failures.push('index.html references no same-origin assets');
 
   const evidence = {
-    schema: 1,
+    schema: 2,
     checkedAt: new Date().toISOString(),
     site: base,
     pagesRun: args.run ?? null,
@@ -133,7 +197,10 @@ async function main() {
       indexMeta: stamped ?? null,
       assetCount: Object.keys(servedInfo.assets ?? {}).length,
     },
+    toolchain: { served: servedToolchain, built: builtToolchain },
+    comparison: { label, strict },
     assets,
+    notes,
     failures,
     verdict: failures.length === 0 ? 'pass' : 'fail',
   };
@@ -151,6 +218,8 @@ async function main() {
 
 /** The human-readable half of the evidence (pasted into the archive write-up). */
 function markdown(evidence) {
+  const matched = evidence.assets.filter((a) => a.match).length;
+  const where = evidence.comparison.strict ? 'byte-identical' : `against the ${evidence.comparison.label}`;
   const lines = [
     '# Hosted deployment evidence',
     '',
@@ -161,15 +230,18 @@ function markdown(evidence) {
     `- Served source SHA: ${evidence.served.sha} (${evidence.served.shortSha}, ${evidence.served.ref})`,
     `- Built at: ${evidence.served.builtAt}`,
     `- index.html meta identity: ${evidence.served.indexMeta ?? 'missing'}`,
-    `- Assets verified byte-identical: ${evidence.assets.filter((a) => a.match).length}/${evidence.assets.length}`,
+    `- Served toolchain: ${describeToolchain(evidence.toolchain.served)}`,
+    ...(evidence.toolchain.built === null ? [] : [`- Local build toolchain: ${describeToolchain(evidence.toolchain.built)}`]),
+    `- Assets verified ${where}: ${matched}/${evidence.assets.length}`,
     '',
-    '| Asset | served sha256 | built sha256 | match |',
+    `| Asset | served sha256 | expected sha256 (${evidence.comparison.label}) | match |`,
     '|---|---|---|---|',
     ...evidence.assets.map(
-      (a) => `| ${a.path} | ${a.hash.slice(0, 16)}… | ${(a.built ?? '-').slice(0, 16)}… | ${a.match ? 'yes' : 'no'} |`,
+      (a) => `| ${a.path} | ${a.hash.slice(0, 16)}… | ${(a.expected ?? '-').slice(0, 16)}… | ${a.match ? 'yes' : 'no'} |`,
     ),
     '',
     `**Verdict: ${evidence.verdict.toUpperCase()}**`,
+    ...(evidence.notes.length === 0 ? [] : ['', 'Notes:', ...evidence.notes.map((n) => `- ${n}`)]),
     ...(evidence.failures.length === 0 ? [] : ['', 'Failures:', ...evidence.failures.map((f) => `- ${f}`)]),
     '',
   ];

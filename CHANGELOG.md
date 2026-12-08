@@ -5,6 +5,22 @@ versioning: SemVer (pre-1.0 = milestone-driven).
 
 ## [Unreleased]
 
+### Fixed — the deployment evidence can be checked from any machine
+
+- **"Which revision is live?" is now answerable away from CI.** The evidence script
+  compared the served files byte-for-byte against a local build, and minified output
+  differs across Node majors and platforms — so a correct deployment read as a failure on
+  a developer machine (the served JS chunk had a different content hash, and the report
+  listed it as an asset the build did not contain). `build-info.json` now records the
+  toolchain that produced the bundle; when the served build and the local build disagree,
+  the report says the byte comparison was skipped and checks the served files against the
+  deployment's own manifest instead. The identity checks are unchanged and still fail from
+  anywhere: a wrong revision, a file the manifest does not describe, and a served file
+  whose bytes contradict that manifest. CI rebuilds on its runner, so it keeps the strict
+  comparison — `--require-comparable` makes a toolchain drift a failure there rather than a
+  note. Covered by `scripts/hosted-evidence.test.mjs`, which serves fixture deployments on
+  loopback and runs the script against them.
+
 ### Added — the presentation can take the screen, and step into a sub-diagram
 
 - **Ask for the screen and the presentation gets it.** Presenting now offers a fullscreen
