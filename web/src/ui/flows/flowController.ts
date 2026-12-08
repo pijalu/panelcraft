@@ -63,6 +63,9 @@ export interface FlowPlayerState {
   breadcrumb: string[]; // titles of the frames above the current one
   awaitingChoice: AltInfo | null;
   progress: { index: number; total: number } | null;
+  /** One line per step of the frame on screen, in order, so a step list can say
+   *  what each step is instead of numbering dots (bugs.md item 5). */
+  stepTitles: string[];
 }
 
 /** Fully-reset player state (idle). */
@@ -77,6 +80,7 @@ export const FRESH: FlowPlayerState = {
   breadcrumb: [],
   awaitingChoice: null,
   progress: null,
+  stepTitles: [],
 };
 
 /**
@@ -89,6 +93,11 @@ function notesOf(flow?: Flow): Pick<FlowPlayerState, 'flowDescription' | 'showFl
     flowDescription: source,
     showFlowNotes: flow?.presentation === true && source.trim() !== '',
   };
+}
+
+/** One line per step of a plan, for the dock's step list. */
+function stepTitlesOf(plan: PlaybackPlan | undefined): string[] {
+  return plan === undefined ? [] : plan.beats.map((b) => b.title);
 }
 
 /** A framing beat's prose, for the presentation popover. */
@@ -192,6 +201,7 @@ export class FlowRunner {
       framing: framingOf(beat),
       ...notesOf(f.flow),
       progress: { index: f.index + 1, total: f.plan.beats.length },
+      stepTitles: stepTitlesOf(f.plan),
       awaitingChoice: null,
     });
     if (nav && beat.kind === 'alt') this.awaitChoice(beat);
@@ -291,22 +301,7 @@ export class FlowRunner {
   private finishFrame(): void {
     const done = this.stack.pop();
     if (done === undefined || this.stack.length === 0) {
-      this.cancelTimer();
-      this.io.animator.stop();
-      // The story ends where it began, even when its last steps happened in
-      // another document: leaving the reader in a drawing the closing step does
-      // not describe would strand the presentation.
-      this.returnTo(done === undefined ? null : done, this.origin?.file ?? null);
-      const total = done?.plan.beats.length ?? 0;
-      this.io.publish({
-        status: 'ended',
-        narration: done === undefined ? '' : done.plan.flowTitle,
-        description: '',
-        framing: null,
-        ...notesOf(done?.flow),
-        breadcrumb: [],
-        progress: done === undefined ? null : { index: total, total },
-      });
+      this.endStory(done);
       return;
     }
     const parent = this.frame();
@@ -323,6 +318,27 @@ export class FlowRunner {
       return;
     }
     this.advance(); // resume after the goto step
+  }
+
+  /** The closing card. The step list stays usable there, so it keeps its labels. */
+  private endStory(done: Frame | undefined): void {
+    this.cancelTimer();
+    this.io.animator.stop();
+    // The story ends where it began, even when its last steps happened in
+    // another document: leaving the reader in a drawing the closing step does
+    // not describe would strand the presentation.
+    this.returnTo(done === undefined ? null : done, this.origin?.file ?? null);
+    const total = done?.plan.beats.length ?? 0;
+    this.io.publish({
+      status: 'ended',
+      narration: done === undefined ? '' : done.plan.flowTitle,
+      description: '',
+      framing: null,
+      ...notesOf(done?.flow),
+      breadcrumb: [],
+      progress: done === undefined ? null : { index: total, total },
+      stepTitles: stepTitlesOf(done?.plan),
+    });
   }
 
   /** Undo a frame's navigation: put `to` back on screen if the frame left it. */

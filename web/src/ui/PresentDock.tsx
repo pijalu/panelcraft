@@ -403,17 +403,30 @@ export function PresentDock({ player: p }: PresentDockProps) {
         <FullscreenNoticeLine notice={fullscreen.notice} onDismiss={fullscreen.dismissNotice} />
       )}
       <div class="present-dots" data-testid="present-dots">
-        {dots.map((d) => (
-          <button
-            key={d.step}
-            type="button"
-            class={`present-dot${d.current ? ' current' : ''}`}
-            data-testid={`present-dot-${d.step}`}
-            aria-label={s('Step {n}', { n: d.step })}
-            aria-current={d.current ? 'step' : undefined}
-            onClick={() => p.stepTo(d.step)}
-          />
-        ))}
+        {dots.map((d) => {
+          // A number alone does not say which step a dot is, so the dot carries
+          // the step's own line — as its title, as its accessible name, and as a
+          // tooltip drawn on hover or keyboard focus (bugs.md item 5).
+          const title = (st.stepTitles[d.step - 1] ?? '').trim();
+          const numbered = s('Step {n}', { n: d.step });
+          const label = title === '' ? numbered : `${numbered}: ${title}`;
+          return (
+            <button
+              key={d.step}
+              type="button"
+              class={`present-dot${d.current ? ' current' : ''}`}
+              data-testid={`present-dot-${d.step}`}
+              aria-label={label}
+              title={label}
+              aria-current={d.current ? 'step' : undefined}
+              onClick={() => p.stepTo(d.step)}
+            >
+              {/* Decorative: the button already carries the same text as its
+                  accessible name, so the tooltip must not be read twice. */}
+              <span class="present-dot-tip" aria-hidden="true">{label}</span>
+            </button>
+          );
+        })}
       </div>
       {st.awaitingChoice && (
         <div class="present-choices" data-testid="present-choices">

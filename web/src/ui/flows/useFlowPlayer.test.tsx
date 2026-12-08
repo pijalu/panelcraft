@@ -713,6 +713,56 @@ describe('show animation (one step, no advance)', () => {
   });
 });
 
+// bugs.md item 5: a dot's number says nothing about the step behind it, so the
+// runner publishes the frame's step lines for the step list to name them.
+describe('step titles for the step list (item 5)', () => {
+  it('publishes one line per step of the frame on screen', () => {
+    const h = setup();
+    expect(h.result.current.state.stepTitles).toEqual([
+      'start',
+      'order',
+      'how?',
+      'rush',
+      'done',
+    ]);
+  });
+
+  it('keeps the labels on the closing card, where the step list still works', () => {
+    const h = setup();
+    startAt(h, 3);
+    act(() => {
+      h.result.current.choose(0); // the chooser blocks the story, so pick a branch
+    });
+    fire(h); // → conclusion
+    fire(h); // → the closing card
+    expect(h.result.current.state.status).toBe('ended');
+    expect(h.result.current.state.progress).toEqual({ index: 5, total: 5 });
+    expect(h.result.current.state.stepTitles).toHaveLength(5);
+    expect(h.result.current.state.stepTitles[1]).toBe('order');
+  });
+
+  it('replaces the labels when a goto frame is entered and when it returns', () => {
+    const doc = DOC_A.replace(
+      'conclusion "done"',
+      'goto "other.pcd#refund" return end\n  conclusion "done"',
+    );
+    const g = setup(doc);
+    act(() => {
+      g.result.current.stepTo(5); // the goto beat: the sub-flow takes the stage
+    });
+    expect(g.result.current.state.progress).toEqual({ index: 1, total: 2 });
+    expect(g.result.current.state.stepTitles).toEqual(['refund flow', 'User']);
+    act(() => {
+      g.result.current.stepTo(2); // the sub-flow's last step
+    });
+    act(() => {
+      g.result.current.next(); // ...and out of it
+    });
+    expect(g.result.current.state.progress?.total).toBe(6);
+    expect(g.result.current.state.stepTitles.at(-1)).toBe('done');
+  });
+});
+
 describe('click-driven advance (browser assessment round 3)', () => {
   it('cycles a click-driven beat until the transport advances explicitly', () => {
     const clickDoc = DOC_A.replace('intro "start"', 'intro "start" advance click');

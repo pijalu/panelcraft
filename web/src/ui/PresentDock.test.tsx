@@ -83,4 +83,27 @@ describe('Play surfaces replay the parked beat', () => {
     expect(p.replay).not.toHaveBeenCalled();
     expect(p.pause).not.toHaveBeenCalled();
   });
+
+  // bugs.md item 5: a dot's number does not say which step it is, so the dot
+  // carries the step's own line — read out, hovered, and drawn as a tooltip.
+  it('a step dot names its own step on hover and to assistive technology', () => {
+    const p = fakePlayer();
+    p.state = { ...p.state, stepTitles: ['opens', 'browses', '', 'pays', 'done'] };
+    render(<PresentDock player={p} />);
+    const dot = screen.getByTestId('present-dot-2');
+    expect(dot.getAttribute('aria-label')).toBe('Step 2: browses');
+    expect(dot.getAttribute('title')).toBe('Step 2: browses');
+    const tip = dot.querySelector('.present-dot-tip');
+    expect(tip?.textContent).toBe('Step 2: browses');
+    expect(tip?.getAttribute('aria-hidden')).toBe('true'); // the name already says it
+  });
+
+  it('a step with no line falls back to its number', () => {
+    const p = fakePlayer();
+    p.state = { ...p.state, stepTitles: ['opens', 'browses', '   ', 'pays', 'done'] };
+    render(<PresentDock player={p} />);
+    const dot = screen.getByTestId('present-dot-3');
+    expect(dot.getAttribute('aria-label')).toBe('Step 3');
+    expect(dot.querySelector('.present-dot-tip')?.textContent).toBe('Step 3');
+  });
 });
