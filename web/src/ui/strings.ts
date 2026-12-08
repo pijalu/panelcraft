@@ -253,6 +253,7 @@ const EN = {
   "That name is not available. Use a name without leading, trailing or control characters.": "That name is not available. Use a name without leading, trailing or control characters.",
   "Duplicate": "Duplicate",
   "Duplicate {path}": "Duplicate {path}",
+  "File actions for {path}": "File actions for {path}",
   "Open": "Open",
   "File actions": "File actions",
   "Rename": "Rename",

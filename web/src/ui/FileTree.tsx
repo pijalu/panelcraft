@@ -6,7 +6,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { WorkspaceManager } from '../workspace/workspace';
 import { listDir } from '../workspace/fs';
-import { CloseIcon, CopyIcon, DisclosureClosedIcon, DisclosureOpenIcon, FilePlusIcon, FolderPlusIcon, PencilIcon } from './icons';
+import { CloseIcon, CopyIcon, DisclosureClosedIcon, DisclosureOpenIcon, FilePlusIcon, FolderPlusIcon, MoreIcon, PencilIcon } from './icons';
 import { useRowMenu, type RowMenuTarget } from './fileRowMenu';
 import { baseName } from './paths';
 import { refKey, type DocumentNode, type DocumentRef } from '../workspace/documents';
@@ -403,6 +403,29 @@ interface TreeRowProps {
   onSuppress: () => void;
 }
 
+/**
+ * The row's own action menu, always offered (bugs.md item 6). A reader who has not
+ * hovered a row — or does not know the row has actions — finds them here. It opens
+ * the same menu the row's context menu does, anchored to itself.
+ */
+function RowMenuButton(props: { path: string; hidden: boolean; onOpen(el: HTMLElement): void }) {
+  const label = s('File actions for {path}', { path: props.path });
+  return (
+    <button
+      type="button"
+      class="tree-more"
+      data-no-drag
+      hidden={props.hidden}
+      title={label}
+      aria-label={label}
+      data-testid={`tree-more-${props.path}`}
+      onClick={(e) => props.onOpen(e.currentTarget)}
+    >
+      <MoreIcon />
+    </button>
+  );
+}
+
 /** The row's context-menu trigger box: the label's viewport rect. */
 function menuAnchor(el: HTMLElement): { left: number; bottom: number } {
   const box = el.getBoundingClientRect();
@@ -547,6 +570,9 @@ function TreeRow(props: TreeRowProps) {
           </button>
         </span>
       )}
+      {/* Every row owns its actions, and says so without being hovered: a reader
+          who does not know the row has actions finds none (bugs.md item 6). */}
+      <RowMenuButton path={row.path} hidden={row.kind === 'document'} onOpen={openMenu} />
       <span class="tree-actions" data-no-drag={row.kind !== 'document'} hidden={row.kind === 'document'}>
         {row.kind === 'file' && (
           <button type="button" title={s("Duplicate")} aria-label={s('Duplicate {path}', { path: row.path })} data-testid={`tree-dup-${row.path}`} onClick={() => props.onDuplicate(row.path)}>

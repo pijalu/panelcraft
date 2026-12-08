@@ -2523,6 +2523,29 @@ marker .pc-arrow[fill='none'] {
   display: inline-flex;
 }
 
+/* The row's action menu, always offered (bugs.md item 6). It sits at the right
+   edge of every row — file or folder — so a reader who has not hovered anything
+   still finds the row's actions. The inline buttons stay hover-only: they are
+   the shortcut, not the only way in. */
+.tree-more {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--pc-radius-sm);
+  background: transparent;
+  color: var(--pc-button-fg);
+  cursor: pointer;
+}
+
+.tree-more:hover,
+.tree-more:focus-visible {
+  border-color: var(--pc-input-border);
+  background: var(--pc-button-hover-bg);
+}
+
 .tree-actions button {
   font-family: inherit;
   font-size: var(--pc-text-xs);
